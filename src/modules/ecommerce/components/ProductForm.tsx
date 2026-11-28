@@ -838,6 +838,7 @@ export default function ProductForm({
                         gallery: galleryUrls,
                         // The gallery autosaves.
                         onPutBack: (url) => setGalleryUrls((g) => (g.includes(url) ? g : [...g, url])),
+                        onRestore: (edited, original) => setGalleryUrls((g) => g.map((u) => (u === edited ? original : u))),
                         // Staff may follow the suggestion (owner, 2026-11-22) — the same calls as the buttons below.
                         onAct: (act) => void (act === "start" ? saveAndStart() : submit(act)),
                     } : null}

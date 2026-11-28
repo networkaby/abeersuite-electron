@@ -334,6 +334,26 @@ async function recordEdit(id: number, replaced: string, url: string, edit: Photo
     await writeState(id, { ...s, edits });
 }
 
+/** The AI's photo edits, for the AI notes box (owner, 2026-11-29). The box shows only those still in the gallery. */
+export async function photoEditsOf(id: number) {
+    if (!isR2Configured()) return [];
+    return (await readState(id))?.edits ?? [];
+}
+
+/**
+ * Staff press Restore original (owner, 2026-11-29). The product screen swaps the
+ * photo itself (its gallery autosaves); here the edit record goes and the original
+ * counts as treated, so the next Part 5 does not cut it out again.
+ */
+export async function forgetPhotoEdit(id: number, url: string) {
+    const s = await readState(id);
+    const e = s?.edits?.find((x) => x.url === url);
+    if (!s || !e) throw new AgentCopyError("No AI edit is recorded for that photo");
+    const done = [...new Set([...(s.photosDone?.urls ?? []), e.original])];
+    await writeState(id, { ...s, edits: s.edits!.filter((x) => x.url !== url), photosDone: { at: s.photosDone?.at ?? new Date().toISOString(), urls: done } });
+    return { url, original: e.original };
+}
+
 /** "Photo 2: cut out onto white (original: …)" for every edit still in the gallery, numbered as `photos`. */
 function editLines(state: PrepState | null, gallery: string[]) {
     const ours = photosForAi(gallery);

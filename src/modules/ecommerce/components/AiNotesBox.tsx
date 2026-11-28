@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
@@ -17,6 +17,8 @@ export type AiNotesBoxProps = {
         next?: NextStep | null; onAct?: (act: NextAct) => void; acting?: boolean;
         /** Puts a photo an AI run removed back into the gallery. */
         onPutBack?: (url: string) => void; gallery?: string[];
+        /** Swaps an AI-edited photo back to its original in the gallery (owner, 2026-11-29). */
+        onRestore?: (edited: string, original: string) => void;
     } | null;
 };
 
@@ -75,6 +77,57 @@ function ManualNote({ productId, staffNote, onChanged }: NonNullable<AiNotesBoxP
                 <button type="button" onClick={() => void save()} disabled={busy || !changed} className="h-7 shrink-0 rounded border border-border px-2 text-xs disabled:opacity-50">{label}</button>
             </div>
         </div>
+    );
+}
+
+type PhotoEditRow = { url: string; original: string; edit: string; at: string };
+
+/**
+ * Photos edited by AI (owner, 2026-11-29): each edit beside its original with a
+ * Restore original button, so staff can undo a cut-out that ate part of the product.
+ */
+function EditedPhotos({ productId, runs, gallery, onRestore }: NonNullable<AiNotesBoxProps["prep"]>) {
+    const [edits, setEdits] = useState<PhotoEditRow[]>([]);
+    const [busy, setBusy] = useState<string | null>(null);
+    // Read again only when a run lands (a run is what makes edits).
+    useEffect(() => {
+        let live = true;
+        axios.get<{ edits: PhotoEditRow[] }>(`/api/ecommerce/products/${productId}/photo-edits`)
+            .then((r) => { if (live) setEdits(r.data.edits); })
+            .catch(() => { /* optional list — the rest of the box still works */ });
+        return () => { live = false; };
+    }, [productId, runs.length]);
+    const shown = edits.filter((e) => gallery?.includes(e.url));
+    if (!shown.length || !onRestore) return null;
+    const restore = async (e: PhotoEditRow) => {
+        setBusy(e.url);
+        try {
+            await axios.post(`/api/ecommerce/products/${productId}/photo-edits`, { url: e.url });
+            onRestore(e.url, e.original);
+            setEdits((list) => list.filter((x) => x.url !== e.url));
+        } catch (err) {
+            toast.error(extractApiError(err, "Could not restore the original"));
+        } finally {
+            setBusy(null);
+        }
+    };
+    return (
+        <details>
+            <summary className="cursor-pointer text-muted-foreground">Photos edited by AI ({shown.length})</summary>
+            <ul className="mt-1 space-y-1">
+                {shown.map((e) => (
+                    <li key={e.url} className="flex items-center gap-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- small Cloudinary thumb */}
+                        <img src={cloudinaryThumb(e.url, 96, "square")} alt="" title="Now" className="size-10 shrink-0 rounded border border-border object-cover" />
+                        <span className="text-muted-foreground">←</span>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- small Cloudinary thumb */}
+                        <a href={e.original} target="_blank" rel="noreferrer"><img src={cloudinaryThumb(e.original, 96, "square")} alt="" title="Original" className="size-10 shrink-0 rounded border border-border object-cover" /></a>
+                        <span className="flex-1 text-muted-foreground">Photo {gallery!.indexOf(e.url) + 1}: {e.edit} · {formatDate(e.at)}</span>
+                        <button type="button" disabled={busy === e.url} onClick={() => void restore(e)} className="h-7 shrink-0 rounded border border-border px-2 disabled:opacity-50">Restore original</button>
+                    </li>
+                ))}
+            </ul>
+        </details>
     );
 }
 
@@ -163,6 +216,7 @@ function PrepNotes(props: NonNullable<AiNotesBoxProps["prep"]>) {
                     </ul>
                 </details>
             )}
+            <EditedPhotos {...props} />
             <ManualNote {...props} />
             {closed.length > 0 && (
                 <details>
