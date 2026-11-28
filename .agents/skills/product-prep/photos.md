@@ -20,19 +20,27 @@ We improve **our own photos**; we never regenerate them. Free tool: `photo-edit.
 
 **Do the edits first, then send the part** — an edit changes the photo's link, so read the product again before you write `order` / `photoCheck`.
 
-**Main photo (photo 1):** pick the **best** photo **of 500 px or more on its short side** of the product — straight-on, sharp, whole product, readable — then improve it: cut it to white if its background is not already clean white. No good candidate → a `staff` line "Reshoot the main photo: <why>".
+**Main photo (photo 1):** pick the **best** photo **of 500 px or more on its short side** of the product — straight-on, sharp, whole product, readable — then improve it: cut it to white if its background is not already clean white **and the cut passes "Cut only when confident" below** — not confident → `staff` line "Photo 1: cut out onto white by hand: <why>". No good candidate → a `staff` line "Reshoot the main photo: <why>".
 
 **Every other photo — decide by its background:**
 
 | Background | Example | Do |
 |---|---|---|
-| No meaning — plain wall, grey sheet, empty table — with lots of empty space round the product | a blister pack on a grey sheet, a cable coil on a table | **cutout** |
+| No meaning — plain wall, grey sheet, empty table — with lots of empty space round the product | a blister pack on a grey sheet, a cable coil on a table | **cutout** — only when confident (below) |
+| No meaning but **complex** — desk clutter, cables, hands or other items touching the product, background the same colour as the product, crumpled / shiny edges | a ream on a busy desk | **never cut**; `staff`: "Photo n: cut out onto white by hand: <why>" |
+| **Label / sticker / printed text / spec sheet / rating plate** | the green MRP label on a paper ream | **never cut out** (the cut eats letters at the edge); **`crop`** to the label with a thin border of the pack — tilted → `straighten` first |
 | Meaningful, real — on a desk, in a hand, in use, in our shop | the combo in our shop with our banner | keep the background; `look` fixes only (brightness) — lots of empty space round the product → **`crop`**; tilted a few degrees → **`straighten`** |
 | Designed / cinematic — keyboard flying in the sky, RGB glow on black, a maker's ad with headings | | leave it |
 | Meaningful but poor — dark, blurry, messy, product cut off | | `staff`: reshoot, with the reason |
 | See-through — product in a clear plastic bag or window pack | | **never cut** (the bag comes out ragged); leave it, or `staff` reshoot outside the bag |
 
 Our own stamp (banner, address, our price sticker) stays on every photo except the main one — never cut a photo just to remove it.
+
+**Camera stamp (owner, 2026-11-29):** a phone / camera watermark — "XIAOMI 12 PRO", "Shot on …", a date / time — is not our stamp, and Google Merchant refuses overlays. Remove it with **`crop`** (your own box). The stamp sits on the product itself → `staff`: "Photo n: reshoot without the camera stamp".
+
+**Cut only when confident (owner, 2026-11-29)** — run `cutout` only when **all** hold: the product has clear edges; the background is plain and a different colour from the product; nothing touches or overlaps it; no printed text runs to its edge. Any one fails → do not run it; `staff` line "Photo n: cut out onto white by hand: <why>".
+
+**Check every cut-out the same run (owner, 2026-11-29):** after sending a `cutout`, read the product again, download the new photo and compare it with the original. Any part of the product lost, a letter faded or missing, a ghost of the old background showing, a ragged edge → **restore the original at once** (`edit=restore`, below) and add the `staff` line "Photo n: cut out onto white by hand: <what the cut damaged>". A bad cut-out never stays on the product. Staff can also undo any AI edit themselves — the AI notes box lists "Photos edited by AI" with a **Restore original** button, and a restored original counts as treated (the next Part 5 does not cut it again).
 
 **Covered MRP:** MRP **intentionally covered** on the pack (marker, scribble, half scratched off) → **blank** only that covered part, so the line reads as if nothing was printed. MRP printed and clearly visible → leave it. **Our own sticker (MRP + Offer Price) always stays.** No note or `staff` line needed after a blank.
 
@@ -72,7 +80,7 @@ For a product that already has its text — made by staff before this loop exist
 
 1. Do Part 1's thinking (SKILL.md) first. It will stop (`major`) → send `/part1` alone, do **no** edits.
 2. **Main photo** — pick the best photo of the product (it may be a `done` one) and make it photo 1; improve it when it is `new` (cut to white when its background is not clean white). No good candidate → `staff`: "Reshoot the main photo: <why>".
-3. **Every `new` photo** — the background table above: cut out, leave, `look` fix, or `staff` reshoot; blank a covered MRP. Do the edits now (they change the links), then **read the product again**.
+3. **Every `new` photo** — the background table above: cut out (only when confident, then check it), crop, leave, `look` fix, or `staff` line; crop away a camera stamp; blank a covered MRP. Do the edits now (they change the links), then **read the product again**.
 4. **Remove / suggest remove** — duplicates and the old copy of a photo you replaced; wrong photos are Part 1's `remove`.
 5. **Add / suggest from the saved search** (`prep.pages[].photos`, only when the product has one): the missing must photos (`photoList.findOnline`) and any better view — `add` when sure it is this exact model and colour, `suggest` when not. No saved search → nothing is added; a must photo still missing goes to staff by the server.
 6. **`order`** — the whole gallery: clean product photo first, then sides / close-ups, box, feel photos.
