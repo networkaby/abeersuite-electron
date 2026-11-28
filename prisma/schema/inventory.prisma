@@ -901,6 +901,9 @@ model InvBomLine {
   /// Qty consumed per the BOM's reference outputQty. Scaled proportionally
   /// when the journal's target output qty differs from the BOM's default.
   qty       Decimal    @db.Decimal(10, 3)
+  /// true = an extra product this recipe MAKES (byproduct / second output),
+  /// qty per the BOM's reference outputQty; false = a material it consumes.
+  isOutput  Boolean    @default(false)
 
   @@index([bomId])
   @@index([productId])

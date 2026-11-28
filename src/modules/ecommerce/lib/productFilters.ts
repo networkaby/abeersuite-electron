@@ -13,9 +13,22 @@ export type ActiveFilter = "all" | "active" | "inactive";
 /** Stage filter — Draft is a stage like the others (owner, 2026-11-10). */
 /** "attention" = a Draft parked until a manual check is done (owner, 2026-11-11). */
 export type StatusFilter = "all" | "unpublished" | "waiting" | "draft" | "ready" | "live" | "pending" | "attention";
-// "has" = 1 or more; "u2".."u5" = up to N (0 included); "6" = 6 or more (owner, 2026-11-20).
-// "2" / "3" / "5" (N or more) are no longer offered but still read for saved filters.
-export type PhotoFilter = "all" | "none" | "one" | "has" | "u2" | "u3" | "u4" | "u5" | "6" | "2" | "3" | "5";
+// Photos = a mode + a number: "eq:4" exactly 4, "ge:2" at least 2, "le:3" at most 3
+// (owner, 2026-11-29). Older saved values ("none", "one", "has", "u4", "6") still read.
+export type PhotoOp = "eq" | "ge" | "le";
+export type PhotoFilter = "all" | `${PhotoOp}:${number}` | "none" | "one" | "has" | `u${number}` | `${number}`;
+
+/** The photo rule a filter value stands for, or null = any. */
+export function photoRule(v: PhotoFilter): { op: PhotoOp; n: number } | null {
+    const m = /^(eq|ge|le):(\d+)$/.exec(v);
+    if (m) return { op: m[1] as PhotoOp, n: Number(m[2]) };
+    if (v === "none") return { op: "eq", n: 0 };
+    if (v === "one") return { op: "eq", n: 1 };
+    if (v === "has") return { op: "ge", n: 1 };
+    const up = /^u(\d+)$/.exec(v);
+    if (up) return { op: "le", n: Number(up[1]) };
+    return /^\d+$/.test(v) ? { op: "ge", n: Number(v) } : null;
+}
 export type DescriptionFilter = "all" | "has" | "missing";
 
 export type ProductFilters = {
@@ -125,10 +138,10 @@ function matchesProductFilters(
     if (f.stock === "out" && p.stock !== 0) return false;
     if (f.active === "active" && !p.isActive) return false;
     if (f.active === "inactive" && p.isActive) return false;
-    if (f.photos !== "all") {
+    const rule = photoRule(f.photos);
+    if (rule) {
         const n = productPhotoCount(p);
-        const upTo = /^u(\d)$/.exec(f.photos);
-        if (f.photos === "none" ? n !== 0 : f.photos === "one" ? n !== 1 : upTo ? n > Number(upTo[1]) : n < (f.photos === "has" ? 1 : Number(f.photos))) return false;
+        if (rule.op === "eq" ? n !== rule.n : rule.op === "ge" ? n < rule.n : n > rule.n) return false;
     }
     if (f.description === "has" && !hasDescription(p)) return false;
     if (f.description === "missing" && hasDescription(p)) return false;

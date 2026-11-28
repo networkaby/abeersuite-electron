@@ -50,7 +50,7 @@ export async function PATCH(req: Request, { params }: Params) {
                     ...(b.description      !== undefined ? { description: b.description ?? null } : {}),
                     ...(b.isActive         !== undefined ? { isActive: b.isActive }               : {}),
                     ...(b.lines           ? {
-                        lines: { create: b.lines.map((l) => ({ productId: l.productId, qty: l.qty })) },
+                        lines: { create: b.lines.map((l) => ({ productId: l.productId, qty: l.qty, isOutput: l.isOutput })) },
                     } : {}),
                 },
                 include: {

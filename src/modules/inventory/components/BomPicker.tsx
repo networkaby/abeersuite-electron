@@ -4,7 +4,7 @@
 // presents a dialog with name + output product search, and hands the caller
 // the hydrated payload (id, name, output product, output qty, lines).
 //
-// Modelled after InvProductPicker — same dialog + search rhythm.
+// Dialog + search picker for BOMs.
 
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
@@ -24,6 +24,8 @@ export type BomPickerPayload = {
     lines:           {
         productId: number;
         qty:       number;
+        /** true = an extra product the recipe makes (not consumed). */
+        isOutput?: boolean;
         product?:  { id: number; sku: string; name: string; unit: { code: string } };
     }[];
 };
@@ -148,8 +150,11 @@ export function BomPicker({
                                     <div className="text-xs text-muted-foreground">
                                         Produces {Number(b.outputQty)} × {b.outputProduct?.name ?? "—"}
                                         {b.outputProduct?.unit && ` (${b.outputProduct.unit.code})`}
-                                        {" · "}
-                                        {b.lines.length} consumption line{b.lines.length === 1 ? "" : "s"}
+                                        {(() => {
+                                            const extra = b.lines.filter((l) => l.isOutput).length;
+                                            const used = b.lines.length - extra;
+                                            return ` ${extra ? `+ ${extra} more output${extra === 1 ? "" : "s"} ` : ""}· ${used} material${used === 1 ? "" : "s"}`;
+                                        })()}
                                     </div>
                                 </button>
                             ))

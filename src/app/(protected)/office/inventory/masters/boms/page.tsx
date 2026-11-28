@@ -8,8 +8,8 @@ import { Plus, Pencil, Trash2, Workflow, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
     Table,
     TableBody,
@@ -21,7 +21,7 @@ import {
 import { TableEmptyRow, TableLoadingRow } from "@/shared/components/DataTableStates";
 import { useDeleteWithConfirm, useListSearch } from "@/shared/hooks";
 import { ListSearchInput } from "@/shared/components/ListSearchInput";
-import { InvProductPicker } from "@/modules/inventory/components/InvProductPicker";
+import { InvProductCombobox } from "@/modules/inventory/components/InvProductCombobox";
 
 type LineForm = { productId: number; qty: string };
 
@@ -37,6 +37,7 @@ type Row = {
         id: number;
         productId: number;
         qty: string;
+        isOutput: boolean;
         product: { id: number; sku: string; name: string; unit: { code: string } };
     }[];
 };
@@ -48,6 +49,8 @@ const emptyForm = {
     outputQty:       "1",
     isActive:        true,
     lines:           [{ productId: 0, qty: "1" }] as LineForm[],
+    /** Extra products the recipe makes, after the main output (owner, 2026-11-29). */
+    outputs:         [] as LineForm[],
 };
 
 export default function InventoryBomsPage() {
@@ -87,9 +90,10 @@ export default function InventoryBomsPage() {
             outputProductId: r.outputProductId,
             outputQty:       String(r.outputQty),
             isActive:        r.isActive,
-            lines:           r.lines.length > 0
-                ? r.lines.map((l) => ({ productId: l.productId, qty: String(l.qty) }))
+            lines:           r.lines.some((l) => !l.isOutput)
+                ? r.lines.filter((l) => !l.isOutput).map((l) => ({ productId: l.productId, qty: String(l.qty) }))
                 : [{ productId: 0, qty: "1" }],
+            outputs:         r.lines.filter((l) => l.isOutput).map((l) => ({ productId: l.productId, qty: String(l.qty) })),
         });
     };
 
@@ -97,16 +101,22 @@ export default function InventoryBomsPage() {
         setForm((f) => ({ ...f, lines: f.lines.map((l, idx) => idx === i ? { ...l, ...patch } : l) }));
     const addLine    = () => setForm((f) => ({ ...f, lines: [...f.lines, { productId: 0, qty: "1" }] }));
     const removeLine = (i: number) => setForm((f) => ({ ...f, lines: f.lines.filter((_, idx) => idx !== i) }));
+    const updateOutput = (i: number, patch: Partial<LineForm>) =>
+        setForm((f) => ({ ...f, outputs: f.outputs.map((l, idx) => idx === i ? { ...l, ...patch } : l) }));
+    const addOutput    = () => setForm((f) => ({ ...f, outputs: [...f.outputs, { productId: 0, qty: "1" }] }));
+    const removeOutput = (i: number) => setForm((f) => ({ ...f, outputs: f.outputs.filter((_, idx) => idx !== i) }));
 
     const save = async () => {
         if (!form.name.trim()) { toast.error("Name is required"); return; }
         if (!form.outputProductId) { toast.error("Output product is required"); return; }
         const outQty = parseFloat(form.outputQty);
         if (!(outQty > 0)) { toast.error("Output qty must be > 0"); return; }
-        const lines = form.lines
-            .map((l) => ({ productId: l.productId, qty: parseFloat(l.qty) || 0 }))
+        const clean = (ls: LineForm[], isOutput: boolean) => ls
+            .map((l) => ({ productId: l.productId, qty: parseFloat(l.qty) || 0, isOutput }))
             .filter((l) => l.productId > 0 && l.qty > 0);
-        if (lines.length === 0) { toast.error("At least one consumption line is required"); return; }
+        const materials = clean(form.lines, false);
+        if (materials.length === 0) { toast.error("At least one material is required"); return; }
+        const lines = [...materials, ...clean(form.outputs, true)];
 
         setSaving(true);
         try {
@@ -142,14 +152,14 @@ export default function InventoryBomsPage() {
     });
 
     return (
-        <div className="flex h-full flex-col gap-4 overflow-hidden p-6">
+        <div className="flex h-full flex-col gap-3 overflow-hidden p-4">
             <div className="flex flex-none flex-wrap items-center justify-between gap-4">
                 <div>
                     <h2 className="text-xl font-semibold tracking-tight flex items-center gap-2">
                         <Workflow className="size-5" aria-hidden />
                         Bill of Materials
                     </h2>
-                    <p className="text-sm text-muted-foreground mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                         Recipes that the Manufacturing Journal can auto-fill from — define the output product and the
                         consumption line items. The journal scales consumption proportionally when you change the target output qty.
                     </p>
@@ -163,119 +173,162 @@ export default function InventoryBomsPage() {
                 </div>
             </div>
 
-            {(adding || editId != null) && (
-                <div className="flex-none space-y-4 border-2 border-border bg-muted/30 p-4 rounded-lg">
-                    <p className="text-sm font-semibold">{adding ? "New BOM" : "Edit BOM"}</p>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                            <Label>Name *</Label>
-                            <Input
-                                value={form.name}
-                                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                                placeholder="e.g. Assembled PC (basic config)"
-                            />
+            <Dialog open={adding || editId != null} onOpenChange={(v) => { if (!v) cancel(); }}>
+                <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+                    <DialogTitle className="sr-only">{adding ? "New recipe" : "Edit recipe"}</DialogTitle>
+                    <div className="flex items-center justify-between gap-3 border-b border-border bg-primary/5 px-4 py-2.5 pr-12">
+                        <div className="flex items-center gap-2">
+                            <span className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-primary">
+                                <Workflow className="size-4" aria-hidden />
+                            </span>
+                            <p className="text-sm font-semibold">{adding ? "New recipe" : "Edit recipe"}</p>
                         </div>
-                        <label className="flex items-end gap-2 text-sm pb-2">
-                            <input type="checkbox" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} />
-                            Active (available in Manufacturing Journal picker)
+                        <label className="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-xs">
+                            <input type="checkbox" className="accent-primary" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} />
+                            {form.isActive ? "Active — shown in Manufacturing Journal" : "Inactive — hidden from the journal"}
                         </label>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="md:col-span-2">
-                            <InvProductPicker
-                                label="Output product *"
-                                value={form.outputProductId || null}
-                                onChange={(id) => setForm((f) => ({ ...f, outputProductId: id ?? 0 }))}
-                            />
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                            <div className="space-y-1 md:col-span-4">
+                                <Label className="text-xs text-muted-foreground">Recipe name *</Label>
+                                <Input
+                                    className="h-9"
+                                    value={form.name}
+                                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                                    placeholder="e.g. Assembled PC (basic config)"
+                                />
+                            </div>
+                            <div className="space-y-1 md:col-span-8">
+                                <Label className="text-xs text-muted-foreground">Description</Label>
+                                <Input
+                                    className="h-9"
+                                    value={form.description}
+                                    onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                                    placeholder="Optional notes about this recipe"
+                                />
+                            </div>
                         </div>
-                        <div className="space-y-1.5">
-                            <Label>Output qty *</Label>
-                            <Input
-                                value={form.outputQty}
-                                onChange={(e) => setForm((f) => ({ ...f, outputQty: e.target.value }))}
-                                placeholder="1"
-                            />
-                            <p className="text-[11px] text-muted-foreground">Reference qty — consumption is scaled proportionally on the journal.</p>
+
+                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+                            <div className="mb-2 flex items-center justify-between">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                                    Makes <span className="ml-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 normal-case tracking-normal">{1 + form.outputs.length}</span>
+                                </p>
+                                <Button type="button" variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={addOutput}>
+                                    <Plus className="size-3.5" /> Add output
+                                </Button>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="min-w-0 flex-1">
+                                    <InvProductCombobox
+                                        value={form.outputProductId || null}
+                                        onChange={(p) => setForm((f) => ({ ...f, outputProductId: p?.id ?? 0 }))}
+                                        placeholder="Output product — type SKU, name or barcode…"
+                                        allowCreate={false}
+                                    />
+                                </div>
+                                <span className="text-xs text-muted-foreground">Qty</span>
+                                <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    aria-label="Output qty"
+                                    title="Reference qty — consumption is scaled proportionally on the journal."
+                                    value={form.outputQty}
+                                    onChange={(e) => setForm((f) => ({ ...f, outputQty: e.target.value }))}
+                                    className="h-9 w-20 rounded-md border border-input bg-background px-2 text-right text-sm font-medium tabular-nums"
+                                />
+                                <span className="w-6" />
+                            </div>
+                            {form.outputs.map((o, i) => (
+                                <div key={i} className="mt-1.5 flex items-center gap-2">
+                                    <div className="min-w-0 flex-1">
+                                        <InvProductCombobox
+                                            value={o.productId || null}
+                                            onChange={(p) => updateOutput(i, { productId: p?.id ?? 0 })}
+                                            placeholder="Also makes — type SKU, name or barcode…"
+                                            allowCreate={false}
+                                        />
+                                    </div>
+                                    <span className="text-xs text-muted-foreground">Qty</span>
+                                    <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        aria-label="Output qty"
+                                        value={o.qty}
+                                        onChange={(e) => updateOutput(i, { qty: e.target.value })}
+                                        className="h-9 w-20 rounded-md border border-input bg-background px-2 text-right text-sm tabular-nums"
+                                    />
+                                    <Button onClick={() => removeOutput(i)} variant="ghost" size="icon-xs" aria-label="Remove output" className="text-muted-foreground hover:text-destructive">
+                                        <X size={14} />
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+                            <div className="mb-2 flex items-center justify-between">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                                    Uses <span className="ml-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 normal-case tracking-normal">{form.lines.length}</span>
+                                </p>
+                                <Button type="button" variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={addLine}>
+                                    <Plus className="size-3.5" /> Add material
+                                </Button>
+                            </div>
+                            <div className="space-y-1.5">
+                                {form.lines.map((line, i) => (
+                                    <div key={i} className="flex items-center gap-2 rounded-md bg-background px-2 py-1 ring-1 ring-border">
+                                        <span className="w-5 text-center text-xs text-muted-foreground tabular-nums">{i + 1}</span>
+                                        <div className="min-w-0 flex-1">
+                                            <InvProductCombobox
+                                                value={line.productId || null}
+                                                onChange={(p) => updateLine(i, { productId: p?.id ?? 0 })}
+                                                placeholder="Material — type SKU, name or barcode…"
+                                                allowCreate={false}
+                                            />
+                                        </div>
+                                        <span className="text-xs text-muted-foreground">Qty</span>
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            aria-label="Qty"
+                                            value={line.qty}
+                                            onChange={(e) => updateLine(i, { qty: e.target.value })}
+                                            className="h-8 w-20 rounded-md border border-input bg-background px-2 text-right text-sm tabular-nums"
+                                        />
+                                        <Button
+                                            onClick={() => removeLine(i)}
+                                            variant="ghost"
+                                            size="icon-xs"
+                                            aria-label="Remove line"
+                                            disabled={form.lines.length <= 1}
+                                            className="text-muted-foreground hover:text-destructive"
+                                        >
+                                            <X size={14} />
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
                     </div>
 
-                    <div className="space-y-1.5">
-                        <Label>Description</Label>
-                        <Textarea
-                            rows={2}
-                            value={form.description}
-                            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                            placeholder="Optional notes about this recipe"
-                        />
+                    <div className="flex justify-end gap-2 border-t border-border bg-muted/30 px-4 py-2.5">
+                        <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                        <Button type="button" size="sm" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save recipe"}</Button>
                     </div>
+                </DialogContent>
+            </Dialog>
 
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                            <Label>Consumption lines *</Label>
-                            <Button type="button" variant="link" size="sm" className="h-auto p-0 text-sm" onClick={addLine}>
-                                + Add line
-                            </Button>
-                        </div>
-                        <div className="overflow-x-auto rounded border border-border">
-                            <table className="w-full text-sm">
-                                <thead className="bg-muted text-xs text-muted-foreground">
-                                    <tr>
-                                        <th className="px-3 py-2 text-left font-medium">Material</th>
-                                        <th className="px-3 py-2 text-right font-medium w-28">Qty</th>
-                                        <th className="px-3 py-2 w-8" />
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {form.lines.map((line, i) => (
-                                        <tr key={i} className="border-t border-border">
-                                            <td className="px-3 py-2 min-w-[260px]">
-                                                <InvProductPicker
-                                                    label=""
-                                                    value={line.productId || null}
-                                                    onChange={(id) => updateLine(i, { productId: id ?? 0 })}
-                                                />
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <input
-                                                    type="text"
-                                                    inputMode="decimal"
-                                                    value={line.qty}
-                                                    onChange={(e) => updateLine(i, { qty: e.target.value })}
-                                                    className="w-full rounded border border-input bg-background px-2 py-1 text-sm text-right"
-                                                />
-                                            </td>
-                                            <td className="px-3 py-2 text-center">
-                                                {form.lines.length > 1 && (
-                                                    <Button onClick={() => removeLine(i)} variant="ghost" size="icon-xs" className="text-destructive hover:text-destructive/80">
-                                                        <X size={14} />
-                                                    </Button>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button type="button" onClick={save} disabled={saving}>Save</Button>
-                        <Button type="button" variant="outline" onClick={cancel}>Cancel</Button>
-                    </div>
-                </div>
-            )}
-
-            <div className="min-h-0 flex-1 overflow-auto border border-border rounded [&_[data-slot=table-container]]:overflow-x-visible">
+            <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-border bg-card shadow-sm [&_[data-slot=table-container]]:overflow-x-visible">
                 <Table>
-                    <TableHeader className="sticky top-0 z-20 bg-background [&_th]:bg-background [&_tr]:border-b [&_th]:shadow-[inset_0_-1px_0_var(--border)]">
+                    <TableHeader className="sticky top-0 z-20 bg-muted [&_th]:bg-muted [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground">
                         <TableRow>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Output</TableHead>
-                            <TableHead className="text-right">Output qty</TableHead>
-                            <TableHead className="text-right">Lines</TableHead>
-                            <TableHead className="text-right"> </TableHead>
+                            <TableHead>Recipe</TableHead>
+                            <TableHead>Makes</TableHead>
+                            <TableHead className="text-right">Qty</TableHead>
+                            <TableHead>Uses</TableHead>
+                            <TableHead className="w-24" />
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -287,28 +340,34 @@ export default function InventoryBomsPage() {
                             <TableEmptyRow colSpan={5} message={`No BOMs match "${query.trim()}".`} />
                         ) : (
                             filtered.map((r) => (
-                                <TableRow key={r.id}>
+                                <TableRow key={r.id} className={`${editId === r.id ? "bg-primary/5" : ""} ${r.isActive ? "" : "opacity-60"}`}>
                                     <TableCell className="font-medium">
                                         {r.name}
                                         {!r.isActive && <Badge variant="outline" className="ml-2">inactive</Badge>}
+                                        {r.description ? <p className="text-xs font-normal text-muted-foreground">{r.description}</p> : null}
                                     </TableCell>
                                     <TableCell className="text-sm">
                                         {r.outputProduct ? (
                                             <span>
-                                                <span className="font-mono text-xs">{r.outputProduct.sku}</span>{" "}
+                                                <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-xs text-emerald-700 dark:text-emerald-400">{r.outputProduct.sku}</span>{" "}
                                                 {r.outputProduct.name}
+                                                {r.lines.filter((l) => l.isOutput).map((l) => (
+                                                    <span key={l.id} className="block text-xs text-muted-foreground">+ {Number(l.qty)} × {l.product.name}</span>
+                                                ))}
                                             </span>
                                         ) : (
                                             <span className="text-muted-foreground">—</span>
                                         )}
                                     </TableCell>
-                                    <TableCell className="text-right font-mono">{Number(r.outputQty)}</TableCell>
-                                    <TableCell className="text-right">{r.lines.length}</TableCell>
-                                    <TableCell className="text-right space-x-2">
-                                        <Button type="button" variant="outline" size="icon-sm" aria-label="Edit" onClick={() => startEdit(r)}>
+                                    <TableCell className="text-right font-medium tabular-nums">{Number(r.outputQty)}</TableCell>
+                                    <TableCell className="max-w-[28rem] whitespace-normal text-xs text-muted-foreground">
+                                        {r.lines.filter((l) => !l.isOutput).map((l) => `${Number(l.qty)} × ${l.product.name}`).join(" · ")}
+                                    </TableCell>
+                                    <TableCell className="space-x-1 text-right">
+                                        <Button type="button" variant="ghost" size="icon-sm" aria-label="Edit" onClick={() => startEdit(r)}>
                                             <Pencil className="size-4" />
                                         </Button>
-                                        <Button type="button" variant="outline" size="icon-sm" aria-label="Delete" onClick={() => del(r.id)}>
+                                        <Button type="button" variant="ghost" size="icon-sm" aria-label="Delete" className="hover:text-destructive" onClick={() => del(r.id)}>
                                             <Trash2 className="size-4" />
                                         </Button>
                                     </TableCell>

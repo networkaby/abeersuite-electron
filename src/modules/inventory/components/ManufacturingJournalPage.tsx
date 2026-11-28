@@ -27,6 +27,7 @@ import { UnsavedChangesDialog } from "@/shared/components/UnsavedChangesDialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { fmt } from "@/shared/lib/format/moneyInr";
+import { parseDecimalInput } from "@/shared/lib/format";
 import { ProductScanInput, type ScannedProduct } from "@/modules/inventory/components/ProductScanInput";
 import { BomPicker, type BomPickerPayload } from "@/modules/inventory/components/BomPicker";
 import { GlAccountCombobox, type GlAccount } from "@/modules/accountancy/components/GlAccountCombobox";
@@ -254,14 +255,19 @@ export function ManufacturingJournalPage() {
     const applyBom = (bom: BomPickerPayload) => {
         const target = Number(bom.outputQty);
         const scaled = scaleBomLines(
-            bom.lines.map((l) => ({ productId: l.productId, qty: Number(l.qty) })),
+            bom.lines.filter((l) => !l.isOutput).map((l) => ({ productId: l.productId, qty: Number(l.qty) })),
             Number(bom.outputQty),
             target,
         );
-        // Fetch product names for the scaled consumption lines + output product.
+        // Main output first, then the recipe's extra outputs (byproducts).
+        const outputs = [
+            { productId: bom.outputProductId, qty: target },
+            ...bom.lines.filter((l) => l.isOutput).map((l) => ({ productId: l.productId, qty: Number(l.qty) })),
+        ];
+        // Fetch product names for the scaled consumption lines + every output.
         const ids = Array.from(new Set([
             ...scaled.map((s) => s.productId),
-            bom.outputProductId,
+            ...outputs.map((o) => o.productId),
         ]));
         Promise.all(ids.map((id) =>
             axios.get<{ id: number; sku: string; name: string; lastPurchasePaise?: number | null; unit?: { code: string } }>(`/api/inventory/products/${id}`)
@@ -294,17 +300,17 @@ export function ManufacturingJournalPage() {
                         rate:      String(meta?.rate ?? 0),
                     };
                 }),
-                produce: (() => {
-                    const meta = byId.get(bom.outputProductId);
-                    return [{
-                        productId: bom.outputProductId,
+                produce: outputs.map((o) => {
+                    const meta = byId.get(o.productId);
+                    return {
+                        productId: o.productId,
                         sku:       meta?.sku ?? "",
-                        name:      meta?.name ?? `Product #${bom.outputProductId}`,
+                        name:      meta?.name ?? `Product #${o.productId}`,
                         unitCode:  meta?.unitCode ?? "",
-                        quantity:  String(target),
+                        quantity:  String(o.qty),
                         rate:      String(meta?.rate ?? 0),
-                    }];
-                })(),
+                    };
+                }),
             }));
         });
     };
@@ -327,10 +333,11 @@ export function ManufacturingJournalPage() {
             return {
                 ...f,
                 targetOutputQty: newTarget,
+                // Main output = the target exactly; extra outputs scale like materials.
                 produce: f.produce.map((p, i) =>
                     i === 0 && f.bomOutputProductId && p.productId === f.bomOutputProductId
                         ? { ...p, quantity: String(Number(target.toFixed(3))) }
-                        : p,
+                        : { ...p, quantity: String(Number(((parseFloat(p.quantity) || 0) * factor).toFixed(3))) },
                 ),
                 consume: f.consume.map((c) => ({
                     ...c,
@@ -781,7 +788,9 @@ function SectionTable({
                                             title="Per-unit rate (seeded from cost price)"
                                         />
                                     </td>
-                                    <td className="px-2 py-2 text-right font-mono text-xs">{fmt(amt)}</td>
+                                    <td className="px-2 py-2">
+                                        <AmountCell amount={amt} qty={qty} onRate={(r) => onRate(i, r)} />
+                                    </td>
                                     <td className="px-2 py-2 text-center">
                                         <Button onClick={() => onRemove(i)} variant="ghost" size="icon-xs" className="text-destructive hover:text-destructive/80">
                                             <Trash2 size={12} />
@@ -803,5 +812,29 @@ function SectionTable({
                 </table>
             </div>
         </div>
+    );
+}
+
+/** Amount box: typing a total sets the rate as total ÷ qty (owner, 2026-11-29). */
+function AmountCell({ amount, qty, onRate }: { amount: number; qty: number; onRate: (rate: string) => void }) {
+    const [draft, setDraft] = useState<string | null>(null);
+    return (
+        <input
+            type="text"
+            inputMode="decimal"
+            aria-label="Amount"
+            title={qty > 0 ? "Type the total — the rate is worked out from it" : "Set a qty first"}
+            disabled={!(qty > 0)}
+            value={draft ?? amount.toFixed(2)}
+            onFocus={(e) => { setDraft(amount.toFixed(2)); e.target.select(); }}
+            onChange={(e) => {
+                const v = parseDecimalInput(e.target.value);
+                setDraft(v);
+                const total = parseFloat(v);
+                if (qty > 0 && Number.isFinite(total)) onRate(String(Number((total / qty).toFixed(4))));
+            }}
+            onBlur={() => setDraft(null)}
+            className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs text-right font-mono focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        />
     );
 }

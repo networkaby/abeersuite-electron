@@ -45,7 +45,7 @@ import { useValueChange } from "@/shared/hooks/useValueChange";
 // until staff press Save on a row or Save all.
 
 // Start where a draft is best and sells soonest; Clear goes back to this.
-const AI_DEFAULT_FILTERS: ProductFilters = { ...EMPTY_PRODUCT_FILTERS, active: "active", photos: "has" };
+const AI_DEFAULT_FILTERS: ProductFilters = { ...EMPTY_PRODUCT_FILTERS, active: "active", photos: "ge:1" };
 const SHOW_STEP = 50;
 const STRIP_MAX = 8;
 const SAVE_POOL = 4;

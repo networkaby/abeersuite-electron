@@ -45,7 +45,7 @@ export async function POST(req: Request) {
                 outputQty:       b.outputQty,
                 description:     b.description ?? null,
                 isActive:        b.isActive ?? true,
-                lines: { create: b.lines.map((l) => ({ productId: l.productId, qty: l.qty })) },
+                lines: { create: b.lines.map((l) => ({ productId: l.productId, qty: l.qty, isOutput: l.isOutput })) },
             },
             include: {
                 outputProduct: { select: { id: true, sku: true, name: true, unit: { select: { code: true } }, codes: { select: { kind: true, value: true } } } },

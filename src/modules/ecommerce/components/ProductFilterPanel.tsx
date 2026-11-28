@@ -1,12 +1,17 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Filter, X } from "lucide-react";
+import { NumericInput } from "@/shared/components/NumericInput";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
     EMPTY_PRODUCT_FILTERS,
     activeFilterCount,
+    photoRule,
     type FilterChoice,
+    type PhotoFilter,
+    type PhotoOp,
     type ProductFilters,
 } from "@/modules/ecommerce/lib/productFilters";
 
@@ -71,7 +76,7 @@ export function ProductFilterPanel({
             {choice("group", "Group", list("All groups", options.groups), "w-40")}
             {choice("status", "Shop status", [["all", "Any status"], ["unpublished", "Unpublished"], ["draft", "Draft"], ["ready", "Ready"], ["live", "Published"], ["pending", "Pending"], ["attention", "Attention"]])}
             {choice("stock", "Stock", [["all", "Any stock"], ["in", "In stock"], ["out", "Out of stock"], ["untracked", "Untracked"]])}
-            {choice("photos", "Photos", [["all", "Any"], ["none", "No photo"], ["one", "Only 1 photo"], ["has", "1 or more"], ["u2", "Up to 2"], ["u3", "Up to 3"], ["u4", "Up to 4"], ["u5", "Up to 5"], ["6", "6 or more"]], "w-32")}
+            {show("photos") ? <PhotoFilterBox value={value.photos} onChange={(photos) => onChange({ ...value, photos })} /> : null}
             {choice("description", "Description", [["all", "Any"], ["has", "Written"], ["missing", "Missing"]], "w-32")}
             {choice("active", "Active", [["all", "All"], ["active", "Active only"], ["inactive", "Inactive only"]], "w-32")}
             {activeFilterCount(value, defaults) > 0 ? (
@@ -79,6 +84,41 @@ export function ProductFilterPanel({
                     <X className="size-3.5" /> Clear
                 </Button>
             ) : null}
+        </div>
+    );
+}
+
+/** Photos: Any / Exactly / At least / At most + a number (owner, 2026-11-29). */
+function PhotoFilterBox({ value, onChange }: { value: PhotoFilter; onChange: (v: PhotoFilter) => void }) {
+    const rule = photoRule(value);
+    const [num, setNum] = useState(String(rule?.n ?? 1));
+    useEffect(() => { if (rule) setNum(String(rule.n)); }, [rule?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+    const apply = (op: PhotoOp | "all", n: string) =>
+        onChange(op === "all" ? "all" : `${op}:${Number(n) || 0}`);
+    return (
+        <div className="grid gap-1.5">
+            <label className="text-muted-foreground text-xs">Photos</label>
+            <div className="flex gap-1">
+                <Select value={rule?.op ?? "all"} onValueChange={(op) => apply(op as PhotoOp | "all", num)}>
+                    <SelectTrigger className="h-8 w-28 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">Any</SelectItem>
+                        <SelectItem value="eq">Exactly</SelectItem>
+                        <SelectItem value="ge">At least</SelectItem>
+                        <SelectItem value="le">At most</SelectItem>
+                    </SelectContent>
+                </Select>
+                {rule ? (
+                    <NumericInput
+                        value={num}
+                        min={0}
+                        max={99}
+                        onValueChange={(v: string) => { setNum(v); if (v !== "") apply(rule.op, v); }}
+                        className="h-8 w-14 text-sm"
+                        aria-label="Number of photos"
+                    />
+                ) : null}
+            </div>
         </div>
     );
 }
