@@ -3,6 +3,8 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 
 export type PortalRepair = {
     id: number;
+    /** Series number (e.g. 242627786); null only on a ticket made before numbering. */
+    ticketNo: string | null;
     device: string;
     /** The customer-facing step ("Waiting for part") — the worker's public label wins over the status name. */
     status: string;
@@ -20,7 +22,7 @@ export async function loadPortalRepairs(accountId: number): Promise<PortalRepair
             id: true,
             createdAt: true,
             updatedAt: true,
-            repair: { select: { device: { select: { type: true, brand: true, model: true } } } },
+            repair: { select: { ticketNo: true, device: { select: { type: true, brand: true, model: true } } } },
             ticketStatus: { select: { label: true } },
             ticketWorker: { select: { publicLabel: true } },
         },
@@ -29,6 +31,7 @@ export async function loadPortalRepairs(accountId: number): Promise<PortalRepair
         const d = t.repair?.device;
         return {
             id: t.id,
+            ticketNo: t.repair?.ticketNo ?? null,
             device: [d?.brand, d?.model].filter(Boolean).join(" ") + (d?.type ? ` · ${d.type}` : ""),
             status: t.ticketWorker?.publicLabel || t.ticketStatus.label,
             updatedAt: t.updatedAt.toISOString(),

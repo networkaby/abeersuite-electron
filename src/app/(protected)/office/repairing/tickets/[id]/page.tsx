@@ -17,6 +17,7 @@ import { useDeleteWithConfirm } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { statusHasWorkflowRole } from "@/shared/lib/constants/workflow";
 import { timeAgo } from "@/shared/lib/format/timeAgo";
+import { ticketLabel } from "@/shared/lib/format/ticketLabel";
 import { badgeColor } from "@/shared/lib/format/entityColor";
 import Link from "next/link";
 import { PathBreadcrumb } from "@/shared/components/PathBreadcrumb";
@@ -63,6 +64,7 @@ interface Ticket {
     expectedReturn?: string;
     receivedBackAt?: string;
     externalRef?: string;
+    ticketNo?: string | null;
     isWarranty: boolean;
     warrantyStatus: string;
     voidReason?: string | null;
@@ -270,7 +272,7 @@ export default function TicketDetailPage() {
     if (!ticket) return <p className="text-muted-foreground">Ticket not found.</p>;
     // Every repair ticket carries its device (TicketRepair.deviceId is required).
     // No device = a deal or help-desk ticket opened on the repair page by number.
-    if (!ticket.device) return <p className="text-muted-foreground">Ticket #{ticket.id} is not a repair ticket.</p>;
+    if (!ticket.device) return <p className="text-muted-foreground">Ticket {ticketLabel(ticket.id, ticket.ticketNo)} is not a repair ticket.</p>;
 
     // The "Current work" card lets the technician advance the ticket's Work (Accept /
     // Reject → next worker/status) right on the ticket page, mirroring the Work Inbox
@@ -359,7 +361,7 @@ export default function TicketDetailPage() {
                             {/* Header: ticket # + badges — full width */}
                             <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                                 <div>
-                                    <h1 className="text-2xl font-bold">Ticket #{ticket.id}</h1>
+                                    <h1 className="text-2xl font-bold">Ticket {ticketLabel(ticket.id, ticket.ticketNo)}</h1>
                                     <p className="text-muted-foreground text-sm">Created {formatDateTime(ticket.createdAt)}</p>
                                 </div>
                                 <div className="flex flex-wrap items-center justify-end gap-2">

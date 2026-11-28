@@ -15,3 +15,4 @@ export * from "./slugify";
 export * from "./sourceCounter";
 export * from "./utils";
 export * from "./voucherTypeLabel";
+export * from "./ticketLabel";

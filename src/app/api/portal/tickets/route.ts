@@ -16,7 +16,7 @@ export async function GET() {
             id: true,
             status: true,
             createdAt: true,
-            repair: { select: { device: { select: { brand: true, model: true, type: true } } } },
+            repair: { select: { ticketNo: true, device: { select: { brand: true, model: true, type: true } } } },
             ticketStatus: { select: { label: true } },
             ticketWorker: { select: { publicLabel: true } },
         },
@@ -25,6 +25,7 @@ export async function GET() {
     // Flatten device back to top level for the portal ("My Repairs") UI.
     const tickets = rows.map((t) => ({
         id: t.id,
+        ticketNo: t.repair?.ticketNo ?? null,
         status: t.status,
         createdAt: t.createdAt,
         device: t.repair?.device ?? null,

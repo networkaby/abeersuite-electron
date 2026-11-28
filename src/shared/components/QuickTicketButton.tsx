@@ -39,6 +39,7 @@ import {
     type PickedParty,
 } from "@/shared/components/PartySearchAndCreate";
 import { FieldError } from "@/shared/components/FieldError";
+import { ticketLabel } from "@/shared/lib/format/ticketLabel";
 
 type Priority = { id: string; label: string };
 type PipelineOption = { id: string; label: string; color: string; isDefault: boolean };
@@ -176,7 +177,7 @@ export default function QuickTicketButton() {
                 createdBy: session?.user?.id,
                 pipelineId: selectedPipelineId,
             });
-            toast.success(`Ticket #${res.data.id} created!`);
+            toast.success(`Ticket ${ticketLabel(res.data.id, res.data.ticketNo)} created!`);
             closeModal();
             window.open(`/receipt/${res.data.id}`, "_blank");
             // Open the new ticket — unless the page lock (pageAccess.ts) keeps this

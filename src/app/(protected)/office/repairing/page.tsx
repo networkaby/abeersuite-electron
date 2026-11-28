@@ -11,6 +11,7 @@ import { WORKFLOW_STATUS } from "@/shared/lib/constants/workflow";
 import { PRIORITY_META } from "@/shared/lib/constants/badges";
 import { PathBreadcrumb } from "@/shared/components/PathBreadcrumb";
 import LiveRefresh from "@/shared/components/LiveRefresh";
+import { ticketLabel } from "@/shared/lib/format/ticketLabel";
 
 // Repairing: Open to all staff by design — owner's decision (2026-10-18).
 // One shared overview for everyone — no role dashboards, no branch scope.
@@ -256,7 +257,7 @@ export default async function RepairingDashboardPage({
                                     className={`flex flex-col gap-2 rounded-lg border border-border p-4 shadow transition-colors hover:border-primary/50 hover:bg-muted/40 ${tier.card}`}
                                 >
                                     <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="font-semibold text-primary text-sm">Ticket #{t.id}</span>
+                                        <span className="font-semibold text-primary text-sm">Ticket {ticketLabel(t.id, t.repair?.ticketNo)}</span>
                                         <span className={`text-xs px-2 py-0.5 font-medium ${t.ticketStatus.color}`}>
                                             {t.ticketStatus.label}
                                         </span>

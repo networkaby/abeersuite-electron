@@ -9,6 +9,7 @@ import { findEntryWorker } from "@/modules/repairing/lib/entryWorker";
 import { autoAdvance } from "@/modules/repairing/lib/autoAdvance";
 import { sourceCounterId } from "@/shared/lib/counter/sourceCounter";
 import { parseNumericId } from "@/shared/lib/api/parseNumericId";
+import { nextRefFromSeries } from "@/modules/accountancy/lib/balance";
 
 // Convert a help ticket into a real downstream ticket — the "Converted" rung of the
 // help ladder. `deal` drops it into the CRM pipeline as a lead (nurture / push the
@@ -117,16 +118,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         const repairPipeline = await prisma.pipeline.findFirst({ where: { isDefault: true }, select: { id: true } });
         const repairPipelineId = repairPipeline?.id ?? "P1";
 
-        const repair = await prisma.ticket.create({
+        const repair = await prisma.$transaction(async (tx) => tx.ticket.create({
             data: {
                 // Which till raised this — same column and resolver as every voucher.
-                sourceCounterId: await sourceCounterId(),
+                sourceCounterId: await sourceCounterId(tx),
                 priority: help.priority,
                 pipelineId: repairPipelineId,
                 accountId,
                 createdBy: author,
                 repair: {
                     create: {
+                        ticketNo: await nextRefFromSeries(tx, "REPAIR_TICKET"),
                         device: {
                             create: {
                                 type: data.deviceType,
@@ -140,7 +142,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                 },
             },
             select: { id: true, status: true },
-        });
+        }));
         await prisma.ticketLog.create({
             data: { ticketId: repair.id, status: repair.status, note: "Ticket created", author },
         });

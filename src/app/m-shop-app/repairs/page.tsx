@@ -5,6 +5,7 @@ import { loadPortalRepairs } from "@/modules/external/portal/portalRepairs";
 import { requireAppCustomerProfile } from "@/modules/external/shopApp/appSession";
 import { APP } from "@/modules/external/shopApp/appPaths";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
+import { ticketLabel } from "@/shared/lib/format/ticketLabel";
 
 /** My Repairs — the profile's service tickets with where each one is now (same list as the portal). */
 export default async function CustomerAppRepairsPage() {
@@ -34,7 +35,7 @@ export default async function CustomerAppRepairsPage() {
                                 <div className="min-w-0">
                                     <p className="truncate text-[15px] font-medium">{r.device || "Device"}</p>
                                     <p className="text-xs text-muted-foreground">
-                                        Ticket #{r.id} · given {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                                        Ticket {ticketLabel(r.id, r.ticketNo)} · given {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
                                     </p>
                                 </div>
                                 <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{r.status}</span>

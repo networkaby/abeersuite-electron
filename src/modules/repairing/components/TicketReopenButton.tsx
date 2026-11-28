@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
 import { toast } from "sonner";
+import { ticketLabel } from "@/shared/lib/format/ticketLabel";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,7 +35,7 @@ export default function TicketReopenButton({ ticketId }: Props) {
                 reason,
                 userId: session?.user?.id,
             });
-            toast.success(`New Ticket #${res.data.id} created!`);
+            toast.success(`New Ticket ${ticketLabel(res.data.id, res.data.repair?.ticketNo)} created!`);
             setOpen(false);
             window.open(`/receipt/${res.data.id}`, "_blank");
             router.push(`/office/repairing/tickets/${res.data.id}`);

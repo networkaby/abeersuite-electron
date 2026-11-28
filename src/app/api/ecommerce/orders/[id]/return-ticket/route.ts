@@ -7,6 +7,7 @@ import { z } from "zod";
 import { handleApiError } from "@/shared/lib/api";
 import { buildActorSnapshot } from "@/shared/lib/auth/actorSnapshot";
 import { sourceCounterId } from "@/shared/lib/counter/sourceCounter";
+import { nextRefFromSeries } from "@/modules/accountancy/lib/balance";
 
 const bodySchema = z.object({
     deviceType: z.string().trim().min(1).default("Shop return"),
@@ -45,10 +46,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
         // A return/RMA is a repair Ticket + TicketRepair detail carrying the device and
         // a back-link to the order ticket (sourceOrderTicketId).
-        const ticket = await prisma.ticket.create({
+        const ticket = await prisma.$transaction(async (tx) => tx.ticket.create({
             data: {
                 // Which till raised this — same column and resolver as every voucher.
-                sourceCounterId: await sourceCounterId(),
+                sourceCounterId: await sourceCounterId(tx),
                 priority: Priority.MEDIUM,
                 notes:
                     `Return / RMA — shop order #${oid}. ` +
@@ -59,6 +60,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
                 createdBy: author,
                 repair: {
                     create: {
+                        ticketNo: await nextRefFromSeries(tx, "REPAIR_TICKET"),
                         sourceOrderTicketId: oid,
                         device: {
                             create: {
@@ -73,7 +75,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
                 },
             },
             include: { repair: { include: { device: true } } },
-        });
+        }));
 
         await prisma.ticketLog.create({
             data: {

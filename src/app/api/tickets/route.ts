@@ -207,12 +207,8 @@ export async function POST(req: Request) {
         // A repair ticket = a core Ticket (GL bridge on accountId) + a TicketRepair
         // detail carrying the device it was raised for.
         const ticket = await prisma.$transaction(async (tx) => {
-            let ticketNo: string | null = null;
-            try {
-                ticketNo = await nextRefFromSeries(tx, "REPAIR_TICKET");
-            } catch {
-                // fallback if series is not yet initialised
-            }
+            // No silent fallback: a failed number used to save a blank ticketNo.
+            const ticketNo = await nextRefFromSeries(tx, "REPAIR_TICKET");
 
             const t = await tx.ticket.create({
                 data: {

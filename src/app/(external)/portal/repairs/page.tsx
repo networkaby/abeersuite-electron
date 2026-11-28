@@ -6,6 +6,7 @@ import PortalSectionHeader from "@/modules/external/portal/PortalSectionHeader";
 import { Wrench } from "lucide-react";
 import { loadPortalRepairs } from "@/modules/external/portal/portalRepairs";
 import { resolveActivePortalAccount } from "@/shared/lib/auth/portalActiveAccount";
+import { ticketLabel } from "@/shared/lib/format/ticketLabel";
 
 export default async function PortalRepairsPage() {
     const session = await auth();
@@ -49,7 +50,7 @@ export default async function PortalRepairsPage() {
                                 <CardContent className="p-4 sm:p-5">
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <div>
-                                            <p className="font-medium">Ticket #{ticket.id}</p>
+                                            <p className="font-medium">Ticket {ticketLabel(ticket.id, ticket.ticketNo)}</p>
                                             <p className="text-xs text-muted-foreground">{ticket.device}</p>
                                         </div>
                                         <Badge variant="secondary">{ticket.status}</Badge>

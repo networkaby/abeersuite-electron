@@ -6,6 +6,8 @@ import { Priority } from "@/generated/prisma/enums";
 import { validateRequest } from "@/shared/lib/api";
 import { handleApiError } from "@/shared/lib/api";
 import { buildActorSnapshot } from "@/shared/lib/auth/actorSnapshot";
+import { sourceCounterId } from "@/shared/lib/counter/sourceCounter";
+import { nextRefFromSeries } from "@/modules/accountancy/lib/balance";
 
 const reopenSchema = z.object({
     priority: z.nativeEnum(Priority).optional(),
@@ -43,30 +45,34 @@ export async function POST(
         }
 
         // Create a fresh repair ticket for the same device.
-        const newTicket = await prisma.ticket.create({
+        const author = await buildActorSnapshot(user.id);
+        const newTicket = await prisma.$transaction(async (tx) => tx.ticket.create({
             data: {
+                sourceCounterId: await sourceCounterId(tx),
                 priority:   body.priority || original.priority,
                 notes:      body.notes || null,
                 pipelineId: original.pipelineId,
                 accountId:  original.accountId,
-                createdBy:  await buildActorSnapshot(user.id),
+                createdBy:  author,
                 repair: {
                     create: {
-                        deviceId:      original.repair.deviceId,
-                        accessInfo:    original.repair.accessInfo,
+                        ticketNo:      await nextRefFromSeries(tx, "REPAIR_TICKET"),
+                        deviceId:      original.repair!.deviceId,
+                        accessInfo:    original.repair!.accessInfo,
                         estimatedCost: body.estimatedCost ? Number(body.estimatedCost) : null,
                     },
                 },
             },
-        });
+            include: { repair: { select: { ticketNo: true } } },
+        }));
 
         // Log it as reopened
         await prisma.ticketLog.create({
             data: {
                 ticketId: newTicket.id,
                 status: "S1",
-                note: `Reopened from Ticket #${original.id} — ${body.reason || "Problem not resolved"}`,
-                author: await buildActorSnapshot(user.id),
+                note: `Reopened from Ticket ${original.repair.ticketNo ?? `#${original.id}`} — ${body.reason || "Problem not resolved"}`,
+                author,
             },
         });
 

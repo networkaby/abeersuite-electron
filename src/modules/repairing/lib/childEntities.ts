@@ -1,5 +1,6 @@
 import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import { buildActorSnapshot } from "@/shared/lib/auth/actorSnapshot";
+import { nextRefFromSeries } from "@/modules/accountancy/lib/balance";
 
 // ── Child spawn (5th power) ────────────────────────────────────────────────────
 // Every pipeline flavour is now a Ticket + optional 1:1 detail, so spawning a child
@@ -53,10 +54,11 @@ export async function createChild(flavour: ChildFlavour, a: SpawnArgs): Promise<
 
     if (flavour === "repair") {
         if (a.deviceId == null) return null;   // a repair child needs the parent's device
-        const row = await prisma.ticket.create({
-            data: { ...base, repair: { create: { deviceId: a.deviceId } } },
+        const deviceId = a.deviceId;
+        const row = await prisma.$transaction(async (tx) => tx.ticket.create({
+            data: { ...base, repair: { create: { deviceId, ticketNo: await nextRefFromSeries(tx, "REPAIR_TICKET") } } },
             select: { id: true },
-        });
+        }));
         return row.id;
     }
 
