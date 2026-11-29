@@ -71,6 +71,12 @@ type Props = {
     autoFocus?: boolean;
     /** Products not to offer (e.g. the ones already in a variant family). */
     excludeIds?: number[];
+    /**
+     * Which products to offer: "all" (default); "virtual" = no stock record and
+     * not already a bundle (a bundle's own product); "stocked" = never a bundle
+     * (a bundle's component items).
+     */
+    offer?: "all" | "virtual" | "stocked";
     /** Hide the Cost Price column — for screens whose staff should not see cost (shop / variants). */
     hideCost?: boolean;
     /**
@@ -134,7 +140,7 @@ const PLACEMENT: DropdownPlacement = {
     },
 };
 
-export function InvProductCombobox({ value, onChange, placeholder = "Search item…", className = "", autoFocus = false, allowCreate = true, clearNonce = 0, excludeIds, hideCost = false, showSku = false }: Props) {
+export function InvProductCombobox({ value, onChange, placeholder = "Search item…", className = "", autoFocus = false, allowCreate = true, clearNonce = 0, excludeIds, offer = "all", hideCost = false, showSku = false }: Props) {
     // Shared IndexedDB-backed catalogue — same array every picker on the page
     // reads, kept fresh by delta sync + realtime (see useProductCatalog).
     const { products: catalogProducts, loading } = useProductCatalog<ProductOption>();
@@ -183,10 +189,13 @@ export function InvProductCombobox({ value, onChange, placeholder = "Search item
         : "grid-cols-[minmax(0,1fr)_140px_140px_140px_100px]";
     const excludeKey = excludeIds?.join(",") ?? "";
     const offered = useMemo(() => {
-        if (!excludeKey) return products;
-        const skip = new Set(excludeKey.split(",").map(Number));
-        return products.filter((p) => !skip.has(p.id));
-    }, [products, excludeKey]);
+        const skip = new Set(excludeKey ? excludeKey.split(",").map(Number) : []);
+        if (skip.size === 0 && offer === "all") return products;
+        return products.filter((p) =>
+            !skip.has(p.id)
+            && (offer !== "virtual" || (p.stock == null && !p.bundle))
+            && (offer !== "stocked" || !p.bundle));
+    }, [products, excludeKey, offer]);
     const filtered = useMemo(
         () => (query.trim()
             ? searchProducts(offered, query, { rows: MAX_ROWS }).rows
