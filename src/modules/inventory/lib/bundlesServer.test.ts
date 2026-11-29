@@ -22,7 +22,7 @@ const fakeDb = {
         findMany: async ({ where }: { where: { productId?: { in: number[] }; id?: { in: number[] } } }) =>
             (where.productId?.in ?? []).includes(100) || (where.id?.in ?? []).includes(7) ? [bundleRow] : [],
     },
-    orgDefaults: { findFirst: async () => null },
+    orgDefaults: { findFirst: async () => null, findUnique: async () => null },
 } as never;
 
 const line = (productId: number, quantity: number) =>

@@ -13,6 +13,7 @@ import {
     BundleGuardError,
     getOrgDefaultGstRate,
     toBundleDefinitionDTO,
+    loadBundleBands,
 } from "@/modules/inventory/lib/bundlesServer";
 
 type Params = { params: Promise<{ id: string }> };
@@ -31,7 +32,7 @@ export async function GET(_req: Request, { params }: Params) {
         ]);
         if (!row) return NextResponse.json({ error: "Bundle not found" }, { status: 404 });
 
-        const dto = toBundleDefinitionDTO(row, orgGst);
+        const dto = toBundleDefinitionDTO(row, orgGst, await loadBundleBands(prisma));
         return NextResponse.json({ ...dto, summary: computeBundlePricing(dto) });
     } catch (e) {
         return handleApiError(e, "Failed to load bundle");
@@ -108,7 +109,7 @@ export async function PATCH(req: Request, { params }: Params) {
                 },
                 include: BUNDLE_WITH_LINES_INCLUDE,
             });
-            const dto = toBundleDefinitionDTO(row, orgGst);
+            const dto = toBundleDefinitionDTO(row, orgGst, await loadBundleBands(tx));
             return { ...dto, summary: computeBundlePricing(dto) };
         });
 

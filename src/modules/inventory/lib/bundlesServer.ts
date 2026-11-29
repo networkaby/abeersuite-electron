@@ -22,7 +22,7 @@ import {
 import type { ChargeInput } from "@/shared/lib/accountancy/settlement";
 import { resolveSalesReturnLedger } from "@/modules/accountancy/lib/postInvVoucher";
 import { lineReturnKey, returnedSummaryForSale } from "@/modules/accountancy/lib/saleReturnGuard";
-import { barcodeTagPaise, type BarcodeBand } from "@/shared/lib/pricing/barcodePrice";
+import { barcodeTagPaise, normalizeBarcodeBands, type BarcodeBand } from "@/shared/lib/pricing/barcodePrice";
 import { chargeableUnitGrams, type Dims } from "@/modules/delivery/lib/chargeableWeight";
 export { BundleGuardError };
 
@@ -83,13 +83,28 @@ export function resolveComponentTaxRate(
     return Number.isFinite(orgDefaultGstRate) ? orgDefaultGstRate : 0;
 }
 
+/**
+ * The price a bundle component sells at: its printed barcode tag (what the POS
+ * line and the shop charge), else its effective sale price. One rule for the
+ * Bundles screen, the counter's server check and the shop.
+ */
+export function bundleComponentPaise(
+    c: Pick<RawBundleWithLines["lines"][number]["product"], "savedSalePricePaise" | "mrpPaise" | "barcodeManualPaise" | "effectiveSalePricePaise">,
+    bands?: BarcodeBand[],
+): number {
+    return (bands ? barcodeTagPaise(c.savedSalePricePaise, c.mrpPaise, bands, c.barcodeManualPaise) : null)
+        ?? c.effectiveSalePricePaise
+        ?? 0;
+}
+
 export function toBundleDefinitionDTO(
     raw: RawBundleWithLines,
     orgDefaultGstRate = 0,
+    bands?: BarcodeBand[],
 ): BundleDefinitionDTO {
     const lines: BundleLineSpec[] = raw.lines.map((l) => {
         const comp = l.product;
-        const unitPriceIncl = (comp.effectiveSalePricePaise ?? 0) / 100;
+        const unitPriceIncl = bundleComponentPaise(comp, bands) / 100;
         return {
             productId: l.productId,
             name: comp.name,
@@ -124,6 +139,14 @@ export function toBundleDefinitionDTO(
     };
 }
 
+/** Barcode bands through the caller's own client (same rule as loadBarcodeBands). */
+export async function loadBundleBands(
+    db: Pick<Prisma.TransactionClient, "orgDefaults">,
+): Promise<BarcodeBand[]> {
+    const od = await db.orgDefaults.findUnique({ where: { id: 1 }, select: { barcodeBandsJson: true } });
+    return normalizeBarcodeBands(od?.barcodeBandsJson);
+}
+
 export async function getOrgDefaultGstRate(
     db: Pick<Prisma.TransactionClient, "orgDefaults">,
 ): Promise<number> {
@@ -145,8 +168,9 @@ export async function loadBundleDefinitionsByProductId(
     const productIds = options?.productIds;
     if (productIds && productIds.length === 0) return new Map();
 
-    const [orgDefaultGst, rows] = await Promise.all([
+    const [orgDefaultGst, bands, rows] = await Promise.all([
         getOrgDefaultGstRate(db),
+        loadBundleBands(db),
         db.invBundle.findMany({
             where: {
                 ...(activeOnly ? { isActive: true, product: { isActive: true } } : {}),
@@ -158,7 +182,7 @@ export async function loadBundleDefinitionsByProductId(
 
     const map = new Map<number, BundleDefinitionDTO>();
     for (const r of rows) {
-        map.set(r.productId, toBundleDefinitionDTO(r, orgDefaultGst));
+        map.set(r.productId, toBundleDefinitionDTO(r, orgDefaultGst, bands));
     }
     return map;
 }
@@ -418,15 +442,16 @@ export async function resolveAndValidateBundleLines<T extends BundleAwareInputLi
     );
     const dbBundlesById = new Map<number, BundleDefinitionDTO>();
     if (missingBundleIds.length > 0) {
-        const [orgGst, rows] = await Promise.all([
+        const [orgGst, bands, rows] = await Promise.all([
             getOrgDefaultGstRate(db),
+            loadBundleBands(db),
             db.invBundle.findMany({
                 where: { id: { in: missingBundleIds } },
                 include: BUNDLE_WITH_LINES_INCLUDE,
             }),
         ]);
         for (const r of rows) {
-            dbBundlesById.set(r.id, toBundleDefinitionDTO(r, orgGst));
+            dbBundlesById.set(r.id, toBundleDefinitionDTO(r, orgGst, bands));
         }
     }
 
@@ -581,12 +606,7 @@ export async function loadBundleShopMap(
         for (const l of r.lines) {
             const c = l.product;
             const qty = Number(l.qty);
-            const compPricePaise =
-                (bands
-                    ? barcodeTagPaise(c.savedSalePricePaise, c.mrpPaise, bands, c.barcodeManualPaise)
-                    : null) ??
-                c.effectiveSalePricePaise ??
-                0;
+            const compPricePaise = bundleComponentPaise(c, bands);
             const compMrpPaise = c.mrpPaise ?? compPricePaise;
             componentMrpSumPaise += Math.round(compMrpPaise * qty);
             if (c.weightGrams != null && c.weightGrams > 0) {

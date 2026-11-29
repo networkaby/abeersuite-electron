@@ -227,7 +227,7 @@ export function BundlesManager() {
             name: p.name,
             sku: p.sku,
             unit: p.unitCode || "PCS",
-            unitPriceIncl: p.salePrice ?? 0,
+            unitPriceIncl: p.tagPrice ?? p.salePrice ?? 0,
             stock: p.stock,
             reserved: 0,
         });

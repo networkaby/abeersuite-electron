@@ -36,6 +36,7 @@ type ProductOption = {
     stock: number | null;
     lowStockThreshold: number;
     pricePaise: number | null;   // sale price
+    barcodePricePaise?: number | null;   // printed barcode tag
     lastPurchasePaise: number | null;   // last inward rate (derived from ledger walk)
     mrpPaise: number | null;
     unit: { code: string };
@@ -53,6 +54,8 @@ export type SelectedProduct = {
     unitCode: string;
     stock: number | null;
     salePrice: number | null;   // in ₹ (converted from paise)
+    /** Printed barcode tag in ₹ — what the POS line and the shop charge. */
+    tagPrice?: number | null;
     costPrice: number | null;
     mrp: number | null;
     taxRate?: number | null;
@@ -108,6 +111,7 @@ function toSelected(p: ProductOption): SelectedProduct {
         unitCode: p.unit.code,
         stock: p.stock,
         salePrice: p.pricePaise != null ? p.pricePaise / 100 : null,
+        tagPrice: p.barcodePricePaise != null ? p.barcodePricePaise / 100 : null,
         costPrice: p.lastPurchasePaise != null ? p.lastPurchasePaise / 100 : null,
         mrp: p.mrpPaise != null ? p.mrpPaise / 100 : null,
         taxRate: p.taxRate ?? null,

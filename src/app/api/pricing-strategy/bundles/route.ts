@@ -14,6 +14,7 @@ import {
     getOrgDefaultGstRate,
     loadBundleDefinitionsByProductId,
     toBundleDefinitionDTO,
+    loadBundleBands,
 } from "@/modules/inventory/lib/bundlesServer";
 
 export async function GET(req: Request) {
@@ -90,7 +91,7 @@ export async function POST(req: Request) {
                 },
                 include: BUNDLE_WITH_LINES_INCLUDE,
             });
-            const dto = toBundleDefinitionDTO(row, orgGst);
+            const dto = toBundleDefinitionDTO(row, orgGst, await loadBundleBands(tx));
             return { ...dto, summary: computeBundlePricing(dto) };
         });
 
