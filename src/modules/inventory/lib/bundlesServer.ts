@@ -20,6 +20,7 @@ import {
     type VoucherBundleSnapshotKit,
 } from "./bundles";
 import type { ChargeInput } from "@/shared/lib/accountancy/settlement";
+import { resolveSalesReturnLedger } from "@/modules/accountancy/lib/postInvVoucher";
 import { lineReturnKey, returnedSummaryForSale } from "@/modules/accountancy/lib/saleReturnGuard";
 import { barcodeTagPaise, type BarcodeBand } from "@/shared/lib/pricing/barcodePrice";
 import { chargeableUnitGrams, type Dims } from "@/modules/delivery/lib/chargeableWeight";
@@ -338,10 +339,37 @@ export interface ResolvedBundleLinesResult<T extends BundleAwareInputLine> {
  *   - Valid kits keep their tag + proportionally split pre-tax `bundleDiscountAmt`
  *   - Broken kits lose their bundle tag + get ₹0 bundle discount (ordinary items)
  */
+/**
+ * Sets in one kit, from the lines themselves: the most any component line
+ * covers (`floor(qty / qtyPerSet)`, at least 1). Taking the max means removing
+ * or reducing one line never shrinks the set count — the rule then judges it.
+ */
+export function deriveKitSetCount(
+    def: Pick<BundleDefinitionDTO, "lines">,
+    kitLines: ReadonlyArray<{ productId: number; quantity: number }>,
+): number {
+    let sets = 1;
+    for (const bl of def.lines) {
+        if (!(bl.qty > 0)) continue;
+        const q = kitLines
+            .filter((l) => l.productId === bl.productId)
+            .reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+        sets = Math.max(sets, Math.floor((q + 1e-9) / bl.qty));
+    }
+    return sets;
+}
+
 export async function resolveAndValidateBundleLines<T extends BundleAwareInputLine>(
     db: Pick<Prisma.TransactionClient, "invBundle" | "orgDefaults">,
     rawLines: readonly T[],
     clientSnapshot?: VoucherBundleSnapshotDoc | null,
+    /**
+     * Snapshot already saved on the server (the voucher / order being edited).
+     * Its kits stay frozen at their sale-time terms. Every other kit is rebuilt
+     * from the Bundle master — the client's snapshot never sets a discount,
+     * a minimum %, or a mandatory flag; it only names a kit's bundleId.
+     */
+    trustedSnapshot?: VoucherBundleSnapshotDoc | null,
 ): Promise<ResolvedBundleLinesResult<T>> {
     await assertProductsNotBundles(
         db,
@@ -366,15 +394,26 @@ export async function resolveAndValidateBundleLines<T extends BundleAwareInputLi
         };
     }
 
-    const clientKits = new Map<string, VoucherBundleSnapshotKit>(
-        (clientSnapshot?.kits ?? []).map((k) => [k.kitGroupId, k]),
+    const trustedKits = new Map<string, VoucherBundleSnapshotKit>(
+        (trustedSnapshot?.kits ?? []).map((k) => [k.kitGroupId, k]),
     );
+    // Client snapshot is used ONLY to learn which bundle a kit is.
+    const clientBundleIdByKit = new Map<string, number>();
+    for (const k of clientSnapshot?.kits ?? []) {
+        if (k?.kitGroupId && k.bundleId != null) clientBundleIdByKit.set(k.kitGroupId, Number(k.bundleId));
+    }
+    const bundleIdForKit = (kg: string): number | null => {
+        const fromLine = rawLines.find((l) => l.kitGroupId === kg && l.bundleId != null)?.bundleId;
+        const id = fromLine != null ? Number(fromLine) : clientBundleIdByKit.get(kg);
+        return id != null && Number.isFinite(id) && id > 0 ? id : null;
+    };
 
     const missingBundleIds = Array.from(
         new Set(
-            rawLines
-                .filter((l) => l.kitGroupId && !clientKits.has(l.kitGroupId) && l.bundleId != null)
-                .map((l) => Number(l.bundleId)),
+            kitIds
+                .filter((kg) => !trustedKits.has(kg))
+                .map(bundleIdForKit)
+                .filter((id): id is number => id != null),
         ),
     );
     const dbBundlesById = new Map<number, BundleDefinitionDTO>();
@@ -407,11 +446,14 @@ export async function resolveAndValidateBundleLines<T extends BundleAwareInputLi
         }
         if (indices.length === 0) continue;
 
-        let snap = clientKits.get(kg) ?? null;
+        let snap = trustedKits.get(kg) ?? null;
         if (!snap) {
-            const bid = indices.map((idx) => rawLines[idx].bundleId).find((id) => id != null);
-            const def = bid != null ? dbBundlesById.get(Number(bid)) : undefined;
-            if (def) snap = buildVoucherBundleSnapshotKit(kg, def, 1);
+            const bid = bundleIdForKit(kg);
+            const def = bid != null ? dbBundlesById.get(bid) : undefined;
+            if (def && def.isActive) {
+                const sets = deriveKitSetCount(def, indices.map((idx) => rawLines[idx]));
+                snap = buildVoucherBundleSnapshotKit(kg, def, sets);
+            }
         }
         if (!snap) continue;
 
@@ -647,7 +689,7 @@ export interface SaleReturnClawBackResult {
  * across every kit touched by a POS or Office `SALE_RETURN`.
  */
 export async function computeSaleReturnClawBacks(
-    db: Pick<Prisma.TransactionClient, "voucherDetail" | "voucherInventoryLine" | "account">,
+    db: Pick<Prisma.TransactionClient, "voucherDetail" | "voucherInventoryLine" | "$queryRaw">,
     params: {
         originalId: number;
         originalUniversalVoucherId: number | null;
@@ -758,15 +800,7 @@ export async function computeSaleReturnClawBacks(
         return { ...empty, results: touchedResults };
     }
 
-    const salesAccounts = await db.account.findMany({
-        where: { name: { in: ["Sales Returns", "Sales"] }, isActive: true },
-        orderBy: { id: "asc" },
-        select: { id: true, name: true },
-    });
-    const clawbackAccount =
-        salesAccounts.find((a) => a.name === "Sales Returns") ??
-        salesAccounts.find((a) => a.name === "Sales") ??
-        salesAccounts[0];
+    const clawbackAccount = await resolveSalesReturnLedger(db);
     if (!clawbackAccount) {
         throw new BundleGuardError("Sales Returns / Sales ledger is missing for bundle claw-back.", 500);
     }

@@ -108,7 +108,7 @@ const ALL_LEDGER_NAMES: readonly string[] = [
  * not found — which does not fail loudly, it quietly folds shipping into the body
  * ledger and leaves a posting that has to be spotted by eye later.
  */
-async function loadLedgerMap(tx: Tx): Promise<Map<string, LedgerLite>> {
+async function loadLedgerMap(tx: Pick<Tx, "$queryRaw">): Promise<Map<string, LedgerLite>> {
     const rows = await tx.$queryRaw<Array<{
         id: number; name: string; normalBalance: string | null; groupType: string | null;
     }>>`
@@ -137,6 +137,16 @@ async function loadLedgerMap(tx: Tx): Promise<Map<string, LedgerLite>> {
         });
     }
     return map;
+}
+
+/**
+ * The ledger a SALE_RETURN posts its body to — the dedicated returns ledger,
+ * else Sales (old installs). Same name lists and match as the GL builder, so
+ * a bundle claw-back lands where the return itself lands.
+ */
+export async function resolveSalesReturnLedger(tx: Pick<Tx, "$queryRaw">): Promise<LedgerLite | null> {
+    const ledgers = await loadLedgerMap(tx);
+    return pickLedger(ledgers, NAMES.SALES_RETURNS) ?? pickLedger(ledgers, NAMES.SALES);
 }
 
 /** First name in `names` that the chart of accounts actually has. Pure — no I/O. */

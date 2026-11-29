@@ -491,6 +491,7 @@ export async function PATCH(req: Request, { params }: Params) {
                     prisma,
                     lines,
                     (body as { bundleSnapshotJson?: VoucherBundleSnapshotDoc | null }).bundleSnapshotJson ?? null,
+                    (existing.bundleSnapshotJson as VoucherBundleSnapshotDoc | null) ?? null,
                 );
             } catch (e) {
                 return handleApiError(e, "Failed bundle validation");

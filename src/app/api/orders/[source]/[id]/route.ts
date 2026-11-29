@@ -130,7 +130,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ source
         if (!resolvedServices.ok) return NextResponse.json({ error: resolvedServices.error, code: resolvedServices.code }, { status: 422 });
         const serviceCharges = resolvedServices.charges;
 
-        const order = await prisma.voucherDetail.findUnique({ where: { id }, select: { universalVoucher: { select: { type: true, links: { where: { kind: "ORDER_STATUS" }, select: { targetId: true } } } } } });   // 5D-11
+        const order = await prisma.voucherDetail.findUnique({ where: { id }, select: { bundleSnapshotJson: true, universalVoucher: { select: { type: true, links: { where: { kind: "ORDER_STATUS" }, select: { targetId: true } } } } } });   // 5D-11
         if (!order || (order.universalVoucher?.type !== "POS_ORDER" && order.universalVoucher?.type !== "SALES_ORDER" && order.universalVoucher?.type !== "POS_ESTIMATE")) return NextResponse.json({ error: "Order not found" }, { status: 404 });
         if (!userCanActOnVoucher(user, order.universalVoucher?.type ?? "", "cancel")) {
             return NextResponse.json({ error: "You do not have permission to edit this voucher kind." }, { status: 403 });
@@ -142,7 +142,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ source
         }
 
         // Recompute exactly like creation (calcLineTotals + calcVoucherTotals).
-        const bundleRes = await resolveAndValidateBundleLines(prisma, lines, body.bundleSnapshotJson);
+        const bundleRes = await resolveAndValidateBundleLines(prisma, lines, body.bundleSnapshotJson, (order.bundleSnapshotJson as VoucherBundleSnapshotDoc | null) ?? null);
         const computed = bundleRes.lines.map((l) => {
             const rate = Number(l.rate) || 0;
             const bundleDiscountAmt = l.bundleDiscountAmt ?? 0;
