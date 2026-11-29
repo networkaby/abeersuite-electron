@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-Started 2026-10-06 as a Bubblewrap TWA (`shop-app/`) for web push + "shown" ack. Replaced 2026-10-08 by a Capacitor shell (`shop-app-native/`, same package `in.networkservice.shop`, opens shop.networkservice.in/m-shop-app, UA `NSShopApp`), with native FCM (NsMessagingService posts the "shown" ack). `public/ns-shop.apk` is that Capacitor build (checked 2026-10-17). Staff app is Capacitor too (`phone-app/`).
+Started 2026-10-06 as a Bubblewrap TWA (`shop-app/`) for web push + "shown" ack. Replaced 2026-10-08 by a Capacitor shell (`shop-app-native/`, same package `in.networkservice.shop`, opens shop.networkservice.in/m-shop-app, UA `NSShopApp`), with native FCM (NsMessagingService posts the "shown" ack). Live on Google Play Production (`9 / 2.2.3`) since 2026-11-29; `public/ns-shop.apk` retired 2026-11-30. Staff app is Capacitor too (`phone-app/`).
 
 **Why:** the owner asked for full native feel; native FCM solved the "shown" report that first ruled Capacitor out.
 

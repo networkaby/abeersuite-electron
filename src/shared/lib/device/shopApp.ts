@@ -26,20 +26,17 @@ export const SHOP_APP_INSTALL = "/app";
  *  public/.well-known/assetlinks.json. Permanent once phones carry it. */
 export const SHOP_APP_ANDROID_PACKAGE = "in.networkservice.shop";
 
-/** The APK, served from `public/` until the Play Store listing is live. */
+/** Retired 2026-11-30 (Google Play only) — the file is gone from `public/`;
+ *  kept as the path old sideloaded builds still ask their updater for. */
 export const SHOP_APP_APK = "/ns-shop.apk";
 
 /** The Google Play listing — where the Play build's update bar sends people. */
 export const SHOP_APP_PLAY_URL = `https://play.google.com/store/apps/details?id=${SHOP_APP_ANDROID_PACKAGE}`;
 
-/** Turn on once the Play listing is public (production): until then the link
- *  shows "item not found" to everyone outside the closed test.
- *  On = Google Play only (owner, 2026-11-27): /app, the "Get our app" strip and
- *  the footer point to Play, and an app sideloaded from the website is told to
- *  reinstall from Play (AppUpdateBar `playOnly`). The same day: make
- *  shop-app-native/build-apk.ps1 build the play bundle only and delete
- *  public/ns-shop.apk, as phone-app's did. */
-export const SHOP_APP_ON_PLAY = false;
+/** Google Play only (production approved & live 2026-11-29): /app, the "Get our app"
+ *  strip and the footer point to Play, and an app sideloaded from the website is
+ *  told to reinstall from Play (AppUpdateBar `playOnly`). */
+export const SHOP_APP_ON_PLAY = true;
 
 /**
  * PLAY REVIEW MODE — anything a Google Play reviewer could read as a financial

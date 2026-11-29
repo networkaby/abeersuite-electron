@@ -190,18 +190,7 @@ an update.
   `public/.well-known/assetlinks.json`; the app vouches back (`asset_statements`), so the
   install page's `getInstalledRelatedApps()` still sees it as installed. Both files carry
   an extension, so `proxy.ts` never asks for a sign-in.
-- **In-app update (from 2.3.0, versionCode 6):** the bar's **Update now** downloads
-  `ns-staff.apk?v=<code>` inside the app and opens Android's own Install screen —
-  [`NsUpdatePlugin`](../phone-app/android/app/src/main/java/in/networkservice/staff/NsUpdatePlugin.java)
-  (`REQUEST_INSTALL_PACKAGES`), called by
-  [`AppUpdateBar`](../src/shared/components/AppUpdateBar.tsx). Only a `.apk` on the office
-  site; refused before the Install screen unless it is this app and newer (so an APK
-  not deployed yet cannot loop). First time, Android must allow the app to install
-  apps: the plugin opens that switch and the person taps again. A failed download
-  offers the Chrome page below. Builds before 2.3.0 have no updater and use the
-  Chrome page. The customer app has the same plugin from 2.2.0 (versionCode 6,
-  [`shop-app-native/…/NsUpdatePlugin.java`](../shop-app-native/android/app/src/main/java/in/networkservice/shop/NsUpdatePlugin.java),
-  `ns-shop.apk` from the shop site) — keep the two files alike.
+- **In-app update (legacy, retired 2026-11-27 staff / 2026-11-30 customer):** older website-APK builds (`versionCode` 6+) carried `NsUpdatePlugin` (`REQUEST_INSTALL_PACKAGES`) to download `ns-staff.apk` / `ns-shop.apk` inside the app. Both apps are now Google Play only — `NsUpdatePlugin.java`, `REQUEST_INSTALL_PACKAGES` and the website `.apk` files are removed; old sideloaded copies are prompted by [`AppUpdateBar`](../src/shared/components/AppUpdateBar.tsx) (`playOnly`) to uninstall and install from Google Play.
 - **Update download (Chrome):** the "New version available" bar links to the install page,
   `https://office.networkservice.in./m-staff-app/install` — office only, never shop. The
   trailing dot makes Capacitor treat it as another host, so Chrome opens it (the app's
@@ -568,13 +557,12 @@ Pages are in `src/app/m-staff-app`, APIs in `src/app/api/mobile`.
 
 - The 512 px icon is upscaled from `build/icon.png`.
 - The narrow rider / salesman permission is not built (§1).
-- Google Play: staff app on Internal testing only (never production, owner); customer app
-  waiting for production approval — then flip `SHOP_APP_ON_PLAY` (see its comment in
-  `shopApp.ts`) and the customer side goes Play-only the same way.
+- Google Play: staff app on Internal / Closed testing only (never production, owner);
+  customer app (`in.networkservice.shop`) **live in Production** since 2026-11-29
+  (`SHOP_APP_ON_PLAY = true` in `shopApp.ts`) — Play-only, same as the staff app.
 - **Customer app (`shop-app-native/`, Capacitor) offer:** on an Android/iPhone browser the shop + portal
   show a "Get our app" strip ([`GetAppBanner`](../src/modules/external/pwa/GetAppBanner.tsx));
-  ✕ hides it for 14 days on that phone (localStorage). Android with `public/ns-shop.apk`
-  present → APK download, and Chrome's own PWA install popup is held back (one offer, as
-  Amazon/Flipkart do); APK not built yet, or iPhone → links to `/app`. `/app` and the staff
-  install page offer the APK only after a HEAD finds it ([`installPlace.ts`](../src/modules/mobile/components/installPlace.ts)).
+  ✕ hides it for 14 days on that phone (localStorage). Android → opens the Google Play
+  listing (`SHOP_APP_PLAY_URL`), and Chrome's own PWA install popup is held back (one offer,
+  as Amazon/Flipkart do); iPhone → links to `/app`.
   Never shown inside the installed app or on a computer.

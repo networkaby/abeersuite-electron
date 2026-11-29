@@ -166,8 +166,10 @@ export default function AppUpdateBar({ uaTag, release, installUrl, apk, playUrl,
     if (release.urgent) {
         return (
             <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-background p-6 text-center">
-                <p className="text-lg font-semibold">Please update the app</p>
-                <p className="text-sm text-muted-foreground">Version {release.name} is needed to keep using the app.</p>
+                <p className="text-lg font-semibold">{target.move ? "Our app is now on Google Play" : "Please update the app"}</p>
+                {!target.move && (
+                    <p className="text-sm text-muted-foreground">Version {release.name} is needed to keep using the app.</p>
+                )}
                 {download}
                 <p className="text-xs text-muted-foreground">{help}</p>
                 {fallback}

@@ -18,7 +18,6 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NsPushPlugin.class);
         registerPlugin(NsGooglePlugin.class);
-        registerPlugin(NsUpdatePlugin.class);
         registerPlugin(NsFilePlugin.class);
         super.onCreate(savedInstanceState);
         markPlayBuild();
@@ -29,10 +28,9 @@ public class MainActivity extends BridgeActivity {
         backStepsThroughPages();
     }
 
-    /** The Play build adds " PlayStore" to the user agent, so AppUpdateBar sends
-     *  updates to the Play listing instead of downloading the website's APK. */
+    /** Google Play is the only way in (2026-11-30): " PlayStore" in the user
+     *  agent makes AppUpdateBar send updates to the Play listing. */
     private void markPlayBuild() {
-        if (!"play".equals(BuildConfig.FLAVOR)) return;
         WebView web = getBridge().getWebView();
         web.getSettings().setUserAgentString(web.getSettings().getUserAgentString() + " PlayStore");
     }
