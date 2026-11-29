@@ -6,6 +6,10 @@
 
 import type { SelectedProduct } from "@/modules/inventory/components/InvProductCombobox";
 import { parseDecimalInput, round2 } from "@/shared/lib/format";
+import {
+    evaluateBundleRuleForLines,
+    type VoucherBundleSnapshotKit,
+} from "@/modules/inventory/lib/bundles";
 
 // ── Per-line state ─────────────────────────────────────────────────────────
 
@@ -40,6 +44,10 @@ export type LineState = {
     amountInput: string;
     description: string;
     showDescription: boolean;
+    kitGroupId?: string | null;
+    bundleId?: number | null;
+    bundleName?: string | null;
+    bundleDiscountAmt?: number;
 };
 
 let lineSeq = 0;
@@ -63,6 +71,10 @@ export const newLine = (): LineState => ({
     amountInput: "",
     description: "",
     showDescription: false,
+    kitGroupId: null,
+    bundleId: null,
+    bundleName: null,
+    bundleDiscountAmt: 0,
 });
 
 /**
@@ -178,6 +190,63 @@ export function withLineAmount(l: LineState, amt: string, rateInclTax: boolean):
         ? a / qty
         : (tRate > 0 ? a / (qty * (1 + tRate / 100)) : a / qty);
     return withTaxFromRate({ ...l, rate: newRate > 0 ? String(Number(newRate.toFixed(6))) : "", amountInput: amt }, rateInclTax);
+}
+
+/**
+ * Re-evaluate live bundle rules across all `kitGroupId` groups in a trading
+ * voucher's line list whenever lines are added, edited, or deleted.
+ */
+export function recomputeTradingBundleLines(
+    ls: LineState[],
+    snapshots: Record<string, VoucherBundleSnapshotKit>,
+    rateInclTax: boolean,
+): LineState[] {
+    const idxByKit = new Map<string, number[]>();
+    ls.forEach((l, idx) => {
+        if (!l.kitGroupId || !l.product) return;
+        const arr = idxByKit.get(l.kitGroupId);
+        if (arr) arr.push(idx);
+        else idxByKit.set(l.kitGroupId, [idx]);
+    });
+    if (idxByKit.size === 0) return ls;
+
+    const next = [...ls];
+    for (const [kg, indices] of idxByKit) {
+        const snap = snapshots[kg];
+        if (!snap) continue;
+        const evalRes = evaluateBundleRuleForLines(
+            snap,
+            indices.map((i) => {
+                const l = next[i];
+                const tRate = parseFloat(l.taxRate) || 0;
+                const excl = exclusiveRate(l, rateInclTax);
+                return {
+                    productId: l.product!.id,
+                    qty: parseFloat(l.quantity) || 0,
+                    unitPriceIncl: round2(excl * (1 + tRate / 100)),
+                    taxRate: tRate,
+                };
+            }),
+        );
+        indices.forEach((lineIdx, pos) => {
+            const l = next[lineIdx];
+            const prevBundleDisc = l.bundleDiscountAmt ?? 0;
+            const curDisc = parseFloat(l.discountAmt) || 0;
+            const manualExtra = Math.max(0, round2(curDisc - prevBundleDisc));
+            const nextBundleDisc = evalRes.isValid ? round2(evalRes.perLine[pos]?.discountExcl ?? 0) : 0;
+            const nextTotalDisc = round2(manualExtra + nextBundleDisc);
+            next[lineIdx] = withTaxFromRate(
+                {
+                    ...l,
+                    bundleDiscountAmt: nextBundleDisc,
+                    discountPct: nextBundleDisc > 0 ? "" : l.discountPct,
+                    discountAmt: nextTotalDisc > 0 ? String(nextTotalDisc) : "",
+                },
+                rateInclTax,
+            );
+        });
+    }
+    return next;
 }
 
 /** Build a voucher line from a catalogue service.

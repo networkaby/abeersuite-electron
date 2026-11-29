@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { SetStateAction } from "react";
 import type { Snapshot, CartLine, ChargeRow } from "@/modules/pos/lib/posDraftTypes";
+import type { VoucherBundleSnapshotKit } from "@/modules/inventory/lib/bundles";
 
 // ── POS draft (in-memory, no persist) ────────────────────────────────────────
 //
@@ -32,6 +33,7 @@ export type ConvertFrom = { id: number; ref: string; kind: "order" | "estimate" 
 type PosDraftState = {
     snapshot: Snapshot | null;
     cart: CartLine[];
+    bundleSnapshots: Record<string, VoucherBundleSnapshotKit>;
     shippingAmtStr: string;
     roundOffStr: string;
     roundOffManuallyEdited: boolean;
@@ -56,6 +58,7 @@ type PosDraftState = {
     setSnapshot: (v: SetStateAction<Snapshot | null>) => void;
     setTicketId: (v: SetStateAction<number | null>) => void;
     setCart: (v: SetStateAction<CartLine[]>) => void;
+    setBundleSnapshots: (v: SetStateAction<Record<string, VoucherBundleSnapshotKit>>) => void;
     setShippingAmtStr: (v: SetStateAction<string>) => void;
     setRoundOffStr: (v: SetStateAction<string>) => void;
     setRoundOffManuallyEdited: (v: SetStateAction<boolean>) => void;
@@ -68,10 +71,11 @@ type PosDraftState = {
 
 const initialDraft: Pick<
     PosDraftState,
-    "snapshot" | "cart" | "shippingAmtStr" | "roundOffStr" | "roundOffManuallyEdited" | "charges" | "ticketId" | "convertFrom" | "billKey"
+    "snapshot" | "cart" | "bundleSnapshots" | "shippingAmtStr" | "roundOffStr" | "roundOffManuallyEdited" | "charges" | "ticketId" | "convertFrom" | "billKey"
 > = {
     snapshot: null,
     cart: [],
+    bundleSnapshots: {},
     shippingAmtStr: "",
     roundOffStr: "",
     roundOffManuallyEdited: false,
@@ -93,8 +97,9 @@ export const usePosDraftStore = create<PosDraftState>((set, get) => ({
     setConvertFrom: (v) => set((s) => ({ convertFrom: applyAction(s.convertFrom, v) })),
     setCart: (v) => set((s) => {
         const cart = applyAction(s.cart, v);
-        return cart.length ? { cart } : { cart, billKey: null };
+        return cart.length ? { cart } : { cart, bundleSnapshots: {}, billKey: null };
     }),
+    setBundleSnapshots: (v) => set((s) => ({ bundleSnapshots: applyAction(s.bundleSnapshots, v) })),
     setShippingAmtStr: (v) => set((s) => ({ shippingAmtStr: applyAction(s.shippingAmtStr, v) })),
     setRoundOffStr: (v) => set((s) => ({ roundOffStr: applyAction(s.roundOffStr, v) })),
     setRoundOffManuallyEdited: (v) => set((s) => ({ roundOffManuallyEdited: applyAction(s.roundOffManuallyEdited, v) })),

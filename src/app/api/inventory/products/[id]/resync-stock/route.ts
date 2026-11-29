@@ -4,6 +4,7 @@ import { requirePermission } from "@/shared/lib/auth/permissions";
 import { handleApiError, parseIdParam } from "@/shared/lib/api";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { recomputeProductStock } from "@/modules/inventory/lib/stockMovement";
+import { assertProductsNotBundles } from "@/modules/inventory/lib/bundlesServer";
 
 // POST /api/inventory/products/[id]/resync-stock
 //
@@ -38,6 +39,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
 
         const before = await prisma.invProduct.findUnique({ where: { id }, select: snapshot });
         if (!before) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+        await assertProductsNotBundles(prisma, [id], "stock resync");
 
         const after = await prisma.$transaction(async (tx) => {
             await recomputeProductStock(tx, [id]);

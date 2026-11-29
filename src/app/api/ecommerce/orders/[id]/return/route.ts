@@ -17,6 +17,8 @@ import { reverseCouponRedemption } from "@/modules/coupons/lib";
 import { createSystemInboxNotifications } from "@/modules/message/lib/inbox";
 import { spawnShopRefund } from "@/modules/refund/lib/refund";
 import { ORDER_STAGE } from "@/modules/order/lib/orderPipeline";
+import { releaseOrder } from "@/modules/order/lib/reservation";
+import { releaseRedemptions } from "@/modules/order/lib/redemptionHold";
 import { round2 } from "@/shared/lib/format";
 import { requestBusinessDate } from "@/shared/lib/api/requestBusinessDate";
 
@@ -98,7 +100,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
                       partyAccountId: true,
                       branchId: true,
                       branch: { select: { gstStateCode: true } },
-                      voucherDetail: { select: { id: true, partyJson: true, shippingAmt: true, shippingTaxAmt: true } },
+                      voucherDetail: { select: { id: true, partyJson: true, shippingAmt: true, shippingTaxAmt: true, bundleSnapshotJson: true } },
                   },
               })
             : null;
@@ -143,18 +145,21 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             const rate = Number(l.rate);
             const taxRate = Number(l.taxRate ?? 0);
             const lineDisc = Number(l.discountAmt ?? 0); // full line discount reversed
+            const bundleDisc = Math.min(lineDisc, Number(l.bundleDiscountAmt ?? 0));
+            const tierDisc = Math.max(0, round2(lineDisc - bundleDisc));
             const { discountAmt, taxAmount, amount } = calcLineTotals({
                 quantity: qty, rate, discountPct: 0, discountAmt: lineDisc, taxRate,
             });
             return {
-                line: l, qty, rate, taxRate, discountAmt, taxAmount, amount,
+                line: l, qty, rate, taxRate, discountAmt, bundleDisc, tierDisc, taxAmount, amount,
                 discountPct: Number(l.discountPct ?? 0),
                 goodsNet: qty * rate - discountAmt,
             };
         });
         const returnGoodsNet = returnComputed.reduce((s, l) => s + l.goodsNet, 0);
         const returnTax = returnComputed.reduce((s, l) => s + l.taxAmount, 0);
-        const returnDiscount = returnComputed.reduce((s, l) => s + l.discountAmt, 0);
+        // Only tier/manual discount reverses to Discount Allowed; bundle discount stays net in Sales Returns.
+        const returnDiscount = round2(returnComputed.reduce((s, l) => s + l.tierDisc, 0));
 
         // RTO reverses shipping income + its GST too (customer never received);
         // a customer return keeps shipping earned.
@@ -212,6 +217,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
                         [{ accountId: partyAccountId, amount: returnTotal, method: null, reference: null }],
                         [],
                     ),
+                    ...(invDetail.bundleSnapshotJson
+                        ? { bundleSnapshotJson: invDetail.bundleSnapshotJson as Prisma.InputJsonValue }
+                        : {}),
                 },
             });
             await tx.voucherInventoryLine.createMany({
@@ -227,6 +235,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
                     discountPct: l.discountPct,
                     taxAmount: l.taxAmount,
                     amount: l.amount,
+                    bundleDiscountAmt: l.bundleDisc,
+                    kitGroupId: l.line.kitGroupId,
+                    bundleId: l.line.bundleId,
+                    bundleName: l.line.bundleName,
                 })),
             });
 
@@ -289,9 +301,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             // 5. Order → Returned (direct move — the return IS the sanctioned
             //    path; the pipeline graph has no Delivered→Returned edge).
             await tx.ticket.update({ where: { id: oid }, data: { status: ORDER_STAGE.RETURNED } });
+            await releaseRedemptions({ source: "shop", id: oid }, tx);
 
             return { returnVoucherId: voucher.id, reference: vRef };
         }, { timeout: 30_000, maxWait: 10_000 });
+
+        await releaseOrder({ source: "shop", id: oid });
 
         // ── P9 refund for PAID orders (post-commit; spawn is idempotent) ─────
         const o = t.order;

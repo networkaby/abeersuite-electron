@@ -24,6 +24,10 @@ export interface DuplicateLine {
     discountAmt?: number | string;
     taxRate?:     number | string;
     taxAmount?:   number | string;
+    kitGroupId?:  string | null;
+    bundleId?:    number | null;
+    bundleName?:  string | null;
+    bundleDiscountAmt?: number | string | null;
     [extra: string]: unknown;
 }
 
@@ -46,6 +50,8 @@ export interface DuplicatePayload {
         address: string | null;
     };
     lines:           DuplicateLine[];
+    /** Frozen bundle definition snapshot for kit lines on inventory vouchers. */
+    bundleSnapshotJson?: unknown;
     /** Free-form extras the producer wants the consumer to read (e.g.
      *  inventory's payment-mode default, GL voucher description prefix). */
     extras?: Record<string, unknown>;

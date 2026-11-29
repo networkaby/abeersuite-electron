@@ -1,4 +1,5 @@
 import { prisma } from "@/shared/lib/prisma/prismaClient";
+import type { Prisma } from "@/generated/prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSystemInboxNotifications } from "@/modules/message/lib/inbox";
@@ -14,6 +15,8 @@ import { quoteShipping } from "@/modules/delivery/lib/shippingQuote";
 import { resolvePayOnDelivery } from "@/shared/lib/payments/payOnDeliveryMethod";
 import { loadDeliveryMethod, type ShiprocketConfig } from "@/modules/delivery/lib/deliveryMethods";
 import { chargeableUnitGrams } from "@/modules/delivery/lib/chargeableWeight";
+import { bundleChargeableGrams, loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
+import type { OrderBundleSnapshot } from "@/modules/inventory/lib/bundles";
 import { sourceCounterId } from "@/shared/lib/counter/sourceCounter";
 import { saveAddress } from "@/shared/lib/address/personAddressServer";
 
@@ -83,6 +86,7 @@ export async function POST(req: Request) {
             loadShopStockPolicy(),
             loadDeliveryMethod("SHIPROCKET"),
         ]);
+        const bundleMap = await loadBundleShopMap(prisma, productIds, bands);
         const byId = new Map(products.map((p) => [p.id, p]));
         const fallbackWeight =
             Number((srMethod?.configJson as ShiprocketConfig | undefined)?.defaultItemWeightGrams) ||
@@ -90,37 +94,78 @@ export async function POST(req: Request) {
 
         let totalPaise = 0;
         let weightGrams = 0;
-        const resolvedLines: { productId: number; quantity: number; unitPricePaise: number }[] = [];
+        const resolvedLines: {
+            productId: number;
+            quantity: number;
+            unitPricePaise: number;
+            bundleSnapshot: OrderBundleSnapshot | null;
+        }[] = [];
         for (const l of lines) {
             const p = byId.get(l.productId);
-            // Charge the barcode tag (what the storefront shows), falling back to
-            // the effective price when there's no saved sale price.
-            const unitPricePaise = p
-                ? barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ?? p.effectiveSalePricePaise
-                : null;
+            const b = bundleMap.get(l.productId);
+            // Charge the dynamic bundle price when virtual bundle, else barcode tag
+            // falling back to effectiveSalePricePaise.
+            const unitPricePaise = !p
+                ? null
+                : b
+                  ? b.pricePaise
+                  : barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ??
+                    p.effectiveSalePricePaise;
             if (!p || unitPricePaise == null) {
                 return NextResponse.json({ error: `Unknown product ${l.productId}` }, { status: 400 });
             }
             // Short stock is allowed only when the product (or the org policy)
-            // permits backorder; otherwise block the order.
+            // permits backorder; otherwise block the order. Respect reserved qty
+            // (`stock - reserved`) and live bundle set availability.
+            const availQty = b ? b.stock : p.stock === null ? null : Math.max(0, p.stock - (p.reserved ?? 0));
             const backorderable = p.allowBackorder || stockPolicy === "BACKORDER";
-            if (p.stock !== null && p.stock < l.quantity && !backorderable) {
+            if (availQty !== null && availQty < l.quantity && !backorderable) {
                 return NextResponse.json(
                     {
                         error:
-                            p.stock <= 0
+                            availQty <= 0
                                 ? `“${p.name}” is out of stock.`
-                                : `Not enough stock for “${p.name}”. Available: ${p.stock}.`,
+                                : `Not enough stock for “${p.name}”. Available: ${availQty}.`,
                     },
                     { status: 400 }
                 );
             }
             totalPaise += unitPricePaise * l.quantity;
-            weightGrams += chargeableUnitGrams(p, fallbackWeight) * l.quantity;
+            weightGrams += (b ? bundleChargeableGrams(b, fallbackWeight) : chargeableUnitGrams(p, fallbackWeight)) * l.quantity;
+            const bundleSnapshot: OrderBundleSnapshot | null = b
+                ? {
+                      version: 1,
+                      bundleId: b.bundleId,
+                      bundleProductId: b.bundleProductId,
+                      bundleName: b.bundleName,
+                      discountType: b.discountType,
+                      discountValue: b.discountValue,
+                      minKeepPercent: b.minKeepPercent,
+                      componentSumPaisePerSet: b.componentSumPaise,
+                      discountPaisePerSet: b.bundleSavePaise,
+                      bundlePricePaisePerSet: b.pricePaise,
+                      lines: b.bundleItems.map((it) => ({
+                          productId: it.productId,
+                          name: it.name,
+                          sku: it.sku,
+                          unit: it.unit,
+                          qtyPerSet: it.qty,
+                          isMandatory: it.isMandatory,
+                          minQty: it.minQty,
+                          unitPricePaise: it.pricePaise,
+                          taxRate: it.taxRate,
+                          weightKg: it.dims.weightGrams != null ? it.dims.weightGrams / 1000 : null,
+                          lengthCm: it.dims.lengthCm ?? null,
+                          breadthCm: it.dims.breadthCm ?? null,
+                          heightCm: it.dims.heightCm ?? null,
+                      })),
+                  }
+                : null;
             resolvedLines.push({
                 productId: l.productId,
                 quantity: l.quantity,
                 unitPricePaise,
+                bundleSnapshot,
             });
         }
 
@@ -147,7 +192,13 @@ export async function POST(req: Request) {
             weightGrams,
             cod: isCod,
             // Same rule as the quote: a backorder cart cannot pick a quick option (owner, 2026-11-22).
-            backorder: lines.some((l) => { const p = byId.get(l.productId); return !!p && p.stock !== null && p.stock < l.quantity; }),
+            backorder: lines.some((l) => {
+                const p = byId.get(l.productId);
+                if (!p) return false;
+                const b = bundleMap.get(l.productId);
+                if (b) return b.stock < l.quantity;
+                return p.stock !== null && Math.max(0, p.stock - (p.reserved ?? 0)) < l.quantity;
+            }),
         });
         const chosen = options.find((o) => o.optionId === optionId);
         if (!chosen) {
@@ -346,6 +397,9 @@ export async function POST(req: Request) {
                                     // Whole-line pre-tax tier discount (paise) — the invoice
                                     // conversion replays it as the line's discountAmt.
                                     tierDiscountPaise: lineTierDiscPaise.get(i) ?? 0,
+                                    ...(r.bundleSnapshot
+                                        ? { bundleSnapshotJson: r.bundleSnapshot as unknown as Prisma.InputJsonValue }
+                                        : {}),
                                 })),
                                 // The granted free items as zero-price lines
                                 // (quantity 0 + freeQty) — stock + COGS move at

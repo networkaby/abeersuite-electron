@@ -26,6 +26,7 @@ import { exactLineRate } from "@/modules/inventory/lib/voucherMath";
 import type { PromoSnapshot } from "@/shared/lib/accountancy/settlement";
 import type { ActiveShift } from "@/modules/pos/components/ActiveShiftBar";
 import type { CartLine } from "@/modules/pos/lib/posDraftTypes";
+import type { VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
 import { qrDisplay } from "@/modules/pos/lib/qrDisplay";
 import { bridgeOk, bridgeRequest } from "@/shared/lib/bridge/hardwareBridge";
 import { openCashDrawer, printVoucherThermal } from "@/shared/lib/print/silentThermalPrint";
@@ -119,7 +120,8 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     accountId: number | null; type: string; status: string;
                     discountPct: string | number | null;
                     shippingAmt: string | number | null; roundOff: string | number | null;
-                    lines: { productId: number; description: string | null; note: string | null; quantity: string | number; rate: string | number; taxRate: string | number; discountAmt: string | number; amount: string | number; mrpPaise: number | null; savedSalePricePaise: number | null; product: { sku: string; name: string } }[];
+                    lines: { productId: number; description: string | null; note: string | null; quantity: string | number; rate: string | number; taxRate: string | number; discountAmt: string | number; bundleDiscountAmt?: string | number | null; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null; amount: string | number; mrpPaise: number | null; savedSalePricePaise: number | null; product: { sku: string; name: string } }[];
+                    bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
                     charges: { accountId: number; description: string | null; amount: string | number; taxAmount?: string | number | null; serviceId: number | null; serviceName?: string | null; note?: string | null; quantity?: string | number | null; rate?: string | number | null; taxRate?: string | number | null }[];
                     tenders: { accountId: number; amount: number; method: string | null; reference: string | null }[];
                     description: string;
@@ -165,7 +167,13 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                 setEditBill({
                     // At the exact rate each line was totalled from — the 2-decimal rate
                     // column would re-total a GST-inclusive price a paisa off.
-                    lines: data.lines.map((l) => ({ productId: l.productId, qty: Number(l.quantity), unitPrice: exactLineRate(l), discountAmt: Number(l.discountAmt) })),
+                    lines: data.lines.map((l) => ({
+                        productId: l.productId,
+                        qty: Number(l.quantity),
+                        unitPrice: exactLineRate(l),
+                        discountAmt: Math.max(0, Number(l.discountAmt) - Number(l.bundleDiscountAmt ?? 0)),
+                        bundleDiscountAmt: Number(l.bundleDiscountAmt ?? 0),
+                    })),
                     shippingAmt,
                     roundOff: data.roundOff != null ? Number(data.roundOff) : 0,
                     // Services come back as cart lines (below), so they stay out of this sum.
@@ -186,7 +194,13 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                 }
                 if (data.accountId != null) await b.fetchSnapshot(data.accountId);
                 if (cancelled) return;
-                b.setCart(data.lines.map((l): CartLine => ({
+                if (data.bundleSnapshotJson?.kits?.length) {
+                    const snapMap: Record<string, VoucherBundleSnapshotDoc["kits"][number]> = {};
+                    for (const k of data.bundleSnapshotJson.kits) snapMap[k.kitGroupId] = k;
+                    b.setBundleSnapshots(snapMap);
+                }
+                b.setCart(data.lines.map((l, idx): CartLine => ({
+                    lineKey: l.kitGroupId ? `kit:${l.kitGroupId}:${l.productId}:${idx}` : `item:${l.productId}:${idx}`,
                     productId: l.productId,
                     sku: l.product.sku,
                     name: l.product.name,
@@ -196,6 +210,9 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     taxRate: Number(l.taxRate),
                     mrpPaise: l.mrpPaise,
                     barcodePaise: l.savedSalePricePaise,
+                    kitGroupId: l.kitGroupId ?? null,
+                    bundleId: l.bundleId ?? null,
+                    bundleName: l.bundleName ?? null,
                 })).concat(
                     // A saved service row goes back into the cart as the service
                     // line it was rung as (same shape as addServiceToCart), so a
@@ -237,14 +254,21 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     accountId: number | null;
                     type: string | null;
                     reference: string;
-                    lines: { productId: number; description: string | null; note: string | null; quantity: string | number; rate: string | number; taxRate: string | number; mrpPaise: number | null; savedSalePricePaise: number | null; product: { sku: string; name: string } }[];
+                    bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
+                    lines: { productId: number; description: string | null; note: string | null; quantity: string | number; rate: string | number; taxRate: string | number; mrpPaise: number | null; savedSalePricePaise: number | null; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null; product: { sku: string; name: string } }[];
                     redemptionHolds?: { rewardType: "LOYALTY" | "COUPON" | "GIFT_CARD"; rewardRef: string | null; points: number | null; amount: number }[];
                 }>(`/api/inventory/vouchers/${fromId}`);
                 if (cancelled) return;
                 b.setConvertFrom({ id: fromId, ref: data.reference, kind: data.type === "POS_ESTIMATE" ? "estimate" : "order" });
                 if (data.accountId != null) await b.fetchSnapshot(data.accountId);
                 if (cancelled) return;
-                b.setCart(data.lines.map((l) => ({
+                if (data.bundleSnapshotJson?.kits?.length) {
+                    const snapMap: Record<string, VoucherBundleSnapshotDoc["kits"][number]> = {};
+                    for (const k of data.bundleSnapshotJson.kits) snapMap[k.kitGroupId] = k;
+                    b.setBundleSnapshots(snapMap);
+                }
+                b.setCart(data.lines.map((l, idx) => ({
+                    lineKey: l.kitGroupId ? `kit:${l.kitGroupId}:${l.productId}:${idx}` : `item:${l.productId}:${idx}`,
                     productId: l.productId,
                     sku: l.product.sku,
                     name: l.product.name,
@@ -254,6 +278,9 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     taxRate: Number(l.taxRate),
                     mrpPaise: l.mrpPaise,
                     barcodePaise: l.savedSalePricePaise,
+                    kitGroupId: l.kitGroupId ?? null,
+                    bundleId: l.bundleId ?? null,
+                    bundleName: l.bundleName ?? null,
                 })));
                 // Rewards held on the order: the sale must redeem exactly these, so
                 // pre-fill them. Codes still need the cashier's Apply (it checks them).
@@ -335,16 +362,24 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
             b.setSubmitting(true);
             try {
                 await axios.patch(`/api/inventory/vouchers/${editId}`, {
-                    lines: cart.flatMap((l, i) => l.kind === "service" ? [] : [{
-                        productId: l.productId,
-                        description: composeLineDescription({ sku: l.sku, name: l.name }),
-                        note: cleanLineNote(l.description),
-                        quantity: l.qty,
-                        rate: l.unitPrice,
-                        taxRate: l.taxRate,
-                        mrpPaise: l.mrpPaise ?? undefined,
-                        discountAmt: round2(b.lineTierDiscounts[i] ?? 0),
-                    }]),
+                    lines: cart.flatMap((l, i) => {
+                        if (l.kind === "service") return [];
+                        const validKit = !!l.kitGroupId && !!b.kitRuleStatus.get(l.kitGroupId)?.isValid;
+                        return [{
+                            productId: l.productId,
+                            description: composeLineDescription({ sku: l.sku, name: l.name }),
+                            note: cleanLineNote(l.description),
+                            quantity: l.qty,
+                            rate: l.unitPrice,
+                            taxRate: l.taxRate,
+                            mrpPaise: l.mrpPaise ?? undefined,
+                            discountAmt: round2(b.lineTierDiscounts[i] ?? 0),
+                            kitGroupId: validKit ? l.kitGroupId : null,
+                            bundleId: validKit ? (l.bundleId ?? null) : null,
+                            bundleName: validKit ? (l.bundleName ?? null) : null,
+                        }];
+                    }),
+                    bundleSnapshotJson: b.bundleSnapshotDocForSubmit,
                     // Service lines, re-resolved server-side like a new sale's.
                     services: cart.filter((l) => l.kind === "service").map((l) => ({
                         serviceId: -l.productId,
@@ -408,19 +443,24 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                 issueDate: today,
                 dueDate: toDateOnly(due),   // local day, same reason as `today`
                 notes: `POS sale (discount ${b.discountPct}%${b.effRedeemPts > 0 ? `, ${b.effRedeemPts} pts redeemed` : ""}${b.appliedCoupon ? `, coupon ${b.appliedCoupon.code ?? b.appliedCoupon.name}` : ""}) | Payments: ${splitSummary}${tail}`,
-                lines: cart.filter((l) => l.kind !== "service").map((l) => ({
-                    productId: l.productId,
-                    description: composeLineDescription({ sku: l.sku, name: l.name }),
-                    note: cleanLineNote(l.description),
-                    quantity: l.qty,
-                    unitPrice: l.unitPrice,
-                    taxRate: l.taxRate,
-                    // Snapshots for the customer-facing "Today's discount" ladder.
-                    mrpPaise: l.mrpPaise ?? null,
-                    savedSalePricePaise: l.barcodePaise ?? null,
-                    // Safety wall: discounts stop at this line's sale price (priceFloor.ts).
-                    applyFloor: (l.salePaise ?? 0) > 0,
-                })),
+                lines: cart.filter((l) => l.kind !== "service").map((l) => {
+                    const validKit = !!l.kitGroupId && !!b.kitRuleStatus.get(l.kitGroupId)?.isValid;
+                    return {
+                        productId: l.productId,
+                        description: composeLineDescription({ sku: l.sku, name: l.name }),
+                        note: cleanLineNote(l.description),
+                        quantity: l.qty,
+                        unitPrice: l.unitPrice,
+                        taxRate: l.taxRate,
+                        mrpPaise: l.mrpPaise ?? null,
+                        savedSalePricePaise: l.barcodePaise ?? null,
+                        applyFloor: (l.salePaise ?? 0) > 0,
+                        kitGroupId: validKit ? l.kitGroupId : null,
+                        bundleId: validKit ? (l.bundleId ?? null) : null,
+                        bundleName: validKit ? (l.bundleName ?? null) : null,
+                    };
+                }),
+                bundleSnapshotJson: b.bundleSnapshotDocForSubmit,
                 // POS-service lines (cart kind="service", productId = −serviceId).
                 // The server re-resolves each service's income ledger + GST rate
                 // and posts them GL-only (no stock) as tax-bearing charge legs.
@@ -543,8 +583,12 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                                 qty: l.qty,
                                 unitPrice: l.qty ? gross / l.qty : l.unitPrice,
                                 amount: gross,
+                                taxRate: l.taxRate,
                                 mrp: ll?.mrp != null && l.qty ? ll.mrp / l.qty : null,
                                 barcode: ll?.barcode != null && l.qty ? ll.barcode / l.qty : null,
+                                kitGroupId: l.kitGroupId ?? null,
+                                bundleName: l.bundleName ?? null,
+                                bundleDiscountAmt: b.lineBundleDiscMap.get(l) ?? 0,
                             };
                         }),
                         subtotal: b.subtotal,

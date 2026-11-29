@@ -5,8 +5,73 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { LifecycleError, lockVoucher } from "@/modules/accountancy/lib/voucherLifecycle";
 import { overReturnedProduct, sumByProduct, type QtyLine } from "@/modules/accountancy/lib/returnQty";
+import { readSettlement } from "@/shared/lib/accountancy/settlement";
+import { BUNDLE_CLAWBACK_CHARGE_KIND } from "@/modules/inventory/lib/bundles";
 
 const SALE_TYPES = ["SALE", "POS", "ONLINE_INVOICE"];
+
+export function lineReturnKey(productId: number, kitGroupId?: string | null): string {
+    return `${productId}::${kitGroupId ?? ""}`;
+}
+
+export interface PriorReturnSummary {
+    byKey: Map<string, number>;
+    byProduct: Map<number, number>;
+    priorClawBackByKit: Record<string, number>;
+}
+
+/**
+ * Summarize already-returned quantities (keyed both per `(productId, kitGroupId)`
+ * and per `productId` for legacy returns without `kitGroupId`) plus prior cumulative
+ * bundle claw-backs deducted per `kitGroupId`.
+ */
+export async function returnedSummaryForSale(
+    db: Pick<Prisma.TransactionClient, "voucherDetail" | "voucherInventoryLine">,
+    originalId: number,
+    options?: { excludeReturnVoucherId?: number },
+): Promise<PriorReturnSummary> {
+    const returns = await db.voucherDetail.findMany({
+        where: {
+            refVoucherId: originalId,
+            ...(options?.excludeReturnVoucherId != null ? { id: { not: options.excludeReturnVoucherId } } : {}),
+            universalVoucher: { type: "SALE_RETURN", status: "POSTED" },
+        },
+        select: { universalVoucherId: true, settlementJson: true },
+    });
+    const uvIds = returns.map((r) => r.universalVoucherId).filter((id): id is number => id != null);
+    const lines =
+        uvIds.length === 0
+            ? []
+            : await db.voucherInventoryLine.findMany({
+                  where: { universalVoucherId: { in: uvIds } },
+                  select: { productId: true, kitGroupId: true, quantity: true },
+              });
+
+    const byKey = new Map<string, number>();
+    const byProduct = new Map<number, number>();
+    for (const l of lines) {
+        const qty = Number(l.quantity) || 0;
+        const k = lineReturnKey(l.productId, l.kitGroupId);
+        byKey.set(k, (byKey.get(k) ?? 0) + qty);
+        byProduct.set(l.productId, (byProduct.get(l.productId) ?? 0) + qty);
+    }
+
+    const priorClawBackByKit: Record<string, number> = {};
+    for (const r of returns) {
+        const s = readSettlement(r.settlementJson);
+        for (const ch of s.charges) {
+            if (ch.chargeKind === BUNDLE_CLAWBACK_CHARGE_KIND && ch.kitGroupId) {
+                // On SALE_RETURN charges: negative amount = deduction from refund (claw-back),
+                // positive amount = restoration to customer. Net claw-back deducted = -(amount + taxAmount).
+                const deltaIncl = -(Number(ch.amount) + Number(ch.taxAmount ?? 0));
+                priorClawBackByKit[ch.kitGroupId] =
+                    Math.round(((priorClawBackByKit[ch.kitGroupId] ?? 0) + deltaIncl) * 100) / 100;
+            }
+        }
+    }
+
+    return { byKey, byProduct, priorClawBackByKit };
+}
 
 /** Quantity already returned against a sale, per product. */
 export async function returnedQtyByProduct(db: Prisma.TransactionClient, originalId: number): Promise<Map<number, number>> {

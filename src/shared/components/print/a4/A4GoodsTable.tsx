@@ -6,6 +6,7 @@
 import { formatAmount } from "@/shared/lib/format/moneyInr";
 import type { ThermalReceiptSample } from "@/shared/components/print/ThermalReceiptPreview";
 import { fmtINR, type A4ChromeProps } from "@/shared/components/print/a4/a4Shared";
+import { groupThermalReceiptLinesByBundle, round2 } from "@/modules/inventory/lib/bundles";
 
 /**
  * Tally-style goods table for tax invoices (SALE / PURCHASE / returns / …).
@@ -65,14 +66,21 @@ export function GoodsTable({
         return l.quantity > 0 ? gross / l.quantity : gross;
     };
 
+    const bundleMode = template.bundlePrintMode ?? "HEADING";
+    const groupedAll = groupThermalReceiptLinesByBundle(all, bundleMode);
+    const groupedLines = groupThermalReceiptLinesByBundle(lines, bundleMode);
+
     // Totals always describe the WHOLE voucher, not the page.
     const itemTotal = all.reduce((s, l) => s + value(l), 0);
     const discTotal = all.reduce((s, l) => s + (l.discount ?? 0), 0);
-    const qtyTotal = all.reduce((s, l) => s + l.quantity, 0);
+    const qtyTotal = groupedAll.reduce((s, r) => s + (r.kind === "SINGLE" ? r.item.quantity : r.kind === "BUNDLE_SET" ? r.qty : r.items.reduce((ks, it) => ks + it.quantity, 0)), 0);
     // Quantities only carry a unit when the whole bill shares one — mixing
-    // "3 Nos" and "1 Ream" into a single figure would be a lie.
+    // "3 Nos" and "1 Ream" into a single figure would be a lie. A collapsed
+    // SET_ONLY kit mixes sets with unit counts, so only label the unit when no
+    // collapsed BUNDLE_SET row sits alongside unit-labelled lines.
+    const hasCollapsedSet = groupedAll.some((r) => r.kind === "BUNDLE_SET");
     const units = new Set(all.map((l) => l.unit).filter(Boolean));
-    const qtyLabel = units.size === 1 ? `${qtyTotal} ${[...units][0]}` : String(qtyTotal);
+    const qtyLabel = !hasCollapsedSet && units.size === 1 ? `${qtyTotal} ${[...units][0]}` : String(qtyTotal);
 
     // Ledger rows under the goods: bill charges first (discount / freight /
     // service income), then the GST legs, exactly as Tally stacks them.
@@ -136,22 +144,90 @@ export function GoodsTable({
                         <td className="num">{formatAmount(broughtForward)}</td>
                     </tr>
                 )}
-                {lines.map((l, i) => (
-                    <tr key={i}>
-                        <td className="ctr">{startIndex + i + 1}</td>
-                        <td>
-                            <div className="item">{l.description}</div>
-                            {template.showLineNote && l.note && <div className="note">{l.note}</div>}
-                        </td>
-                        {anyHsn && <td className="ctr">{l.hsn ?? ""}</td>}
-                        {anyMrp && <td className="num">{l.mrp ? formatAmount(l.mrp) : "—"}</td>}
-                        <td className="num">{l.quantity}</td>
-                        {anyUnit && <td className="ctr">{l.unit ?? ""}</td>}
-                        {priced && <td className="num">{formatAmount(unitRate(l))}</td>}
-                        {anyDisc && <td className="num">{(l.discount ?? 0) > 0.005 ? formatAmount(l.discount!) : "—"}</td>}
-                        {priced && <td className="num">{formatAmount(value(l))}</td>}
-                    </tr>
-                ))}
+                {(() => {
+                    const renderLine = (l: typeof lines[number], key: string | number, itemSerial: number, indented: boolean) => (
+                        <tr key={key}>
+                            <td className="ctr">{itemSerial}</td>
+                            <td style={indented ? { paddingLeft: 14 } : undefined}>
+                                <div className="item">{l.description}</div>
+                                {template.showLineNote && l.note && <div className="note">{l.note}</div>}
+                            </td>
+                            {anyHsn && <td className="ctr">{l.hsn ?? ""}</td>}
+                            {anyMrp && <td className="num">{l.mrp ? formatAmount(l.mrp) : "—"}</td>}
+                            <td className="num">{l.quantity}</td>
+                            {anyUnit && <td className="ctr">{l.unit ?? ""}</td>}
+                            {priced && <td className="num">{formatAmount(unitRate(l))}</td>}
+                            {anyDisc && <td className="num">{(l.discount ?? 0) > 0.005 ? formatAmount(l.discount!) : "—"}</td>}
+                            {priced && <td className="num">{formatAmount(value(l))}</td>}
+                        </tr>
+                    );
+                    const rowElements: React.ReactNode[] = [];
+                    let serial = startIndex;
+                    for (let ri = 0; ri < groupedLines.length; ri += 1) {
+                        const row = groupedLines[ri];
+                        if (row.kind === "SINGLE") {
+                            serial += 1;
+                            rowElements.push(renderLine(row.item, ri, serial, false));
+                            continue;
+                        }
+                        if (row.kind === "BUNDLE_HEADING") {
+                            const exclDisc = round2(row.items.reduce((s, it) => s + (it.bundleDiscountAmt ?? 0), 0));
+                            const discShown = exclusive ? exclDisc : row.bundleDiscountTotalIncl;
+                            rowElements.push(
+                                <tr key={`bh-${ri}`} style={{ background: "#f8f8f8" }}>
+                                    <td className="ctr" />
+                                    <td>
+                                        <div className="item">Bundle &middot; {row.bundleName}</div>
+                                        {priced && discShown > 0.005 && (
+                                            <div className="note">Kit discount: &minus;{formatAmount(discShown)}</div>
+                                        )}
+                                    </td>
+                                    {anyHsn && <td className="ctr" />}
+                                    {anyMrp && <td className="num" />}
+                                    <td className="num" />
+                                    {anyUnit && <td className="ctr" />}
+                                    {priced && <td className="num" />}
+                                    {anyDisc && <td className="num" />}
+                                    {priced && <td className="num" />}
+                                </tr>,
+                            );
+                            for (let ii = 0; ii < row.items.length; ii += 1) {
+                                serial += 1;
+                                rowElements.push(renderLine(row.items[ii], `bi-${ri}-${ii}`, serial, true));
+                            }
+                            continue;
+                        }
+                        serial += 1;
+                        const sumVal = round2(row.items.reduce((s, it) => s + value(it), 0));
+                        const sumDisc = round2(row.items.reduce((s, it) => s + (it.discount ?? 0), 0));
+                        const kitDiscShown = exclusive
+                            ? round2(row.bundleDiscountAmt)
+                            : round2(row.items.reduce((s, it) => s + (Number(it.bundleDiscountAmt) || 0) * (1 + (Number(it.taxRate) || 0) / 100), 0));
+                        const setRate = round2(sumVal + sumDisc);
+                        const hsns = new Set(row.items.map((it) => it.hsn).filter(Boolean));
+                        const singleHsn = hsns.size === 1 ? [...hsns][0]! : "";
+                        const setMrp = round2(row.items.reduce((s, it) => s + (it.mrp ? it.mrp * it.quantity : 0), 0));
+                        rowElements.push(
+                            <tr key={`bs-${ri}`}>
+                                <td className="ctr">{serial}</td>
+                                <td>
+                                    <div className="item">{row.bundleName}</div>
+                                    {priced && kitDiscShown > 0.005 && (
+                                        <div className="note">Includes bundle discount &minus;{formatAmount(kitDiscShown)}</div>
+                                    )}
+                                </td>
+                                {anyHsn && <td className="ctr">{singleHsn}</td>}
+                                {anyMrp && <td className="num">{setMrp > 0.005 ? formatAmount(setMrp) : "—"}</td>}
+                                <td className="num">1</td>
+                                {anyUnit && <td className="ctr">Set</td>}
+                                {priced && <td className="num">{formatAmount(setRate)}</td>}
+                                {anyDisc && <td className="num">{sumDisc > 0.005 ? formatAmount(sumDisc) : "—"}</td>}
+                                {priced && <td className="num">{formatAmount(sumVal)}</td>}
+                            </tr>,
+                        );
+                    }
+                    return rowElements;
+                })()}
 
                 {/* Blank stretch absorbing a short voucher's leftover sheet
                     space — see PageSlice.fillerRowMm. One empty cell per real

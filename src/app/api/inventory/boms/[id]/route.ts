@@ -4,6 +4,7 @@ import { requirePermission, requireAuth } from "@/shared/lib/auth/permissions";
 import { invBomUpdateSchema } from "@/shared/lib/schemas/bomSchemas";
 import { handleApiError, validateRequest, parseIdParam } from "@/shared/lib/api";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
+import { assertProductsNotBundles } from "@/modules/inventory/lib/bundlesServer";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -36,6 +37,11 @@ export async function PATCH(req: Request, { params }: Params) {
         const { data, error } = await validateRequest(req, invBomUpdateSchema);
         if (error) return error;
         const b = data;
+        const idsToCheck = [
+            ...(b.outputProductId != null ? [b.outputProductId] : []),
+            ...(b.lines ? b.lines.map((l) => l.productId) : []),
+        ];
+        await assertProductsNotBundles(prisma, idsToCheck, "manufacturing BOM");
         // When `lines` is provided we wipe and recreate (simpler than diffing).
         const row = await prisma.$transaction(async (tx) => {
             if (b.lines) {

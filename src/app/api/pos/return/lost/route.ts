@@ -27,6 +27,7 @@ import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { requestBusinessDate } from "@/shared/lib/api/requestBusinessDate";
 import { invNextRef } from "@/modules/inventory/lib/stock";
 import { recordStockMovement } from "@/modules/inventory/lib/stockMovement";
+import { assertProductsNotBundles } from "@/modules/inventory/lib/bundlesServer";
 import { recomputePricesForProducts } from "@/modules/pricing-strategy/lib/recomputePrices";
 import { saleToSpec } from "@/modules/accountancy/lib/voucherMappers";
 import { buildSettlementJson } from "@/shared/lib/accountancy/settlement";
@@ -104,6 +105,12 @@ export async function POST(req: Request) {
         const taxAmt   = data.lines.reduce((s, l) => s + (l.qty * l.unitPrice * l.taxRate) / 100, 0);
         const total    = subtotal + taxAmt;
         if (total <= 0) return NextResponse.json({ error: "Return total must be > 0" }, { status: 400 });
+
+        await assertProductsNotBundles(
+            prisma,
+            data.lines.map((l) => l.productId),
+            "lost-invoice return lines",
+        );
 
         // ── Branch state for GST split ─────────────────────────────────
         const branch = await prisma.branch.findUnique({

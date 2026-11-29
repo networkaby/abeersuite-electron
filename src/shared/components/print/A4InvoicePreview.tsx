@@ -32,6 +32,7 @@ import { A4Footer, A4Header, A4SignOff } from "@/shared/components/print/a4/A4Ch
 import { DepositSlipMiddle, JournalMiddle, MoneyReceiptMiddle } from "@/shared/components/print/a4/A4VoucherMiddles";
 import { GoodsTable } from "@/shared/components/print/a4/A4GoodsTable";
 import { paginateGoods, printsSettlement, type PageSlice } from "@/shared/components/print/a4/a4Pagination";
+import { groupThermalReceiptLinesByBundle, round2 } from "@/modules/inventory/lib/bundles";
 
 interface InvoiceBodyProps {
     template: VoucherTemplateDefaults;
@@ -141,6 +142,86 @@ function DefaultA4Middle({ template, sample, page }: A4ChromeProps & { page?: Pa
             ) : sample.discounts ? (() => {
                 const displayLines = page?.lines ?? sample.lines;
                 const startSerial = page?.startIndex ?? 0;
+                const grouped = groupThermalReceiptLinesByBundle(displayLines, template.bundlePrintMode ?? "HEADING");
+                const renderLadderRow = (l: (typeof displayLines)[number], key: string | number, itemSerial: number, indented: boolean) => {
+                    const rate = l.quantity > 0 ? l.amount / l.quantity : l.amount;
+                    return (
+                        <tr key={key}>
+                            <td className="sn">{itemSerial}</td>
+                            <td style={indented ? { paddingLeft: 18 } : undefined}>
+                                {l.description}
+                                {template.showLineNote && l.note && <div className="note">{l.note}</div>}
+                            </td>
+                            <td className="qty">{l.quantity}</td>
+                            {template.showMrp && (
+                                <td className="rate">
+                                    {l.mrp != null && l.mrp > l.amount + 0.005
+                                        ? <s style={{ color: "#888" }}>{fmtINR(l.mrp)}</s>
+                                        : "—"}
+                                </td>
+                            )}
+                            <td className="rate">{fmtINR(rate)}</td>
+                            <td className="amt">{fmtINR(l.amount)}</td>
+                        </tr>
+                    );
+                };
+                const rowElements: React.ReactNode[] = [];
+                let serial = startSerial;
+                for (let ri = 0; ri < grouped.length; ri += 1) {
+                    const row = grouped[ri];
+                    if (row.kind === "SINGLE") {
+                        serial += 1;
+                        rowElements.push(renderLadderRow(row.item, ri, serial, false));
+                        continue;
+                    }
+                    if (row.kind === "BUNDLE_HEADING") {
+                        rowElements.push(
+                            <tr key={`bh-${ri}`} style={{ background: "#f7f7f7" }}>
+                                <td className="sn" />
+                                <td colSpan={template.showMrp ? 5 : 4}>
+                                    <div className="row between" style={{ gap: 8 }}>
+                                        <span className="bold">Bundle &middot; {row.bundleName}</span>
+                                        {row.bundleDiscountTotalIncl > 0.005 && (
+                                            <span className="small muted">Kit discount: &minus;{fmtINR(row.bundleDiscountTotalIncl)}</span>
+                                        )}
+                                    </div>
+                                </td>
+                            </tr>,
+                        );
+                        for (let ii = 0; ii < row.items.length; ii += 1) {
+                            serial += 1;
+                            rowElements.push(renderLadderRow(row.items[ii], `bi-${ri}-${ii}`, serial, true));
+                        }
+                        continue;
+                    }
+                    serial += 1;
+                    const setMrp = round2(row.items.reduce((s, it) => s + (it.mrp ?? 0), 0));
+                    const setDiscIncl = round2(
+                        row.items.reduce(
+                            (s, it) => s + (Number(it.bundleDiscountAmt) || 0) * (1 + (Number(it.taxRate) || 0) / 100),
+                            0,
+                        ),
+                    );
+                    rowElements.push(
+                        <tr key={`bs-${ri}`}>
+                            <td className="sn">{serial}</td>
+                            <td>
+                                <span className="bold">{row.bundleName}</span>
+                                {setDiscIncl > 0.005 && (
+                                    <div className="note">Includes bundle discount &minus;{fmtINR(setDiscIncl)}</div>
+                                )}
+                            </td>
+                            <td className="qty">1</td>
+                            {template.showMrp && (
+                                <td className="rate">
+                                    {setMrp > row.amount + 0.005 ? <s style={{ color: "#888" }}>{fmtINR(setMrp)}</s> : "—"}
+                                </td>
+                            )}
+                            <td className="rate">{fmtINR(row.amount)}</td>
+                            <td className="amt">{fmtINR(row.amount)}</td>
+                        </tr>,
+                    );
+                }
                 return (
                     <table className="lines">
                         <thead>
@@ -154,28 +235,7 @@ function DefaultA4Middle({ template, sample, page }: A4ChromeProps & { page?: Pa
                             </tr>
                         </thead>
                         <tbody>
-                            {displayLines.map((l, i) => {
-                                const rate = l.quantity > 0 ? l.amount / l.quantity : l.amount;
-                                return (
-                                    <tr key={i}>
-                                        <td className="sn">{startSerial + i + 1}</td>
-                                        <td>
-                                            {l.description}
-                                            {template.showLineNote && l.note && <div className="note">{l.note}</div>}
-                                        </td>
-                                        <td className="qty">{l.quantity}</td>
-                                        {template.showMrp && (
-                                            <td className="rate">
-                                                {l.mrp != null && l.mrp > l.amount + 0.005
-                                                    ? <s style={{ color: "#888" }}>{fmtINR(l.mrp)}</s>
-                                                    : "—"}
-                                            </td>
-                                        )}
-                                        <td className="rate">{fmtINR(rate)}</td>
-                                        <td className="amt">{fmtINR(l.amount)}</td>
-                                    </tr>
-                                );
-                            })}
+                            {rowElements}
                         </tbody>
                     </table>
                 );

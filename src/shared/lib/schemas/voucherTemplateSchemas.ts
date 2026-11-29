@@ -83,8 +83,10 @@ export const voucherTemplateUpdateSchema = z.object({
     signatureLabel: txt(80),
     disclaimerLine: txt(300),
 
-    defaultPaper:   z.enum(PAPER_FORMATS as unknown as [string, ...string[]]).optional(),
-    paperWidthMm:   z.number().int().min(50).max(120).optional(),
+    defaultPaper:           z.enum(PAPER_FORMATS as unknown as [string, ...string[]]).optional(),
+    bundlePrintMode:        z.enum(["HEADING", "SET_ONLY"]).optional(),
+    bundlePrintModeThermal: z.enum(["HEADING", "SET_ONLY"]).optional(),
+    paperWidthMm:           z.number().int().min(50).max(120).optional(),
     fontFamily:     txt(120),
     fontSizePx:     z.number().int().min(8).max(20).optional(),
 });

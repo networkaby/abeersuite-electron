@@ -283,7 +283,10 @@ model TicketOrderLine {
   // formula). unitPricePaise stays the GROSS tag; the invoice conversion
   // passes this as the line's discountAmt so GST recomputes on the reduced
   // base exactly like a POS sale line. 0 = no discount on this line.
-  tierDiscountPaise Int @default(0)
+  tierDiscountPaise  Int   @default(0)
+  /// Frozen bundle definition & rule at online checkout when this order line
+  /// represents a virtual bundle product.
+  bundleSnapshotJson Json?
 
   order   TicketOrder @relation(fields: [orderTicketId], references: [ticketId], onDelete: Cascade)
   product InvProduct  @relation(fields: [productId], references: [id])

@@ -18,6 +18,7 @@
  */
 
 import { isSupplierPartyKind, PRINT_PARTY_GSTIN, type VoucherTemplateDefaults } from "@/shared/lib/print/voucherTemplateDefaults";
+import { groupThermalReceiptLinesByBundle } from "@/modules/inventory/lib/bundles";
 import { QrSvg } from "@/shared/components/print/QrSvg";
 import SetDocumentTitle from "@/shared/components/print/SetDocumentTitle";
 import { BarcodeSvg } from "@/modules/inventory/components/BarcodeSvg";
@@ -58,6 +59,10 @@ export interface ThermalReceiptLine {
     /// GL side, set for journal-style vouchers (Contra / Journal) so they render
     /// a Particulars · Debit · Credit table instead of the goods qty/rate table.
     entryType?:  "DEBIT" | "CREDIT";
+    /// Virtual product-bundle grouping metadata (HEADING vs SET_ONLY print).
+    kitGroupId?:        string | null;
+    bundleName?:        string | null;
+    bundleDiscountAmt?: number | null;
 }
 
 /// Customer-facing "Today's discount" ladder (display only). When present on the
@@ -463,21 +468,74 @@ function DefaultThermalMiddle({ template, sample }: { template: VoucherTemplateD
                     </tr>
                 </thead>
                 <tbody>
-                    {sample.lines.map((l, i) => (
-                        <tr key={i}>
-                            <td>
-                                {/* Numbered only when the Warranty section refers to the lines. */}
-                                {template.showWarranty && sample.warranty?.length ? `${i + 1}. ` : ""}
-                                {l.description}
-                                {template.showLineNote && l.note && <div className="small">{l.note}</div>}
-                                {template.showMrp && sample.discounts && l.mrp != null && l.mrp > l.amount + 0.005 && (
-                                    <div className="small">MRP <s>{formatAmount(l.mrp)}</s></div>
-                                )}
-                            </td>
-                            <td className="qty">{l.quantity}</td>
-                            {!sample.hidePrices && <td className="amt">{formatAmount(l.amount)}</td>}
-                        </tr>
-                    ))}
+                    {(() => {
+                        const rows = groupThermalReceiptLinesByBundle(sample.lines, template.bundlePrintMode ?? "HEADING");
+                        const numbered = Boolean(template.showWarranty && sample.warranty?.length);
+                        const renderItemRow = (l: ThermalReceiptLine, key: string | number, itemSerial: number, indented: boolean) => (
+                            <tr key={key}>
+                                <td style={indented ? { paddingLeft: 8 } : undefined}>
+                                    {numbered ? `${itemSerial}. ` : ""}
+                                    {l.description}
+                                    {template.showLineNote && l.note && <div className="small">{l.note}</div>}
+                                    {template.showMrp && sample.discounts && l.mrp != null && l.mrp > l.amount + 0.005 && (
+                                        <div className="small">MRP <s>{formatAmount(l.mrp)}</s></div>
+                                    )}
+                                </td>
+                                <td className="qty">{l.quantity}</td>
+                                {!sample.hidePrices && <td className="amt">{formatAmount(l.amount)}</td>}
+                            </tr>
+                        );
+                        const rowElements: React.ReactNode[] = [];
+                        let serial = 0;
+                        for (let ri = 0; ri < rows.length; ri += 1) {
+                            const row = rows[ri];
+                            if (row.kind === "SINGLE") {
+                                serial += 1;
+                                rowElements.push(renderItemRow(row.item, ri, serial, false));
+                                continue;
+                            }
+                            if (row.kind === "BUNDLE_HEADING") {
+                                rowElements.push(
+                                    <tr key={`bh-${ri}`}>
+                                        <td colSpan={sample.hidePrices ? 2 : 3} style={{ paddingTop: 4 }}>
+                                            <b>{row.bundleName}</b>
+                                            {!sample.hidePrices && row.bundleDiscountTotalIncl > 0.005 && (
+                                                <span className="small"> (Kit disc &minus;{formatAmount(row.bundleDiscountTotalIncl)})</span>
+                                            )}
+                                        </td>
+                                    </tr>,
+                                );
+                                for (let ii = 0; ii < row.items.length; ii += 1) {
+                                    serial += 1;
+                                    rowElements.push(renderItemRow(row.items[ii], `bi-${ri}-${ii}`, serial, true));
+                                }
+                                continue;
+                            }
+                            const setMrp = row.items.reduce((s, it) => s + (it.mrp ?? 0), 0);
+                            const setDisc = row.items.reduce((s, it) => {
+                                const ex = Number(it.bundleDiscountAmt) || 0;
+                                const tr = Number(it.taxRate) || 0;
+                                return s + ex * (1 + tr / 100);
+                            }, 0);
+                            serial += 1;
+                            rowElements.push(
+                                <tr key={`bs-${ri}`}>
+                                    <td>
+                                        <b>{row.bundleName}</b>
+                                        {!sample.hidePrices && setDisc > 0.005 && (
+                                            <div className="small">Bundle discount: &minus;{formatAmount(setDisc)}</div>
+                                        )}
+                                        {template.showMrp && sample.discounts && setMrp > row.amount + 0.005 && (
+                                            <div className="small">MRP <s>{formatAmount(setMrp)}</s></div>
+                                        )}
+                                    </td>
+                                    <td className="qty">1</td>
+                                    {!sample.hidePrices && <td className="amt">{formatAmount(row.amount)}</td>}
+                                </tr>,
+                            );
+                        }
+                        return rowElements;
+                    })()}
                 </tbody>
             </table>
 

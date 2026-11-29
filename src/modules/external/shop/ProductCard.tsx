@@ -76,6 +76,10 @@ export default function ProductCard({
                         <Badge className="absolute left-3 top-3 rounded-md shadow-sm" variant="secondary">
                             {product.badge}
                         </Badge>
+                    ) : product.isBundle ? (
+                        <Badge className="absolute left-3 top-3 rounded-md shadow-sm" variant="secondary">
+                            Bundle ({product.bundleItems?.length ?? 0} items)
+                        </Badge>
                     ) : null}
                     <div className="absolute right-2 top-2 flex flex-col gap-1 opacity-0 transition-opacity group-hover:opacity-100 sm:opacity-100">
                         <Button
@@ -122,7 +126,11 @@ export default function ProductCard({
                                 <span className="text-sm text-muted-foreground line-through tabular-nums">
                                     {formatRupeesFromPaise(product.mrpPaise)}
                                 </span>
-                                {discountPct ? (
+                                {product.isBundle && product.bundleSavePaise && product.bundleSavePaise > 0 ? (
+                                    <Badge variant="outline" className="text-emerald-700 dark:text-emerald-400 border-emerald-500/40">
+                                        Save {formatRupeesFromPaise(product.bundleSavePaise)}
+                                    </Badge>
+                                ) : discountPct ? (
                                     <Badge variant="outline" className="text-emerald-700 dark:text-emerald-400 border-emerald-500/40">
                                         Save {discountPct}%
                                     </Badge>
@@ -130,6 +138,15 @@ export default function ProductCard({
                             </>
                         ) : null}
                     </div>
+                    {product.isBundle ? (
+                        <p className={cn("text-xs font-medium", product.orderable ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>
+                            {product.stockStatus === "in_stock"
+                                ? "In stock"
+                                : product.stockStatus === "backorder"
+                                  ? "Available on backorder"
+                                  : "Out of stock"}
+                        </p>
+                    ) : null}
                 </CardContent>
             </Card>
             <div

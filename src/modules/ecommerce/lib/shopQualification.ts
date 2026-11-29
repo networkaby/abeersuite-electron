@@ -154,7 +154,12 @@ export function storefrontQualifiable(
         galleryUrls: string[];
         description: string | null;
         category: string | null;
-    }
+    },
+    bundle?: {
+        stock?: number | null;
+        weightGrams?: number | null;
+        mrpPaise?: number | null;
+    },
 ): ShopQualifiable {
     // Take the office scalars EXPLICITLY, never `...raw`. Callers pass the whole
     // Prisma row (typed down by the Pick above), and that row carries a `category`
@@ -165,10 +170,10 @@ export function storefrontQualifiable(
         ...pub,
         groupId: raw.groupId,
         brandId: raw.brandId,
-        stock: raw.stock,
+        stock: bundle && bundle.stock !== undefined ? bundle.stock : raw.stock,
         allowBackorder: raw.allowBackorder,
-        weightGrams: raw.weightGrams,
-        mrpPaise: raw.mrpPaise,
+        weightGrams: bundle && bundle.weightGrams !== undefined ? bundle.weightGrams : raw.weightGrams,
+        mrpPaise: bundle && bundle.mrpPaise !== undefined ? bundle.mrpPaise : raw.mrpPaise,
         mustPhotoGaps: mustPhotoGaps(readPhotoChecklist(raw.photoChecklistJson)),
     };
 }

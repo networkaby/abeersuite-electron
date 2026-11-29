@@ -28,6 +28,12 @@ import { extractApiError } from "@/shared/lib/api";
 import { openCashDrawer, printSavedVoucherThermal } from "@/shared/lib/print/silentThermalPrint";
 import { SavePrintButtons, savePrintKey } from "@/modules/pos/components/SavePrintButtons";
 import { formatDate } from "@/shared/lib/format/formatDate";
+import {
+    computeKitReturnClawBack,
+    round2,
+    type ReturnClawBackResult,
+    type VoucherBundleSnapshotDoc,
+} from "@/modules/inventory/lib/bundles";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -41,6 +47,11 @@ type ReturnLine = {
     taxRate:     string;
     taxAmount:   string;
     amount:      string;
+    discountAmt?:       string;
+    bundleDiscountAmt?: string;
+    kitGroupId?:        string | null;
+    bundleId?:          number | null;
+    bundleName?:        string | null;
     product:     { id: number; name: string; sku: string } | null;
 };
 
@@ -53,6 +64,8 @@ type FoundInvoice = {
     /// Present only when this sale still has gift-card value that can go back on
     /// the card; `refundable` is the most the return may put back (₹, 2dp).
     giftCard:    { id: number; code: string; refundable: string } | null;
+    bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
+    priorClawBackByKit?: Record<string, number>;
     lines:       ReturnLine[];
     returns:     { id: number; number: string; totalAmount: string }[];
 };
@@ -206,7 +219,43 @@ export function PosReturnDialog({
 
     const selected      = bills?.find((b) => b.lines.some((l) => (selection[l.id] ?? 0) > 0)) ?? null;
     const selectedLines = selected?.lines.filter((l) => (selection[l.id] ?? 0) > 0) ?? [];
-    const returnTotal   = selectedLines.reduce((sum, l) => sum + refundOf(l, selection[l.id]), 0);
+    const grossReturnTotal = round2(selectedLines.reduce((sum, l) => sum + refundOf(l, selection[l.id]), 0));
+
+    const clawBackSummary = (() => {
+        const snap = selected?.bundleSnapshotJson;
+        if (!selected || !snap?.kits?.length) {
+            return { results: [] as ReturnClawBackResult[], netClawBackIncl: 0 };
+        }
+        const results: ReturnClawBackResult[] = [];
+        for (const kit of snap.kits) {
+            const kitLines = selected.lines.filter((l) => l.kitGroupId === kit.kitGroupId && l.productId != null);
+            if (kitLines.length === 0) continue;
+            if (!kitLines.some((l) => (selection[l.id] ?? 0) > 0)) continue;
+            const res = computeKitReturnClawBack({
+                snapshot: kit,
+                linesAfterReturn: kitLines.map((l) => {
+                    const soldQty = Number(l.quantity) || 0;
+                    const already = Number(l.returnedQty) || 0;
+                    const retNow = selection[l.id] ?? 0;
+                    return {
+                        productId: l.productId!,
+                        soldQty,
+                        keptAfterQty: Math.max(0, round2(soldQty - already - retNow)),
+                        taxRate: Number(l.taxRate) || 0,
+                        origBundleDiscountExcl: Number(l.bundleDiscountAmt ?? 0) || 0,
+                    };
+                }),
+                priorClawBackIncl: selected.priorClawBackByKit?.[kit.kitGroupId] ?? 0,
+            });
+            if (Math.abs(res.netAdjustmentIncl) >= 0.005 || res.bundleBroken) {
+                results.push(res);
+            }
+        }
+        const netClawBackIncl = round2(results.reduce((s, r) => s + r.netAdjustmentIncl, 0));
+        return { results, netClawBackIncl };
+    })();
+
+    const returnTotal = round2(grossReturnTotal - clawBackSummary.netClawBackIncl);
 
     const handleSubmit = async (print: boolean) => {
         if (!selected) return;
@@ -378,7 +427,14 @@ export function PosReturnDialog({
                                                     >
                                                         <td className="text-left">
                                                             <p className="font-medium">{l.product?.name ?? l.description}</p>
-                                                            {l.product && <p className="text-xs text-muted-foreground">SKU {l.product.sku}</p>}
+                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                {l.product && <span className="text-xs text-muted-foreground">SKU {l.product.sku}</span>}
+                                                                {l.bundleName && (
+                                                                    <span className="rounded bg-indigo-50 px-1.5 py-px text-[10px] font-medium text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+                                                                        {l.bundleName}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </td>
                                                         <td>{Number(l.quantity)}</td>
                                                         <td className={Number(l.returnedQty) > 0 ? "text-amber-600" : ""}>{Number(l.returnedQty)}</td>
@@ -419,9 +475,39 @@ export function PosReturnDialog({
                                 placeholder="e.g. Defective unit, wrong model"
                             />
                         </div>
+                        {selected && selectedLines.length > 0 && Math.abs(clawBackSummary.netClawBackIncl) >= 0.005 && (
+                            <div className="space-y-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                                <div className="flex justify-between">
+                                    <span>Items value</span>
+                                    <span className="tabular-nums font-medium">₹{fmt(grossReturnTotal)}</span>
+                                </div>
+                                {clawBackSummary.results
+                                    .filter((r) => Math.abs(r.netAdjustmentIncl) >= 0.005)
+                                    .map((r) => (
+                                        <div key={r.kitGroupId} className="space-y-0.5">
+                                            <div className="flex justify-between font-medium">
+                                                <span>
+                                                    {r.netAdjustmentIncl > 0
+                                                        ? `Kept ${r.bundleName} loses bundle discount`
+                                                        : `${r.bundleName} claw-back restored`}
+                                                </span>
+                                                <span className={r.netAdjustmentIncl > 0 ? "text-red-700 dark:text-red-400 tabular-nums" : "text-emerald-700 dark:text-emerald-400 tabular-nums"}>
+                                                    {r.netAdjustmentIncl > 0 ? `− ₹${fmt(r.netAdjustmentIncl)}` : `+ ₹${fmt(Math.abs(r.netAdjustmentIncl))}`}
+                                                </span>
+                                            </div>
+                                            {r.reason && <p className="text-[11px] opacity-80">{r.reason}</p>}
+                                        </div>
+                                    ))}
+                            </div>
+                        )}
+                        {selected && selectedLines.length > 0 && returnTotal <= 0 && (
+                            <p className="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+                                Partial return refused: bundle discount claw-back leaves net refund ≤ ₹0. Return remaining items in the kit too.
+                            </p>
+                        )}
                         <div className="mt-auto flex items-baseline justify-between font-semibold">
                             <span className="text-sm">Return total</span>
-                            <span className="font-mono text-2xl text-red-700 dark:text-red-400">− ₹{fmt(returnTotal)}</span>
+                            <span className="font-mono text-2xl text-red-700 dark:text-red-400">− ₹{fmt(Math.max(0, returnTotal))}</span>
                         </div>
                         <SavePrintButtons
                             icon={<Check size={14} />}

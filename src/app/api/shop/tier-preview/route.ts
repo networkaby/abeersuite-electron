@@ -7,6 +7,7 @@ import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
 import { barcodeTagPaise } from "@/shared/lib/pricing/barcodePrice";
 import { computeShopCartBenefits } from "@/modules/ecommerce/lib/shopTierDiscount";
+import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 
 // POST /api/shop/tier-preview — the customer benefits a logged-in customer's
 // cart would earn (spend-tier "level" discount + coupon: typed code or the
@@ -55,13 +56,18 @@ export async function POST(req: Request) {
             }),
             loadBarcodeBands(),
         ]);
+        const bundleMap = await loadBundleShopMap(prisma, productIds, bands);
         const byId = new Map(products.map((p) => [p.id, p]));
         const lines: { productId: number; quantity: number; unitPricePaise: number }[] = [];
         for (const l of data.lines) {
             const p = byId.get(l.productId);
-            const unitPricePaise = p
-                ? barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ?? p.effectiveSalePricePaise
-                : null;
+            const b = bundleMap.get(l.productId);
+            const unitPricePaise = !p
+                ? null
+                : b
+                  ? b.pricePaise
+                  : barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ??
+                    p.effectiveSalePricePaise;
             if (p && unitPricePaise != null) {
                 lines.push({ productId: l.productId, quantity: l.quantity, unitPricePaise });
             }

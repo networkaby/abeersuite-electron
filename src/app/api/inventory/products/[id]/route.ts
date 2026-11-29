@@ -25,6 +25,7 @@ import { applyCollections, collectionsExist } from "@/modules/inventory/lib/prod
 import { recheckVariantFamilies } from "@/modules/ecommerce/lib/applyPublished";
 import { revalidateTag } from "next/cache";
 import { STOREFRONT_PRODUCTS_TAG } from "@/shared/lib/shop/storefrontProducts";
+import { assertProductsNotBundles } from "@/modules/inventory/lib/bundlesServer";
 
 const productInclude = {
     unit: { select: { id: true, code: true, label: true } },
@@ -157,6 +158,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             openingRate: b.openingRate !== undefined ? b.openingRate
                 : current.openingRate == null ? null : Number(current.openingRate),
         };
+        if (openingTouched && (opening.openingStock != null || opening.openingRate != null || b.openingBranchId != null)) {
+            await assertProductsNotBundles(prisma, [id], "opening stock");
+        }
         const session = openingTouched ? await auth() : null;
         // Where the quantity is lying — see openingBranchForSave. Only asked when
         // an opening field is sent: a tax-only edit must not need a branch.

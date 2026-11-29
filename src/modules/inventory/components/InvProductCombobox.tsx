@@ -27,6 +27,7 @@ import { primaryBarcode, searchProducts, findByExactCode } from "@/shared/lib/in
 import { NewProductDialog, type AdvancedDefaults, type CreatedProductOption } from "./NewProductDialog";
 import { InvProductDialog, type InvProductCreatedRow } from "./InvProductDialog";
 import type { InvProductFormState } from "./InvProductFormFields";
+import type { ProductBundleMeta } from "@/modules/inventory/lib/bundles";
 
 type ProductOption = {
     id: number;
@@ -41,6 +42,8 @@ type ProductOption = {
     brand: { name: string } | null;
     barcode1: string | null;
     codes?: { kind: string; value: string }[];
+    taxRate?: number | null;
+    bundle?: ProductBundleMeta | null;
 };
 
 export type SelectedProduct = {
@@ -52,6 +55,8 @@ export type SelectedProduct = {
     salePrice: number | null;   // in ₹ (converted from paise)
     costPrice: number | null;
     mrp: number | null;
+    taxRate?: number | null;
+    bundle?: ProductBundleMeta | null;
 };
 
 type Props = {
@@ -99,6 +104,8 @@ function toSelected(p: ProductOption): SelectedProduct {
         salePrice: p.pricePaise != null ? p.pricePaise / 100 : null,
         costPrice: p.lastPurchasePaise != null ? p.lastPurchasePaise / 100 : null,
         mrp: p.mrpPaise != null ? p.mrpPaise / 100 : null,
+        taxRate: p.taxRate ?? null,
+        bundle: p.bundle ?? null,
     };
 }
 

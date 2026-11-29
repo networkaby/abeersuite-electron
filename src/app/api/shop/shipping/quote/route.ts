@@ -7,6 +7,7 @@ import { barcodeTagPaise } from "@/shared/lib/pricing/barcodePrice";
 import { quoteShipping } from "@/modules/delivery/lib/shippingQuote";
 import { loadDeliveryMethod, type ShiprocketConfig } from "@/modules/delivery/lib/deliveryMethods";
 import { chargeableUnitGrams } from "@/modules/delivery/lib/chargeableWeight";
+import { bundleChargeableGrams, loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 
 // Public storefront read: given a delivery pincode + cart, return the courier
 // options and their rates. Subtotal + parcel weight are computed server-side so
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
             loadBarcodeBands(),
             loadDeliveryMethod("SHIPROCKET"),
         ]);
+        const bundleMap = await loadBundleShopMap(prisma, productIds, bands);
         const byId = new Map(products.map((p) => [p.id, p]));
 
         // Fallback unit weight when a product has none — the Shiprocket config's
@@ -56,11 +58,15 @@ export async function POST(req: Request) {
         for (const l of lines) {
             const p = byId.get(l.productId);
             if (!p) return NextResponse.json({ error: `Unknown product ${l.productId}` }, { status: 400 });
-            const unitPricePaise =
-                barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ?? p.effectiveSalePricePaise ?? 0;
+            const b = bundleMap.get(l.productId);
+            const unitPricePaise = b
+                ? b.pricePaise
+                : barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ??
+                  p.effectiveSalePricePaise ??
+                  0;
             subtotalPaise += unitPricePaise * l.quantity;
             // Couriers bill on max(actual, volumetric) — use the chargeable weight.
-            weightGrams += chargeableUnitGrams(p, fallbackWeight) * l.quantity;
+            weightGrams += (b ? bundleChargeableGrams(b, fallbackWeight) : chargeableUnitGrams(p, fallbackWeight)) * l.quantity;
         }
 
         const options = await quoteShipping({
@@ -70,7 +76,13 @@ export async function POST(req: Request) {
             subtotalPaise,
             weightGrams,
             cod: cod ?? true,
-            backorder: lines.some((l) => { const p = byId.get(l.productId); return !!p && p.stock !== null && p.stock < l.quantity; }),
+            backorder: lines.some((l) => {
+                const p = byId.get(l.productId);
+                if (!p) return false;
+                const b = bundleMap.get(l.productId);
+                if (b) return b.stock < l.quantity;
+                return p.stock !== null && Math.max(0, p.stock - (p.reserved ?? 0)) < l.quantity;
+            }),
         });
 
         return NextResponse.json({ options, subtotalPaise, weightGrams });

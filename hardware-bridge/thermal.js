@@ -258,6 +258,129 @@ function lineNo(numbered, i) {
     return numbered ? `${i + 1}. ` : "";
 }
 
+// Group item lines into standalone rows vs HEADING / SET_ONLY bundle blocks.
+// Preserves order by first occurrence of each `kitGroupId`, and computes each
+// item's display amount (ladder tag amount vs net amount) so sums match totals.
+function groupThermalBundleRows(lines, mode, ladderMode) {
+    const resolvedMode = mode === "SET_ONLY" ? "SET_ONLY" : "HEADING";
+    const groups = new Map();
+    const entries = (lines || []).map((line, origIdx) => {
+        const qty = Number(line.qty ?? line.quantity) || 0;
+        const unitLabel = line.name != null ? line.name : line.description;
+        const displayAmt = ladderMode && line.barcode != null
+            ? Number(line.barcode) * qty
+            : Number(line.amount || 0);
+        const mrpDisplay = ladderMode && line.mrp != null
+            ? Number(line.mrp) * qty
+            : (line.mrp != null ? Number(line.mrp) : null);
+        const exDisc = Number(line.bundleDiscountAmt || 0);
+        const taxRate = Number(line.taxRate || 0);
+        const discIncl = Math.round(exDisc * (1 + taxRate / 100) * 100) / 100;
+        const row = { line, origIdx, name: String(unitLabel || ""), qty, displayAmt, mrpDisplay, discIncl };
+        if (line.kitGroupId) {
+            const arr = groups.get(line.kitGroupId);
+            if (arr) arr.push(row);
+            else groups.set(line.kitGroupId, [row]);
+        }
+        return row;
+    });
+
+    const emitted = new Set();
+    const out = [];
+    for (const entry of entries) {
+        const kg = entry.line.kitGroupId;
+        if (!kg) {
+            out.push({ kind: "SINGLE", item: entry });
+            continue;
+        }
+        if (emitted.has(kg)) continue;
+        emitted.add(kg);
+        const kitItems = groups.get(kg) || [entry];
+        const bundleName = kitItems.find((x) => x.line.bundleName)?.line.bundleName || "Product Bundle";
+        const totalAmt = Math.round(kitItems.reduce((s, x) => s + x.displayAmt, 0) * 100) / 100;
+        const totalDiscIncl = Math.round(kitItems.reduce((s, x) => s + x.discIncl, 0) * 100) / 100;
+        const totalMrp = kitItems.some((x) => x.mrpDisplay != null)
+            ? Math.round(kitItems.reduce((s, x) => s + (x.mrpDisplay ?? x.displayAmt), 0) * 100) / 100
+            : null;
+        out.push({
+            kind: resolvedMode === "SET_ONLY" ? "BUNDLE_SET" : "BUNDLE_HEADING",
+            bundleName: String(bundleName),
+            totalAmt,
+            totalDiscIncl,
+            totalMrp,
+            items: kitItems,
+        });
+    }
+    return out;
+}
+
+async function printGroupedThermalLines(printer, t, lines, opts) {
+    const { ladderMode, numbered, fmtAmt, tag } = opts;
+    const printSingleLine = async (item, indentPrefix) => {
+        const name = indentPrefix + lineNo(numbered, item.origIdx) + item.name;
+        printer.tableCustom([
+            { text: name,                     align: "LEFT",  width: 0.5 },
+            { text: String(item.qty),         align: "RIGHT", width: 0.15 },
+            { text: fmtAmt(item.displayAmt),  align: "RIGHT", width: 0.35 },
+        ]);
+        printLineNote(printer, t, item.line.note);
+        if (t.showMrp && item.mrpDisplay != null && item.mrpDisplay > item.displayAmt + 0.005) {
+            if (!ladderMode && tag === "pos") return;
+            try {
+                const f = await strikeMrpPng("MRP", fmtAmt(item.mrpDisplay));
+                printer.alignLeft();
+                await printer.printImage(f);
+            } catch (err) {
+                console.warn(`[thermal:${tag}] MRP strike skipped:`, err.message);
+                printer.tableCustom([{ text: `  MRP ${fmtAmt(item.mrpDisplay)}`, align: "LEFT", width: 1 }]);
+            }
+        }
+    };
+
+    for (const row of groupThermalBundleRows(lines, t.bundlePrintMode, ladderMode)) {
+        if (row.kind === "SINGLE") {
+            await printSingleLine(row.item, "");
+            continue;
+        }
+        if (row.kind === "BUNDLE_HEADING") {
+            printer.bold(true);
+            printer.println(row.bundleName);
+            printer.bold(false);
+            if (row.totalDiscIncl > 0.005) {
+                printer.tableCustom([
+                    { text: `  Kit discount: -${fmtAmt(row.totalDiscIncl)}`, align: "LEFT", width: 1 },
+                ]);
+            }
+            for (const item of row.items) {
+                await printSingleLine(item, "  ");
+            }
+            continue;
+        }
+        printer.bold(true);
+        printer.tableCustom([
+            { text: row.bundleName,          align: "LEFT",  width: 0.5 },
+            { text: "1",                     align: "RIGHT", width: 0.15 },
+            { text: fmtAmt(row.totalAmt),    align: "RIGHT", width: 0.35 },
+        ]);
+        printer.bold(false);
+        if (row.totalDiscIncl > 0.005) {
+            printer.tableCustom([
+                { text: `  Bundle discount: -${fmtAmt(row.totalDiscIncl)}`, align: "LEFT", width: 1 },
+            ]);
+        }
+        if (t.showMrp && row.totalMrp != null && row.totalMrp > row.totalAmt + 0.005 && (ladderMode || tag !== "pos")) {
+            try {
+                const f = await strikeMrpPng("MRP", fmtAmt(row.totalMrp));
+                printer.alignLeft();
+                await printer.printImage(f);
+            } catch (err) {
+                console.warn(`[thermal:${tag}] MRP strike skipped:`, err.message);
+                printer.tableCustom([{ text: `  MRP ${fmtAmt(row.totalMrp)}`, align: "LEFT", width: 1 }]);
+            }
+        }
+    }
+}
+
 function displayDate(d) {
     return d == null ? "" : String(d);
 }
@@ -629,35 +752,7 @@ async function buildPosBuffer(data, opts) {
     printer.drawLine();
 
     const numbered = hasWarranty(t, warranty);
-    for (const [i, line] of (lines || []).entries()) {
-        // Full name — tableCustom wraps it inside the column, like the preview.
-        const name = lineNo(numbered, i) + String(line.name || "");
-        const qty  = Number(line.qty) || 0;
-        // Ladder mode shows the public tag (barcode) total as the line amount; the
-        // real per-item price stays pooled in "Counter discount" below.
-        const lineAmt = ladderMode && line.barcode != null ? line.barcode * qty : line.amount;
-        printer.tableCustom([
-            { text: name,              align: "LEFT",  width: 0.5 },
-            { text: String(line.qty),  align: "RIGHT", width: 0.15 },
-            { text: fmtAmt(lineAmt),   align: "RIGHT", width: 0.35 },
-        ]);
-        printLineNote(printer, t, line.note);
-        // MRP reference, struck through (rasterized — escpos has no strike-through
-        // text style). Gated by the template's showMrp toggle. Falls back to plain
-        // text if the raster fails.
-        if (ladderMode && t.showMrp && line.mrp != null && line.mrp * qty > lineAmt) {
-            try {
-                const f = await strikeMrpPng("MRP", fmtAmt(line.mrp * qty));
-                printer.alignLeft();
-                await printer.printImage(f);
-            } catch (err) {
-                console.warn("[thermal:pos] MRP strike raster skipped:", err.message);
-                printer.tableCustom([
-                    { text: `  MRP ${fmtAmt(line.mrp * qty)}`, align: "LEFT", width: 1 },
-                ]);
-            }
-        }
-    }
+    await printGroupedThermalLines(printer, t, lines, { ladderMode, numbered, fmtAmt, tag: "pos" });
 
     printer.drawLine();
 
@@ -1202,27 +1297,8 @@ async function buildVoucherBuffer(data, opts) {
     ]);
     printer.drawLine();
     const numbered = hasWarranty(t, sample.warranty);
-    for (const [i, line] of (sample.lines || []).entries()) {
-        const name = lineNo(numbered, i) + String(line.description || "");
-        printer.tableCustom([
-            { text: name,                        align: "LEFT",  width: 0.5 },
-            { text: String(line.quantity ?? ""), align: "RIGHT", width: 0.15 },
-            { text: fmtAmt(line.amount),         align: "RIGHT", width: 0.35 },
-        ]);
-        printLineNote(printer, t, line.note);
-        // Struck MRP sub-line (raster — escpos has no strike-through), gated by
-        // the template, only in ladder mode (matches the browser slip).
-        if (t.showMrp && sample.discounts && line.mrp != null && line.mrp > Number(line.amount) + 0.005) {
-            try {
-                const f = await strikeMrpPng("MRP", fmtAmt(line.mrp));
-                printer.alignLeft();
-                await printer.printImage(f);
-            } catch (err) {
-                console.warn("[thermal:voucher] MRP strike skipped:", err.message);
-                printer.println(`  MRP ${fmtAmt(line.mrp)}`);
-            }
-        }
-    }
+    const ladderMode = !!sample.discounts;
+    await printGroupedThermalLines(printer, t, sample.lines, { ladderMode, numbered, fmtAmt, tag: "voucher" });
     printer.drawLine();
 
     // ── Totals — "Today's discount" ladder OR subtotal/tax/total ───────────

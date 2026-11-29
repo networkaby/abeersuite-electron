@@ -169,6 +169,10 @@ async function buildInvSample(id: number): Promise<VoucherReceiptData> {
             note:        itemNote(l),
             quantity:    qty === 0 && freeQty > 0 ? freeQty : qty,
             amount:      toNumber(l.amount),
+            taxRate:     toNumber(l.taxRate) || null,
+            kitGroupId:  l.kitGroupId ?? null,
+            bundleName:  l.bundleName ?? null,
+            bundleDiscountAmt: toNumber(l.bundleDiscountAmt) || null,
         };
     });
 
@@ -185,7 +189,16 @@ async function buildInvSample(id: number): Promise<VoucherReceiptData> {
             lines = v.lines.map((l) => {
                 const qty = toNumber(l.quantity);
                 const tagUnit = l.savedSalePricePaise != null ? l.savedSalePricePaise / 100 : toNumber(l.rate);
-                return { description: itemName(l), note: itemNote(l), quantity: qty, amount: tagUnit * qty };
+                return {
+                    description: itemName(l),
+                    note: itemNote(l),
+                    quantity: qty,
+                    amount: tagUnit * qty,
+                    taxRate: toNumber(l.taxRate) || null,
+                    kitGroupId: l.kitGroupId ?? null,
+                    bundleName: l.bundleName ?? null,
+                    bundleDiscountAmt: null,
+                };
             });
             total = lines.reduce((s, l) => s + l.amount, 0);
             subtotal = total;

@@ -182,10 +182,15 @@ export default async function InvoiceReceipt({
         const freeQty = Number(l.freeQty ?? 0);
         return qty === 0 && freeQty > 0 ? freeQty : qty;
     };
-    const lineGrossIncl = (l: (typeof voucher.lines)[number]): number =>
-        lineQty(l) * Number(l.rate) * (1 + Number(l.taxRate) / 100);
-    const grossGoodsIncl = voucher.lines.reduce((s, l) => s + lineGrossIncl(l), 0);
-    const tierDiscount = voucher.lines.reduce((s, l) => s + Math.max(0, lineGrossIncl(l) - Number(l.amount)), 0);
+    // Bundle discount is already subtracted on each kit line before spend-tier
+    // discounts run, so tierDiscount measures (post-bundle gross incl − paid).
+    const lineAfterBundleIncl = (l: (typeof voucher.lines)[number]): number =>
+        Math.max(
+            0,
+            round2((lineQty(l) * Number(l.rate) - Number(l.bundleDiscountAmt ?? 0)) * (1 + Number(l.taxRate) / 100)),
+        );
+    const grossGoodsIncl = voucher.lines.reduce((s, l) => s + lineAfterBundleIncl(l), 0);
+    const tierDiscount = round2(voucher.lines.reduce((s, l) => s + Math.max(0, lineAfterBundleIncl(l) - Number(l.amount)), 0));
     let loyaltyDiscount = 0, couponDiscount = 0;
     let loyaltyLabel: string | undefined, couponLabel: string | undefined;
     // Bill-level adjustments (everything that isn't a goods discount): shipping,
@@ -242,11 +247,9 @@ export default async function InvoiceReceipt({
                     barcodePaise: l.savedSalePricePaise,
                     taxRatePct:  Number(l.taxRate),
                     taxAmount:   Number(l.taxAmount),
-                    // GROSS (pre-tier) inclusive amount so the ladder breaks the tier
-                    // out as its own row (goodsPaid = gross − tier − loyalty − coupon
-                    // reconciles to the net the line already stores). Free lines are
-                    // ₹0 by design — the ladder shows them as the given-away gift.
-                    amount:      lineGrossIncl(l),
+                    // NET-of-bundle (pre-tier) inclusive amount so the ladder breaks the tier
+                    // out as its own row and pools bundle discount into Counter discount.
+                    amount:      lineAfterBundleIncl(l),
                     hsnCode:     taxByProduct.get(l.productId)?.hsnCode ?? null,
                 })),
                 tierDiscount,
@@ -295,6 +298,10 @@ export default async function InvoiceReceipt({
                 amount:      isFreeLine ? 0 : (lad?.barcode ?? eff),
                 mrp:         isFreeLine ? null : (lad?.mrp ?? null),
                 barcode:     isFreeLine ? null : (lad?.barcode ?? null),
+                taxRate:     Number(l.taxRate) || null,
+                kitGroupId:  l.kitGroupId ?? null,
+                bundleName:  l.bundleName ?? null,
+                bundleDiscountAmt: isFreeLine ? 0 : (Number(l.bundleDiscountAmt ?? 0) || null),
             };
         }),
         subtotal:  Number(voucher.subtotal),
@@ -362,8 +369,12 @@ export default async function InvoiceReceipt({
                 qty,
                 unitPrice: rate,
                 amount:    qty * rate,
+                taxRate:   Number(l.taxRate) || 0,
                 mrp:       lad?.mrp != null && qty ? lad.mrp / qty : null,
                 barcode:   lad?.barcode != null && qty ? lad.barcode / qty : null,
+                kitGroupId:        l.kitGroupId ?? null,
+                bundleName:        l.bundleName ?? null,
+                bundleDiscountAmt: Number(l.bundleDiscountAmt ?? 0) || 0,
             };
         }),
         subtotal:       Number(voucher.subtotal),

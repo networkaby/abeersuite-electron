@@ -11,6 +11,7 @@ export default function PricingStrategyLayout({ children }: { children: React.Re
                     "costing": "Costing",
                     "needs-attention": "Needs attention",
                     "group-pricing": "Group pricing",
+                    bundles: "Bundles",
                     "update-print-labels": "Update prices",
                     "print-labels": "Print Labels",
                 }}

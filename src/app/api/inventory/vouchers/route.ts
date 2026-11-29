@@ -10,7 +10,13 @@ import { calcLineTotals, calcVoucherTotals } from "@/modules/inventory/lib/stock
 import { round2 } from "@/shared/lib/format";
 import { InvVoucherType, Prisma, type InvVoucherDeliveryMode } from "@/generated/prisma/client";
 import { buildPartyJson, readPartyName, readPartyPhone, readPartyAddress } from "@/shared/lib/accountancy/partySnapshot";
-import { buildSettlementJson } from "@/shared/lib/accountancy/settlement";
+import { buildSettlementJson, type ChargeInput } from "@/shared/lib/accountancy/settlement";
+import { BUNDLE_CLAWBACK_CHARGE_KIND, type VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
+import {
+    assertProductsNotBundles,
+    computeSaleReturnClawBacks,
+    resolveAndValidateBundleLines,
+} from "@/modules/inventory/lib/bundlesServer";
 import { resolveServiceCharges, chargesNetTotal, SERVICE_VOUCHER_TYPES } from "@/shared/lib/accountancy/serviceCharges";
 import { engineCreateSpine } from "@/modules/accountancy/lib/transactionEngine";
 import { syncVoucherLinks } from "@/modules/accountancy/lib/voucherLinks";
@@ -470,22 +476,91 @@ export async function POST(req: NextRequest) {
     //    rupee value and the operator can see probable P/L. No tax /
     //    discount on these lines — amount = qty × rate.
     //  • Trading vouchers go through the full calcLineTotals path.
-    const computedLines = lines.map((l) => {
+    type RawVoucherLineInput = {
+        productId: number; description?: string; note?: string | null; quantity: number; freeQty?: number;
+        rate?: number; mrpPaise?: number | null; savedSalePricePaise?: number | null;
+        discountPct?: number; discountAmt?: number; taxRate?: number; direction?: "CONSUME" | "PRODUCE";
+        kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null;
+        bundleDiscountAmt?: number;
+    };
+    let bundleRes: Awaited<ReturnType<typeof resolveAndValidateBundleLines<RawVoucherLineInput>>>;
+    const isSaleReturnVoucher = type === "SALE_RETURN";
+    let allChargesWithClawback: ChargeInput[] = [...allCharges];
+
+    if (isSaleReturnVoucher) {
+        try {
+            await assertProductsNotBundles(
+                prisma,
+                lines.map((l) => l.productId),
+                "sale return lines",
+            );
+        } catch (e) {
+            return handleApiError(e, "Failed bundle validation");
+        }
+        // Return lines keep their prorated sold bundle discount instead of re-evaluating
+        // sale-side minimum keep thresholds on only the returned subset.
+        bundleRes = {
+            lines: (lines as RawVoucherLineInput[]).map((l) => ({
+                ...l,
+                kitGroupId: l.kitGroupId ?? null,
+                bundleId: l.bundleId ?? null,
+                bundleName: l.bundleName ?? null,
+                bundleDiscountAmt: Number(l.bundleDiscountAmt ?? 0) || 0,
+            })),
+            snapshotDoc: null,
+        };
+        if (refVoucherId != null) {
+            const origVoucher = await prisma.voucherDetail.findUnique({
+                where: { id: refVoucherId },
+                select: { id: true, universalVoucherId: true, bundleSnapshotJson: true },
+            });
+            if (origVoucher?.bundleSnapshotJson) {
+                const claw = await computeSaleReturnClawBacks(prisma, {
+                    originalId: origVoucher.id,
+                    originalUniversalVoucherId: origVoucher.universalVoucherId,
+                    originalBundleSnapshotJson: origVoucher.bundleSnapshotJson,
+                    returningLines: bundleRes.lines.map((l) => ({
+                        productId: l.productId,
+                        kitGroupId: l.kitGroupId,
+                        qty: l.quantity,
+                    })),
+                });
+                allChargesWithClawback = [
+                    ...allChargesWithClawback.filter((c) => c.chargeKind !== BUNDLE_CLAWBACK_CHARGE_KIND),
+                    ...claw.charges,
+                ];
+            }
+        }
+    } else {
+        try {
+            bundleRes = await resolveAndValidateBundleLines(
+                prisma,
+                lines as RawVoucherLineInput[],
+                (body as { bundleSnapshotJson?: VoucherBundleSnapshotDoc | null }).bundleSnapshotJson ?? null,
+            );
+        } catch (e) {
+            return handleApiError(e, "Failed bundle validation");
+        }
+    }
+
+    const computedLines = bundleRes.lines.map((l) => {
         const rate = l.rate ?? 0;
         if (isPhysicalStock || isBranchTransfer) {
-            return { ...l, rate: 0, discountAmt: 0, taxAmount: 0, amount: 0 };
+            return { ...l, rate: 0, discountAmt: 0, bundleDiscountAmt: 0, taxAmount: 0, amount: 0 };
         }
         if (isManufacturingJournal) {
-            return { ...l, rate, discountAmt: 0, taxAmount: 0, amount: l.quantity * rate };
+            return { ...l, rate, discountAmt: 0, bundleDiscountAmt: 0, taxAmount: 0, amount: l.quantity * rate };
         }
-        const { discountAmt, taxAmount, amount } = calcLineTotals({
+        const manualOrTierDisc = l.discountAmt ?? 0;
+        const bundleDiscountAmt = l.bundleDiscountAmt ?? 0;
+        const { discountAmt: baseDisc, taxAmount, amount } = calcLineTotals({
             quantity:    l.quantity,
             rate,
-            discountPct: l.discountPct ?? 0,
-            discountAmt: l.discountAmt ?? 0,
-            taxRate:     l.taxRate    ?? 0,
+            discountPct: bundleDiscountAmt > 0 ? 0 : (l.discountPct ?? 0),
+            discountAmt: manualOrTierDisc > 0 ? manualOrTierDisc + bundleDiscountAmt : bundleDiscountAmt,
+            taxRate:     l.taxRate ?? 0,
         });
-        return { ...l, rate, discountAmt, taxAmount, amount };
+        return { ...l, rate, discountAmt: baseDisc, bundleDiscountAmt, taxAmount, amount };
     });
 
     // Resolve voucher-level discount. Either pct or amt may be supplied; the
@@ -504,7 +579,7 @@ export async function POST(req: NextRequest) {
     // A tax-bearing row (a service) counts at GROSS — net + its own GST — so
     // the total matches what the operator saw; the GL splits the gross back
     // into the charge leg and the voucher's tax legs.
-    const chargesNet = chargesNetTotal(allCharges);
+    const chargesNet = chargesNetTotal(allChargesWithClawback);
 
     // ── Bill-level discount → subtracted AFTER tax ──────────────────────────
     // Deliberate, by decision (2026-07-28): a LINE discount reduces the price
@@ -536,6 +611,17 @@ export async function POST(req: NextRequest) {
     const savedRoundOff = round2(Number(roundOff) + drift);
     const { subtotal, taxAmount } = totals;
     const totalAmount = round2(totals.totalAmount + drift);
+    if (isSaleReturnVoucher && totalAmount <= 0) {
+        const hasClawBack = allChargesWithClawback.some((c) => c.chargeKind === BUNDLE_CLAWBACK_CHARGE_KIND && Number(c.amount) < 0);
+        return NextResponse.json(
+            {
+                error: hasClawBack
+                    ? "Partial return refused: kept bundle items lose bundle discount, leaving net refund ≤ ₹0. Return remaining kit items too."
+                    : "Return total must be > 0",
+            },
+            { status: 400 },
+        );
+    }
 
     // The payment rows must add up to the total — the same rule the edit route
     // applies, from the same function, so the two can never drift apart again.
@@ -657,7 +743,10 @@ export async function POST(req: NextRequest) {
                 deliveryMode:  resolvedDeliveryMode,
                 placeOfSupply: resolvedPlaceOfSupply || null,
                 // G4b: tender + charge INPUT → settlementJson.
-                settlementJson: buildSettlementJson(tenders, allCharges),
+                settlementJson: buildSettlementJson(tenders, allChargesWithClawback),
+                bundleSnapshotJson: bundleRes.snapshotDoc
+                    ? (bundleRes.snapshotDoc as unknown as Prisma.InputJsonValue)
+                    : Prisma.DbNull,
             });
 
             // Phase 5 5C: goods lines hang off the spine (universalVoucherId).
@@ -673,6 +762,10 @@ export async function POST(req: NextRequest) {
                 mrpPaise:    l.mrpPaise ?? null,
                 discountPct: l.discountPct ?? 0,
                 discountAmt: l.discountAmt,
+                bundleDiscountAmt: l.bundleDiscountAmt ?? 0,
+                kitGroupId:  l.kitGroupId ?? null,
+                bundleId:    l.bundleId ?? null,
+                bundleName:  l.bundleName ?? null,
                 taxRate:     l.taxRate    ?? 0,
                 taxAmount:   l.taxAmount,
                 amount:      l.amount,
@@ -747,7 +840,7 @@ export async function POST(req: NextRequest) {
                     // The same two snapshots the detail row stores. Both builders are
                     // typed for Prisma INPUT, which is why each needs saying that it
                     // is plain JSON here; the post path only ever READS them.
-                    settlementJson:      buildSettlementJson(tenders, allCharges) as unknown as Prisma.JsonValue,
+                    settlementJson:      buildSettlementJson(tenders, allChargesWithClawback) as unknown as Prisma.JsonValue,
                     partyJson:           (buildPartyJson({ name: partyName, phone: partyPhone, address: partyAddress }) ?? null) as unknown as Prisma.JsonValue,
                     subtotal,
                     taxAmount,

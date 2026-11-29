@@ -15,7 +15,9 @@ import { openPosHelpTab, POS_HELP_URL } from "@/modules/pos/lib/posHelp";
 import { useInboxUnread } from "@/shared/hooks/useNavCounts";
 import { PosInboxDrawer } from "@/modules/pos/components/PosInboxDrawer";
 import { useOpenChatRequests } from "@/modules/message/lib/chatDrawer";
-import { ScanLine, ShoppingCart, Plus, Minus, Trash2, Wrench, Gift } from "lucide-react";
+import { ScanLine, ShoppingCart, Plus, Minus, Trash2, Wrench, Gift, Boxes } from "lucide-react";
+import { cartLineKey } from "@/modules/pos/lib/posDraftTypes";
+import { calcLineTotals } from "@/modules/inventory/lib/voucherMath";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -126,9 +128,9 @@ export function PosScreenShell({
 
     // Keep the keyboard-selected cart line visible (ArrowUp/Down selection).
     useEffect(() => {
-        if (b.cartSelectedId == null) return;
+        if (b.cartSelectedKey == null) return;
         document.querySelector("[data-pos-selected]")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }, [b.cartSelectedId]);
+    }, [b.cartSelectedKey]);
     return (
         <div className="pos-shell flex h-full w-full flex-row">
             {/* Main column — everything except the far-right action rail. */}
@@ -346,30 +348,33 @@ export function PosScreenShell({
                                     </div>
                                 ) : (
                                     <ul className="divide-y divide-border">
-                                        {/* Display order: product lines first, service lines after —
-                                        render-only sort; the underlying cart array is untouched
-                                        so the productId-keyed setters keep working. */}
+                                        {Array.from(b.kitRuleStatus.entries())
+                                            .filter(([, s]) => !s.isValid)
+                                            .map(([kg, s]) => (
+                                                <li key={`broken-${kg}`} className="bg-amber-50/90 dark:bg-amber-950/40 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                                                    <Boxes size={13} className="shrink-0" />
+                                                    <span>
+                                                        <strong>{s.bundleName}</strong> rule not met ({s.reason}) — billed as ordinary items with ₹0 bundle discount.
+                                                    </span>
+                                                </li>
+                                            ))}
                                         {b.renderCart.map((l) => {
-                                            // Enter on any cart-line input → refocus the product search so the
-                                            // cashier can scan the next item without reaching for the mouse.
+                                            const lKey = cartLineKey(l);
                                             const enterToNextProduct = (e: React.KeyboardEvent) => {
                                                 if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); productSearchRef.current?.focus(); }
                                             };
                                             const mrp = l.mrpPaise ? l.mrpPaise / 100 : null;
-                                            // Printed barcode/tag price (read-only). Shown so the cashier
-                                            // sees the same figure the customer's print/display shows, and
-                                            // can spot products missing barcode/MRP data at a glance.
                                             const barcode = l.barcodePaise ? l.barcodePaise / 100 : null;
                                             const isService = l.kind === "service";
-                                            // Line total the customer pays for this row — qty × tax-inclusive price.
+                                            const bDiscExcl = b.lineBundleDiscMap.get(l) ?? 0;
+                                            const bDiscIncl = bDiscExcl > 0 ? bDiscExcl * (1 + (l.taxRate ?? 0) / 100) : 0;
                                             const unitInclusive = l.unitPrice * (1 + (l.taxRate ?? 0) / 100);
-                                            const lineTotal = l.qty * unitInclusive;
-                                            // Selected line — the "+"/"-" quantity keys act on it.
-                                            // Click anywhere on the row to select it directly.
-                                            // Highlight is a slightly stronger background tint ONLY —
-                                            // no ring / border change, since every line already carries
-                                            // the same tinted border treatment.
-                                            const selected = l.productId === b.cartSelectedId;
+                                            const grossLineTotal = l.qty * unitInclusive;
+                                            const lineTotal = bDiscExcl > 0
+                                                ? calcLineTotals({ quantity: l.qty, rate: l.unitPrice, discountPct: 0, discountAmt: bDiscExcl, taxRate: l.taxRate }).amount
+                                                : grossLineTotal;
+                                            const kitInfo = l.kitGroupId ? b.kitRuleStatus.get(l.kitGroupId) : null;
+                                            const selected = lKey === b.cartSelectedKey;
                                             const rowBg = isService
                                                 ? selected
                                                     ? "border-l-2 border-l-sky-400 bg-sky-100/80 dark:bg-sky-900/40"
@@ -379,13 +384,11 @@ export function PosScreenShell({
                                                     : "border-l-2 border-l-emerald-300/60 bg-gradient-to-r from-emerald-50/50 to-transparent dark:from-emerald-950/20";
                                             return (
                                                 <li
-                                                    key={l.productId}
+                                                    key={lKey}
                                                     data-pos-selected={selected ? "true" : undefined}
-                                                    onClick={() => b.setCartSelectedId(l.productId)}
+                                                    onClick={() => b.setCartSelectedKey(lKey)}
                                                     className={`cursor-pointer px-3 py-1.5 ${rowBg}`}
                                                 >
-                                                    {/* Wide layout: name | warranty | note | mrp | qty | price | total | trash all on one line.
-                                                    Narrow (<lg) stacks name above and the rest below. */}
                                                     <div className="grid items-center gap-1.5 lg:grid-cols-[minmax(140px,1.4fr)_60px_minmax(140px,1fr)_110px_auto_100px_minmax(80px,auto)_auto]">
                                                         <div className="min-w-0">
                                                             <div className="truncate text-sm font-medium">{l.name}</div>
@@ -394,7 +397,20 @@ export function PosScreenShell({
                                                                     <Wrench size={9} className="mr-0.5" /> Service
                                                                 </Badge>
                                                             ) : (
-                                                                <div className="font-mono text-[10px] text-muted-foreground">{l.sku}</div>
+                                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                                    <span className="font-mono text-[10px] text-muted-foreground">{l.sku}</span>
+                                                                    {l.kitGroupId && kitInfo?.isValid && (
+                                                                        <Badge variant="secondary" className="text-[10px] px-1 py-0 bg-emerald-100/80 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                                                            <Boxes size={9} className="mr-0.5" />
+                                                                            {l.bundleName || "Bundle"}{bDiscIncl > 0.005 ? ` · -${formatInr(bDiscIncl)}` : ""}
+                                                                        </Badge>
+                                                                    )}
+                                                                    {l.kitGroupId && kitInfo && !kitInfo.isValid && (
+                                                                        <Badge variant="outline" className="text-[10px] px-1 py-0 border-amber-400 text-amber-700 dark:text-amber-300">
+                                                                            Ordinary
+                                                                        </Badge>
+                                                                    )}
+                                                                </div>
                                                             )}
                                                         </div>
                                                         <div className="hidden lg:flex justify-center">
@@ -405,13 +421,11 @@ export function PosScreenShell({
                                                             )}
                                                         </div>
                                                         {(() => {
-                                                            // Items flagged "require note on sale" must carry a note
-                                                            // (serial / colour / config) — highlight red until filled.
                                                             const noteMissing = !!l.requireSaleNote && !l.description.trim();
                                                             return (
                                                                 <Input
                                                                     value={l.description}
-                                                                    onChange={(e) => b.setLineDescription(l.productId, e.target.value)}
+                                                                    onChange={(e) => b.setLineDescription(lKey, e.target.value)}
                                                                     onKeyDown={enterToNextProduct}
                                                                     placeholder={l.requireSaleNote ? "Note required" : "Note…"}
                                                                     aria-invalid={noteMissing}
@@ -433,9 +447,6 @@ export function PosScreenShell({
                                                                     <span className="uppercase tracking-wider text-emerald-600/80 dark:text-emerald-400/80">Barcode</span>
                                                                     <span className="font-medium text-emerald-700 dark:text-emerald-300">{barcode != null ? formatInr(barcode) : "—"}</span>
                                                                 </div>
-                                                                {/* Real headroom per piece: price − sale-price floor, less this
-                                                                    line's level discount and its share of loyalty / coupon
-                                                                    (usePosBilling.lineGapRupees). What staff may still cut by hand. */}
                                                                 {(() => { const gap = b.lineGapRupees.get(l); return gap != null && l.salePaise != null && l.salePaise > 0 && (
                                                                     <div className="flex items-center gap-1.5">
                                                                         <span className="uppercase tracking-wider text-amber-600/90 dark:text-amber-400/90">Gap</span>
@@ -445,29 +456,33 @@ export function PosScreenShell({
                                                             </div>
                                                         )}
                                                         <div className="flex items-center gap-0.5">
-                                                            <Button variant="outline" size="icon-xs" className="border-emerald-300/50 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-950/40" onClick={() => b.setQty(l.productId, l.qty - 1)}><Minus size={12} /></Button>
+                                                            <Button variant="outline" size="icon-xs" className="border-emerald-300/50 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-950/40" onClick={() => b.setQty(lKey, l.qty - 1)}><Minus size={12} /></Button>
                                                             <Input
                                                                 value={l.qty}
-                                                                onChange={(e) => b.setQty(l.productId, Number(e.target.value) || 0)}
+                                                                onChange={(e) => b.setQty(lKey, Number(e.target.value) || 0)}
                                                                 onKeyDown={enterToNextProduct}
                                                                 className="h-7 w-10 text-center text-xs"
                                                                 inputMode="decimal"
                                                             />
-                                                            <Button variant="outline" size="icon-xs" className="border-emerald-300/50 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-950/40" onClick={() => b.setQty(l.productId, l.qty + 1)}><Plus size={12} /></Button>
+                                                            <Button variant="outline" size="icon-xs" className="border-emerald-300/50 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-950/40" onClick={() => b.setQty(lKey, l.qty + 1)}><Plus size={12} /></Button>
                                                         </div>
-                                                        {/* Price column shows the TAX-INCLUSIVE price (matches the
-                                                        price tag). Storage stays pre-tax — we back-calculate on
-                                                        every edit so calcLineTotals keeps receiving an exclusive
-                                                        rate. For tax-free items (taxRate=0) the two values match. */}
                                                         <PriceInput
                                                             inclusive={unitInclusive}
-                                                            onCommit={(inc) => b.setPrice(l.productId, inc / (1 + (l.taxRate ?? 0) / 100))}
-                                                            onDone={() => b.enforcePriceFloor(l.productId)}
+                                                            onCommit={(inc) => b.setPrice(lKey, inc / (1 + (l.taxRate ?? 0) / 100))}
+                                                            onDone={() => b.enforcePriceFloor(lKey)}
                                                             onKeyDown={enterToNextProduct}
                                                         />
-                                                        {/* Line total — qty × inclusive price. */}
-                                                        <div className="text-right text-sm font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">{formatInr(lineTotal)}</div>
-                                                        <Button variant="ghost" size="icon-xs" onClick={() => b.setQty(l.productId, 0)} title="Remove">
+                                                        <div className="text-right tabular-nums">
+                                                            {bDiscIncl > 0.005 && (
+                                                                <div className="text-[10px] line-through text-muted-foreground">
+                                                                    {formatInr(grossLineTotal)}
+                                                                </div>
+                                                            )}
+                                                            <div className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+                                                                {formatInr(lineTotal)}
+                                                            </div>
+                                                        </div>
+                                                        <Button variant="ghost" size="icon-xs" onClick={() => b.setQty(lKey, 0)} title="Remove">
                                                             <Trash2 size={12} className="text-destructive" />
                                                         </Button>
                                                     </div>

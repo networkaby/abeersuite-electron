@@ -31,7 +31,14 @@ import { mdrRecovery, upiPlan, upliftedRates, type UpiPart, type UpliftLine } fr
 import { CHANNEL_LABEL } from "@/modules/pos/lib/counterTenders";
 import { type UpiPanelState } from "@/modules/pos/components/UpiPartsPanel";
 import { usePosDraftStore } from "@/store/posDraftStore";
-import { type Snapshot, type ProductOption, type PosServiceOption, type CartLine, type CouponHit, type OnTopHit, type PosOffer } from "@/modules/pos/lib/posDraftTypes";
+import { cartLineKey, type Snapshot, type ProductOption, type PosServiceOption, type CartLine, type CouponHit, type OnTopHit, type PosOffer } from "@/modules/pos/lib/posDraftTypes";
+import {
+    buildVoucherBundleSnapshotKit,
+    bundleDefinitionFromCatalog,
+    evaluateBundleRuleForLines,
+    withComputedBundleProducts,
+    type VoucherBundleSnapshotDoc,
+} from "@/modules/inventory/lib/bundles";
 import { searchProducts } from "@/shared/lib/inventory";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { useValueChange } from "@/shared/hooks/useValueChange";
@@ -45,6 +52,16 @@ import { formatWarrantyDays } from "@/shared/lib/warranty/warrantyTerms";
 /** How many rows the product dropdown shows — kept constant so the list does
  *  not change height between a good query and a poor one. */
 const DROPDOWN_ROWS = 12;
+
+function blNameFallback(pid: number): string {
+    return `${pid}`;
+}
+
+let kitGroupSeq = 0;
+function nextKitGroupId(): string {
+    kitGroupSeq += 1;
+    return `kit_${Date.now().toString(36)}_${kitGroupSeq}`;
+}
 
 // Moved to posBilling/types.ts; re-exported so the screens' imports stay as they were.
 export { parseAmt, type EditBill };
@@ -104,6 +121,8 @@ export function usePosBilling(opts: {
     const [hoverPreviewProduct, setHoverPreviewProduct] = useState<ProductOption | null>(null);
     const cart = usePosDraftStore((s) => s.cart);
     const setCart = usePosDraftStore((s) => s.setCart);
+    const bundleSnapshots = usePosDraftStore((s) => s.bundleSnapshots);
+    const setBundleSnapshots = usePosDraftStore((s) => s.setBundleSnapshots);
 
     // ── Checkout / payment splits ───────────────────────────────────────────
     const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -296,7 +315,7 @@ export function usePosBilling(opts: {
     // to the last item scanned / added; ArrowUp/Down move it; clicking a line
     // selects it (see PosScreenShell). Keyed by productId (not index) so it
     // survives the render sort (products before services).
-    const [cartSelectedId, setCartSelectedId] = useState<number | null>(null);
+    const [cartSelectedKey, setCartSelectedKey] = useState<string | null>(null);
 
     useEffect(() => {
         const handler = (e: KeyboardEvent) => {
@@ -372,74 +391,114 @@ export function usePosBilling(opts: {
     // A fresh query is a fresh list — the cashier has not aimed at anything yet.
     if (useValueChange(productQuery)) setHighlightTouched(false);
 
+    const productById = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), [allProducts]);
+
+    // ── Live bundle rule evaluation per kitGroupId ───────────────────────────
+    // Checks each exploded kit against its mandatory/minQty & minKeepPercent
+    // threshold whenever cart lines change. Valid kits keep proportional bundle
+    // discount; broken kits fall back cleanly to ordinary lines (₹0 discount).
+    const {
+        kitRuleStatus,
+        lineBundleDiscExcl,
+        lineBundleDiscMap,
+        bundleDiscountTotalIncl,
+        bundleSnapshotDocForSubmit,
+    } = useMemo(() => {
+        const status = new Map<string, { bundleName: string; isValid: boolean; reason: string | null; allowedDiscountIncl: number; keptPercent: number }>();
+        const perIndex = cart.map(() => 0);
+        const byLine = new Map<CartLine, number>();
+        const indicesByKit = new Map<string, number[]>();
+
+        cart.forEach((l, i) => {
+            if (l.kind === "service" || !l.kitGroupId) return;
+            const arr = indicesByKit.get(l.kitGroupId);
+            if (arr) arr.push(i);
+            else indicesByKit.set(l.kitGroupId, [i]);
+        });
+
+        const validKits: VoucherBundleSnapshotDoc["kits"] = [];
+        for (const [kg, idxs] of indicesByKit) {
+            const snap = bundleSnapshots[kg];
+            if (!snap) continue;
+            const evalRes = evaluateBundleRuleForLines(
+                snap,
+                idxs.map((i) => ({
+                    productId: cart[i].productId,
+                    qty: cart[i].qty,
+                    unitPriceIncl: round2(cart[i].unitPrice * (1 + (cart[i].taxRate ?? 0) / 100)),
+                    taxRate: cart[i].taxRate,
+                })),
+            );
+            status.set(kg, {
+                bundleName: snap.bundleName,
+                isValid: evalRes.isValid,
+                reason: evalRes.reason,
+                allowedDiscountIncl: evalRes.allowedDiscountIncl,
+                keptPercent: evalRes.keptPercent,
+            });
+            if (evalRes.isValid) {
+                validKits.push(snap);
+                idxs.forEach((cartIdx, pos) => {
+                    const discExcl = round2(evalRes.perLine[pos]?.discountExcl ?? 0);
+                    perIndex[cartIdx] = discExcl;
+                    byLine.set(cart[cartIdx], discExcl);
+                });
+            }
+        }
+
+        const totalBundleIncl = round2(
+            Array.from(status.values()).reduce((s, k) => s + (k.isValid ? k.allowedDiscountIncl : 0), 0),
+        );
+        return {
+            kitRuleStatus: status,
+            lineBundleDiscExcl: perIndex,
+            lineBundleDiscMap: byLine,
+            bundleDiscountTotalIncl: totalBundleIncl,
+            bundleSnapshotDocForSubmit: validKits.length > 0 ? ({ version: 1, kits: validKits } satisfies VoucherBundleSnapshotDoc) : null,
+        };
+    }, [cart, bundleSnapshots]);
+
     // Per-line tax via the same calcLineTotals helper office SALE uses, so
-    // POS and SALE always compute identical GST. POS has no per-line discount
-    // today (only voucher-level loyalty %) so discountPct/Amt are 0 here.
-    // These are the rows BEFORE any customer-group rebate — the tier, loyalty
-    // and coupon math reads them; the bill itself shows `billLineRows` below.
-    const lineRows = cart.map((l) => {
+    // POS and SALE always compute identical GST (net of any active bundle discount).
+    const lineRows = cart.map((l, i) => {
+        const bDisc = lineBundleDiscExcl[i] ?? 0;
         const { taxAmount, amount } = calcLineTotals({
             quantity: l.qty,
             rate: l.unitPrice,
             discountPct: 0,
-            discountAmt: 0,
+            discountAmt: bDisc,
             taxRate: l.taxRate,
         });
-        return { amount, taxAmount, gross: l.qty * l.unitPrice };
+        return { amount, taxAmount, gross: round2(l.qty * l.unitPrice - bDisc) };
     });
-    const subtotal = lineRows.reduce((s, l) => s + l.gross, 0);   // pre-tax goods value
+    const subtotal = lineRows.reduce((s, l) => s + l.gross, 0);   // pre-tax goods value (net of bundle)
     const tax = lineRows.reduce((s, l) => s + l.taxAmount, 0);
     const shippingAmt = Math.max(0, parseAmt(shippingAmtStr));
     // Shipping GST hint (display only — the server recomputes and owns it).
     // The typed shipping amount is tax-INCLUSIVE, so the total never moves;
     // this only surfaces the embedded GST: rate = dominant >50% goods rate,
     // else max rate; a service-only bill falls back to its service rates.
-    // Weights are pre-tax qty × unitPrice — identical to the server's.
+    // Weights are pre-tax qty × unitPrice − bundleDisc — identical to the server's.
     const goodsRateLines = cart.filter((l) => l.kind !== "service");
     const shippingRateBase = (goodsRateLines.length > 0 ? goodsRateLines : cart)
-        .map((l) => ({ value: l.qty * l.unitPrice, taxRate: l.taxRate }));
+        .map((l) => {
+            const bDisc = lineBundleDiscMap.get(l) ?? 0;
+            return { value: Math.max(0, l.qty * l.unitPrice - bDisc), taxRate: l.taxRate };
+        });
     const shippingGstRate = shippingAmt > 0 ? resolveShippingGstRate(shippingRateBase) : 0;
     const shippingTaxAmt = (shippingAmt * shippingGstRate) / (100 + shippingGstRate);
     // An edit carries the sale's own charge rows (services, manual charges), not the box.
     const manualChargesNet = eb ? eb.chargesNet : charges.reduce((s, c) => s + parseAmt(c.amount), 0);
 
-    // ── Spend tiers, resolved live ────────────────────────────────────────────
-    // A CURRENT_SALE period scores the bill on the counter, so the discount moves as
-    // items are scanned — a first-time customer can earn a level on the very bill that
-    // earns it. Bracket periods ignore the cart and just use their ledger spend.
-    //
-    // currentSaleValue is the bill BEFORE any discount (goods + tax + shipping +
-    // charges). It has to be pre-discount: the discount is what we're resolving, so
-    // feeding the discounted total back in would be circular. It's the closest honest
-    // stand-in for what the bill will post as — it differs by the discount itself.
-    //
-    // /api/pos/sale re-runs this same resolver on the posted lines and uses ITS answer,
-    // so a tampered browser cannot award itself a discount.
     const currentSaleValue = subtotal + tax + shippingAmt + manualChargesNet;
     const tier = resolveTierTitles({
         periods: snapshot?.tierPeriods ?? [],
         currentSaleValue,
-        // Same definition the coupon engine uses for isNewCustomer — no posted bill yet.
         isNewCustomer: (snapshot?.turnover.invoiceCount ?? 0) === 0,
         capPct: snapshot?.tierCapPct ?? null,
     });
-    // An edit stays on the level % of its sale day, never today's.
     const discountPct = eb ? eb.promo.tierDiscountPct : tier.discountPct;
 
-    // ── Spend-tier discount: a % of COST (incl. tax), applied per line BEFORE tax ──
-    // Margin is a % of cost-incl (additivePrice), so the discount is too → margin%
-    // and discount% at the same rate are the identical rupee amount (exact break-even).
-    // Mechanically each line's taxable is cut by `discount% × costExcl × qty` and GST
-    // recomputed on the reduced base (Sec 15(3)(a) trade discount, correct for mixed
-    // rates). Cost is snapshotted on the line at add-to-cart; edited/converted carts
-    // fall back to the product list. No cost basis → no discount on that line. No
-    // margin floor (clearance may sell below cost); only clamp to the line gross so
-    // taxable never goes negative. /api/pos/sale re-resolves cost from the ledger and
-    // uses ITS answer, so the browser cannot inflate the discount.
-    // The product list by id, built once per catalogue load. The bill maths below
-    // looks a line's product up several times per line on every render; a
-    // `.find` over a catalogue of thousands made that lines × catalogue.
-    const productById = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), [allProducts]);
     const lineCostExcl = (l: CartLine): number | null => {
         const paise = l.costPaise ?? productById.get(l.productId)?.costPaise ?? null;
         return paise == null ? null : paise / 100;
@@ -465,27 +524,40 @@ export function usePosBilling(opts: {
     // Safety wall (priceFloor.ts): a new bill's line starts at barcode and no
     // discount takes it below its sale price. An edit keeps its sale day's rules
     // (the edit route has no wall), so it carries no floor here either.
-    const wallExcl = (l: CartLine): number | null => (eb ? null : lineFloorExcl(l));
+    const wallExcl = (l: CartLine): number | null => {
+        if (eb) return null;
+        const baseFloor = lineFloorExcl(l);
+        if (baseFloor == null) return null;
+        const bDisc = lineBundleDiscMap.get(l) ?? 0;
+        return bDisc > 0 && l.qty > 0 ? Math.max(0, baseFloor - bDisc / l.qty) : baseFloor;
+    };
+    const netUnitRate = (l: CartLine, i: number) => {
+        const bDisc = lineBundleDiscExcl[i] ?? 0;
+        return bDisc > 0 && l.qty > 0 ? Math.max(0, l.unitPrice - bDisc / l.qty) : l.unitPrice;
+    };
     const lineTierDiscExcl = cart.map((l, i) => {
         if (eb && sameAsSaved(l, i)) return eb.lines[i].discountAmt;
         const perUnit = eb ? editUnitDisc.get(l.productId) : undefined;
-        if (perUnit != null) return Math.min(round2(perUnit * l.qty), l.qty * l.unitPrice);
+        const effRate = netUnitRate(l, i);
+        if (perUnit != null) return Math.min(round2(perUnit * l.qty), l.qty * effRate);
         const c = lineCostExcl(l);
         if (c == null || discountPct <= 0 || lineProtected(l)) return 0;
-        return capToFloorExcl(Math.min((discountPct / 100) * c * l.qty, l.qty * l.unitPrice), l.qty, l.unitPrice, wallExcl(l));
+        return capToFloorExcl(Math.min((discountPct / 100) * c * l.qty, l.qty * effRate), l.qty, effRate, wallExcl(l));
     });
     // Incl ₹ the goods may drop before a floored line hits its wall — mirrors
     // /api/pos/sale (services and edits carry no floor). Infinity = no wall.
     const goodsForWall = cart.filter((l) => l.kind !== "service");
     const floorRoom = goodsForWall.some((l) => wallExcl(l) != null)
-        ? floorRoomIncl(goodsForWall.map((l) => ({ qty: l.qty, unitPrice: l.unitPrice, taxRate: l.taxRate, floorExcl: wallExcl(l) })))
+        ? floorRoomIncl(goodsForWall.map((l) => {
+            const bDisc = lineBundleDiscMap.get(l) ?? 0;
+            const effRate = bDisc > 0 && l.qty > 0 ? Math.max(0, l.unitPrice - bDisc / l.qty) : l.unitPrice;
+            return { qty: l.qty, unitPrice: effRate, taxRate: l.taxRate, floorExcl: wallExcl(l) };
+        }))
         : Infinity;
-    // Inclusive rupee effect shown on the bill = Σ (line gross incl − line net incl),
-    // where the tax saving rides along. Feeding THIS as the voucher-level discount to
-    // calcVoucherTotals yields the same total as netting per line (they're equal by
-    // construction), so the client total still matches the server's per-line post.
+    // Inclusive rupee effect shown on the bill = Σ (line net-after-bundle incl − line net-after-bundle-and-tier incl).
     const discountAmount = cart.reduce((sum, l, i) => {
-        const net = calcLineTotals({ quantity: l.qty, rate: l.unitPrice, discountPct: 0, discountAmt: lineTierDiscExcl[i], taxRate: l.taxRate }).amount;
+        const bDisc = lineBundleDiscExcl[i] ?? 0;
+        const net = calcLineTotals({ quantity: l.qty, rate: l.unitPrice, discountPct: 0, discountAmt: round2(bDisc + lineTierDiscExcl[i]), taxRate: l.taxRate }).amount;
         return sum + (lineRows[i].amount - net);
     }, 0);
     // Synthetic % for display — the discount as a share of the tag (incl. GST) the
@@ -559,11 +631,12 @@ export function usePosBilling(opts: {
                 .reduce((sum, c) => sum + Math.max(0, -parseAmt(c.amount)), 0);
         const rebates = groupRebatesExcl(goodsIdx.map((i) => {
             const l = cart[i];
+            const bDisc = lineBundleDiscExcl[i] ?? 0;
             return {
                 quantity: l.qty,
                 unitPrice: l.unitPrice,
                 taxRate: l.taxRate,
-                tierDiscExcl: round2(lineTierAfterCoupon[i]),
+                tierDiscExcl: round2(bDisc + lineTierAfterCoupon[i]),
                 costExcl: lineCostExcl(l),
                 protected: lineProtected(l),
                 rule: ruleForGroup(groupPricing, l.groupId ?? productById.get(l.productId)?.groupId ?? null),
@@ -623,13 +696,15 @@ export function usePosBilling(opts: {
         // Lines that did not move ARE lineRows, and the tier stays untouched.
         const rows = !moved ? lineRows : cart.map((l, i) => {
             if (rates[i] === l.unitPrice) return lineRows[i];
-            const { taxAmount, amount } = calcLineTotals({ quantity: l.qty, rate: rates[i], discountPct: 0, discountAmt: 0, taxRate: l.taxRate });
-            return { amount, taxAmount, gross: l.qty * rates[i] };
+            const bDisc = lineBundleDiscExcl[i] ?? 0;
+            const { taxAmount, amount } = calcLineTotals({ quantity: l.qty, rate: rates[i], discountPct: 0, discountAmt: bDisc, taxRate: l.taxRate });
+            return { amount, taxAmount, gross: round2(l.qty * rates[i] - bDisc) };
         });
         // Tier discount re-measured on the moved rows (the server nets it per line
         // at the posted rate) — identical to effDiscountAmount when nothing moved.
         const tierDiscount = !moved ? effDiscountAmount : cart.reduce((sum, l, i) => {
-            const net = calcLineTotals({ quantity: l.qty, rate: rates[i], discountPct: 0, discountAmt: round2(lineTierAfterCoupon[i]), taxRate: l.taxRate }).amount;
+            const bDisc = lineBundleDiscExcl[i] ?? 0;
+            const net = calcLineTotals({ quantity: l.qty, rate: rates[i], discountPct: 0, discountAmt: round2(bDisc + lineTierAfterCoupon[i]), taxRate: l.taxRate }).amount;
             return sum + (rows[i].amount - net);
         }, 0);
         // Auto round-off: lands Total on a whole rupee; a typed value wins.
@@ -798,8 +873,12 @@ export function usePosBilling(opts: {
         // cost-incl-tax — the LINE-scope tier-share estimate base. Service
         // lines are excluded — coupons evaluate the goods cart only (mirrors
         // /api/pos/sale).
-        lines: cart.filter((l) => l.kind !== "service").map((l) => ({ productId: l.productId, qty: l.qty, unitPrice: l.unitPrice, taxRate: l.taxRate, applyFloor: lineFloorExcl(l) != null })),
-    } : null, [snapshot?.account, snapshot?.turnover.invoiceCount, discountAmount, redemptionRupees, billAmountIncl, cart, eb]);
+        lines: cart.filter((l) => l.kind !== "service").map((l) => {
+            const bDisc = lineBundleDiscMap.get(l) ?? 0;
+            const netUnit = l.qty > 0 ? Math.max(0, l.unitPrice - bDisc / l.qty) : l.unitPrice;
+            return { productId: l.productId, qty: l.qty, unitPrice: netUnit, taxRate: l.taxRate, applyFloor: lineFloorExcl(l) != null };
+        }),
+    } : null, [snapshot?.account, snapshot?.turnover.invoiceCount, discountAmount, redemptionRupees, billAmountIncl, cart, eb, lineBundleDiscMap]);
     const couponSig = JSON.stringify(couponBill);
     // Coupon identity for re-validation: AUTO offers carry no code, so the key
     // is the coupon id — a typed code keeps its code (and shows on the bill).
@@ -1090,12 +1169,14 @@ export function usePosBilling(opts: {
             >("/api/inventory/products/prices");
             const byId = new Map(data.map((p) => [p.id, p]));
             setAllProducts((prev) =>
-                prev.map((p) => {
-                    const fresh = byId.get(p.id);
-                    return fresh
-                        ? { ...p, effectiveSalePricePaise: fresh.effectiveSalePricePaise, mrpPaise: fresh.mrpPaise }
-                        : p;
-                }),
+                withComputedBundleProducts(
+                    prev.map((p) => {
+                        const fresh = byId.get(p.id);
+                        return fresh
+                            ? { ...p, effectiveSalePricePaise: fresh.effectiveSalePricePaise, mrpPaise: fresh.mrpPaise }
+                            : p;
+                    }),
+                ),
             );
         } catch { /* keep current prices if the refresh fails */ }
     }, [setAllProducts]);
@@ -1140,14 +1221,78 @@ export function usePosBilling(opts: {
 
     // ── Cart actions ────────────────────────────────────────────────────────
     const addToCart = (p: ProductOption) => {
-        // Last-scanned line becomes the selected one ("+" / "-" target).
-        setCartSelectedId(p.id);
-        // Product's effectiveSalePricePaise is treated as TAX-INCLUSIVE (matches
-        // the price tag / MRP-style retail expectations). We back-calculate the
-        // pre-tax rate here so the rest of the math (calcLineTotals) — which
-        // expects an exclusive rate — produces the right breakdown.
-        // A customer group may bill this product group at MRP or the printed
-        // barcode price instead (Pricing Strategy → Group pricing).
+        if (p.bundle != null) {
+            if (!p.bundle.isActive || p.bundle.lines.length === 0) {
+                toast.error(`${p.name} has no active items`);
+                return;
+            }
+            const def = bundleDefinitionFromCatalog(p, productById);
+            if (!def || def.lines.length === 0) {
+                toast.error(`Could not load components for ${p.name}`);
+                return;
+            }
+            const kg = nextKitGroupId();
+            const kitSnap = buildVoucherBundleSnapshotKit(kg, def, 1);
+            setCartSelectedKey(`kit:${kg}:${def.lines[0].productId}`);
+
+            const explodedLines: CartLine[] = [];
+            const pricedSnapLines = kitSnap.lines.map((sl) => {
+                const comp = productById.get(sl.productId);
+                const startPaise = groupStartPricePaise(ruleForGroup(snapshot?.groupPricing, comp?.groupId ?? null), {
+                    salePaise: comp?.effectiveSalePricePaise ?? Math.round(sl.unitPriceIncl * 100),
+                    tagPaise: comp?.barcodePricePaise ?? null,
+                    mrpPaise: comp?.mrpPaise ?? null,
+                });
+                const inclusivePrice = startPaise ? startPaise / 100 : sl.unitPriceIncl;
+                const compTax = comp?.taxRate ?? sl.taxRate ?? 0;
+                const unitExcl = compTax > 0 ? inclusivePrice / (1 + compTax / 100) : inclusivePrice;
+                const warrantyLabel = comp?.warrantyTerm
+                    ? (comp.warrantyTerm.durationDays ? formatWarrantyDays(comp.warrantyTerm.durationDays) : comp.warrantyTerm.name)
+                    : null;
+                explodedLines.push({
+                    lineKey: `kit:${kg}:${sl.productId}`,
+                    productId: sl.productId,
+                    sku: comp?.sku ?? "",
+                    name: comp?.name ?? sl.name ?? `#${blNameFallback(sl.productId)}`,
+                    qty: sl.fullQty,
+                    unitPrice: unitExcl,
+                    description: "",
+                    taxRate: compTax,
+                    costPaise: comp?.costPaise ?? null,
+                    mrpPaise: comp?.mrpPaise ?? null,
+                    barcodePaise: comp?.barcodePricePaise ?? null,
+                    salePaise: comp?.effectiveSalePricePaise ?? Math.round(sl.unitPriceIncl * 100),
+                    groupId: comp?.groupId ?? null,
+                    autoPrice: true,
+                    warrantyLabel,
+                    requireSaleNote: comp?.requireSaleNote ?? false,
+                    redeemCapPct: comp?.redeemCapPct ?? null,
+                    protected: comp?.protected ?? false,
+                    kitGroupId: kg,
+                    bundleId: def.id,
+                    bundleName: def.productName,
+                });
+                return { ...sl, unitPriceIncl: inclusivePrice, taxRate: compTax };
+            });
+
+            setBundleSnapshots((prev) => ({
+                ...prev,
+                [kg]: {
+                    ...kitSnap,
+                    lines: pricedSnapLines,
+                    fullSumIncl: round2(pricedSnapLines.reduce((s, l) => s + round2(l.fullQty * l.unitPriceIncl), 0)),
+                },
+            }));
+            setCart((prev) => [...prev, ...explodedLines]);
+            toast.success(`${def.productName} expanded into ${explodedLines.length} items`);
+            setProductQuery("");
+            setProductHighlight(0);
+            focusWhenReady(() => productSearchRef.current);
+            return;
+        }
+
+        const looseKey = `item:${p.id}`;
+        setCartSelectedKey(looseKey);
         const startPaise = groupStartPricePaise(ruleForGroup(snapshot?.groupPricing, p.groupId), {
             salePaise: p.effectiveSalePricePaise, tagPaise: p.barcodePricePaise, mrpPaise: p.mrpPaise,
         });
@@ -1158,9 +1303,14 @@ export function usePosBilling(opts: {
             ? (p.warrantyTerm.durationDays ? formatWarrantyDays(p.warrantyTerm.durationDays) : p.warrantyTerm.name)
             : null;
         setCart((prev) => {
-            const exist = prev.find((l) => l.productId === p.id);
-            if (exist) return prev.map((l) => l.productId === p.id ? { ...l, qty: l.qty + 1 } : l);
+            const exist = prev.find((l) => !l.kitGroupId && l.kind !== "service" && l.productId === p.id);
+            if (exist) {
+                const k = cartLineKey(exist);
+                setCartSelectedKey(k);
+                return prev.map((l) => cartLineKey(l) === k ? { ...l, qty: l.qty + 1 } : l);
+            }
             return [...prev, {
+                lineKey: looseKey,
                 productId: p.id, sku: p.sku, name: p.name,
                 qty: 1, unitPrice: defaultPrice, description: "",
                 taxRate: p.taxRate ?? 0,
@@ -1173,32 +1323,26 @@ export function usePosBilling(opts: {
                 warrantyLabel,
                 requireSaleNote: p.requireSaleNote ?? false,
                 redeemCapPct: p.redeemCapPct ?? null,
-                // Discount-protection blacklist flag — no tier / loyalty / coupon
-                // on this line (mirrors the server's own blacklist read).
                 protected: p.protected ?? false,
             }];
         });
         setProductQuery("");
-        // Clear highlight + return focus to the search box so cashier can scan next item
         setProductHighlight(0);
         focusWhenReady(() => productSearchRef.current);
     };
 
-    // Add a service (Settings → Services) to the cart as a GL-only line
-    // (kind="service"): its default price is TAX-INCLUSIVE, so back-calculate the
-    // pre-tax rate exactly like a product. No barcode / cost / MRP / stock. The
-    // line id is −serviceId so it never collides with a product id, and the same
-    // productId-keyed qty/price setters work unchanged.
     const addServiceToCart = (svc: PosServiceOption) => {
         const inclusive = svc.defaultPricePaise ? svc.defaultPricePaise / 100 : 0;
         const rate = svc.taxRate ?? 0;
         const price = rate > 0 ? inclusive / (1 + rate / 100) : inclusive;
         const lineId = -svc.id;
-        setCartSelectedId(lineId);
+        const svcKey = `svc:${lineId}`;
+        setCartSelectedKey(svcKey);
         setCart((prev) => {
-            const exist = prev.find((l) => l.productId === lineId);
-            if (exist) return prev.map((l) => l.productId === lineId ? { ...l, qty: l.qty + 1 } : l);
+            const exist = prev.find((l) => l.kind === "service" && l.productId === lineId);
+            if (exist) return prev.map((l) => l.kind === "service" && l.productId === lineId ? { ...l, qty: l.qty + 1 } : l);
             return [...prev, {
+                lineKey: svcKey,
                 productId: lineId, sku: "SVC", name: svc.name, kind: "service" as const,
                 qty: 1, unitPrice: price, description: "",
                 taxRate: rate,
@@ -1207,38 +1351,35 @@ export function usePosBilling(opts: {
         focusWhenReady(() => productSearchRef.current);
     };
 
-    const setQty = useCallback((productId: number, qty: number) => {
+    const setQty = useCallback((lineKeyOrPid: string | number, qty: number) => {
+        const keyStr = String(lineKeyOrPid);
+        const matches = (l: CartLine) => cartLineKey(l) === keyStr || (typeof lineKeyOrPid === "number" && !l.kitGroupId && l.productId === lineKeyOrPid);
         if (qty <= 0) {
-            setCart((p) => p.filter((l) => l.productId !== productId));
-            // The removed line may have been the selection — hand the highlight
-            // to the line that took its place (or the new last line).
-            if (cartSelectedId === productId) {
-                const idx = cart.findIndex((l) => l.productId === productId);
-                const rest = cart.filter((l) => l.productId !== productId);
-                setCartSelectedId(rest[Math.min(idx, rest.length - 1)]?.productId ?? null);
+            setCart((p) => p.filter((l) => !matches(l)));
+            if (cartSelectedKey === keyStr) {
+                const idx = cart.findIndex(matches);
+                const rest = cart.filter((l) => !matches(l));
+                const nextLine = rest[Math.min(idx, rest.length - 1)];
+                setCartSelectedKey(nextLine ? cartLineKey(nextLine) : null);
             }
             return;
         }
-        setCart((p) => p.map((l) => l.productId === productId ? { ...l, qty } : l));
-    }, [setCart, setCartSelectedId, cart, cartSelectedId]);
+        setCart((p) => p.map((l) => matches(l) ? { ...l, qty } : l));
+    }, [setCart, setCartSelectedKey, cart, cartSelectedKey]);
 
-    // A typed price is the cashier's call — the line stops following the
-    // customer's group pricing (see the re-price effect below).
-    const setPrice = (productId: number, unitPrice: number) =>
-        setCart((p) => p.map((l) => l.productId === productId ? { ...l, unitPrice, autoPrice: false } : l));
+    const setPrice = (lineKeyOrPid: string | number, unitPrice: number) => {
+        const keyStr = String(lineKeyOrPid);
+        setCart((p) => p.map((l) => (cartLineKey(l) === keyStr || (typeof lineKeyOrPid === "number" && !l.kitGroupId && l.productId === lineKeyOrPid)) ? { ...l, unitPrice, autoPrice: false } : l));
+    };
 
-    // The line starts at the barcode tag; the item's sale price is the lowest
-    // the cashier may type. Checked when the price box loses focus (setPrice
-    // fires per keystroke, so clamping there would break typing "3" → "300").
-    // Services and lines with no sale price have no floor. Reads the store's
-    // live cart, not this render's copy: a fast type-then-tab blurs before the
-    // last keystroke's re-render, and the stale price would slip past.
-    const enforcePriceFloor = (productId: number) => {
-        const l = usePosDraftStore.getState().cart.find((x) => x.productId === productId);
+    const enforcePriceFloor = (lineKeyOrPid: string | number) => {
+        const keyStr = String(lineKeyOrPid);
+        const matches = (x: CartLine) => cartLineKey(x) === keyStr || (typeof lineKeyOrPid === "number" && !x.kitGroupId && x.productId === lineKeyOrPid);
+        const l = usePosDraftStore.getState().cart.find(matches);
         const floor = l ? lineFloorExcl(l) : null;
         if (!l || floor == null || l.unitPrice >= floor - 1e-6) return;
         toast.error(`Lowest price for ${l.name} is ${formatInr((l.salePaise ?? 0) / 100)}`);
-        setCart((p) => p.map((x) => x.productId === productId ? { ...x, unitPrice: floor } : x));
+        setCart((p) => p.map((x) => matches(x) ? { ...x, unitPrice: floor } : x));
     };
 
     // Customer picked / changed / cleared → re-price the lines the POS priced
@@ -1267,8 +1408,10 @@ export function usePosBilling(opts: {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the rules' content, not the snapshot object
     }, [groupPricingSig, setCart]);
 
-    const setLineDescription = (productId: number, description: string) =>
-        setCart((p) => p.map((l) => l.productId === productId ? { ...l, description } : l));
+    const setLineDescription = (lineKeyOrPid: string | number, description: string) => {
+        const keyStr = String(lineKeyOrPid);
+        setCart((p) => p.map((l) => (cartLineKey(l) === keyStr || (typeof lineKeyOrPid === "number" && !l.kitGroupId && l.productId === lineKeyOrPid)) ? { ...l, description } : l));
+    };
 
     // "+" / "-" from anywhere → step the SELECTED line by one qty (ECR
     // heritage: PLUS adds, MINUS subtracts). The last item added is selected
@@ -1283,35 +1426,23 @@ export function usePosBilling(opts: {
             if (createDialogOpen || checkoutOpen) return;
             const active = document.activeElement as HTMLElement | null;
             const inSearchBox = active === productSearchRef.current;
-            // Mid-query in the search box → "+"/"-" are normal characters
-            // (e.g. searching "T-Shirt"). Empty search box (the post-scan
-            // state) → act on the selection instead of opening the dropdown
-            // with a "+"/"-" query.
             if (inSearchBox && productQuery.trim()) return;
-            // Any other field → let the character type normally.
             if (!inSearchBox && (active?.tagName === "INPUT" || active?.tagName === "TEXTAREA" || active?.isContentEditable)) return;
             e.preventDefault();
-            const line = (cartSelectedId != null ? cart.find((l) => l.productId === cartSelectedId) : null) ?? cart[cart.length - 1];
+            const line = (cartSelectedKey != null ? cart.find((l) => cartLineKey(l) === cartSelectedKey) : null) ?? cart[cart.length - 1];
             if (!line) return;
-            if (e.key === "+") setQty(line.productId, line.qty + 1);
-            else setQty(line.productId, line.qty - 1); // ≤ 0 removes the line
+            if (e.key === "+") setQty(cartLineKey(line), line.qty + 1);
+            else setQty(cartLineKey(line), line.qty - 1);
         };
         window.addEventListener("keydown", handler);
         return () => window.removeEventListener("keydown", handler);
-    }, [cart, cartSelectedId, productQuery, createDialogOpen, checkoutOpen, setQty, productSearchRef]);
+    }, [cart, cartSelectedKey, productQuery, createDialogOpen, checkoutOpen, setQty, productSearchRef]);
 
-    // Rendered cart order — products first, then services — identical to the
-    // shell's display sort, so ArrowUp/Down move the highlight exactly the way
-    // the cashier sees the list (a service added before a product would
-    // otherwise jump confusingly in array order).
     const renderCart = useMemo(
         () => [...cart.filter((l) => l.kind !== "service"), ...cart.filter((l) => l.kind === "service")],
         [cart],
     );
 
-    // ArrowUp / ArrowDown → move the cart-line selection. Skipped while the
-    // product dropdown is open (arrows there navigate the dropdown), while
-    // typing in a field (except the empty search box), or when a dialog is open.
     useEffect(() => {
         const handler = (e: KeyboardEvent) => {
             if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
@@ -1319,19 +1450,19 @@ export function usePosBilling(opts: {
             if (createDialogOpen || checkoutOpen) return;
             const active = document.activeElement as HTMLElement | null;
             const inSearchBox = active === productSearchRef.current;
-            if (inSearchBox && productQuery.trim()) return; // dropdown nav owns it
+            if (inSearchBox && productQuery.trim()) return;
             if (!inSearchBox && (active?.tagName === "INPUT" || active?.tagName === "TEXTAREA" || active?.isContentEditable)) return;
             if (cart.length === 0) return;
             e.preventDefault();
-            const order = renderCart.map((l) => l.productId);
-            const idx = cartSelectedId != null ? order.indexOf(cartSelectedId) : -1;
+            const order = renderCart.map((l) => cartLineKey(l));
+            const idx = cartSelectedKey != null ? order.indexOf(cartSelectedKey) : -1;
             const current = idx >= 0 ? idx : order.length - 1;
             const next = e.key === "ArrowDown" ? Math.min(current + 1, order.length - 1) : Math.max(current - 1, 0);
-            setCartSelectedId(order[next]);
+            setCartSelectedKey(order[next]);
         };
         window.addEventListener("keydown", handler);
         return () => window.removeEventListener("keydown", handler);
-    }, [renderCart, cart, cartSelectedId, productQuery, createDialogOpen, checkoutOpen, productSearchRef]);
+    }, [renderCart, cart, cartSelectedKey, productQuery, createDialogOpen, checkoutOpen, productSearchRef]);
 
     // ── Product dropdown keyboard nav ──────────────────────────────────────
     const onProductKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1592,7 +1723,7 @@ export function usePosBilling(opts: {
         setRoundOffStr("");
         setRoundOffManuallyEdited(false);
         setCharges([]);
-        setCartSelectedId(null);
+        setCartSelectedKey(null);
         setTicketId(null);
         setConvertFrom(null);   // emptied or saved — the ⇄ conversion is over
         setAdjustmentsOpen(false);
@@ -1624,7 +1755,7 @@ export function usePosBilling(opts: {
         setRoundOffStr("");
         setRoundOffManuallyEdited(false);
         setCharges([]);
-        setCartSelectedId(null);
+        setCartSelectedKey(null);
         setTicketId(null);
         setConvertFrom(null);   // emptied or saved — the ⇄ conversion is over
         setAdjustmentsOpen(false);
@@ -1815,7 +1946,8 @@ export function usePosBilling(opts: {
         productQuery, setProductQuery, productHighlight, setProductHighlight,
         filteredProducts, productGuessIds, setHighlightTouched, allProducts, hoverPreviewProduct, setHoverPreviewProduct,
         cart, setCart, renderCart, addToCart, setQty, setPrice, enforcePriceFloor, setLineDescription, onProductKeyDown,
-        cartSelectedId, setCartSelectedId,
+        cartSelectedKey, setCartSelectedKey,
+        bundleSnapshots, setBundleSnapshots, kitRuleStatus, lineBundleDiscExcl, lineBundleDiscMap, bundleDiscountTotalIncl, bundleSnapshotDocForSubmit,
         saleNoteMissing,
         // POS services (added from the "+ Add service charge" button, not the search)
         allServices, addServiceToCart,

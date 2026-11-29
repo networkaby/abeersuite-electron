@@ -314,3 +314,15 @@ enum OrderSource {
   WHATSAPP
   OTHER
 }
+
+// ── Product Bundles ───────────────────────────────────────────────────────────
+
+enum BundleDiscountType {
+  FIXED
+  PERCENT
+}
+
+enum BundlePrintMode {
+  HEADING
+  SET_ONLY
+}

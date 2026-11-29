@@ -31,6 +31,7 @@ import { openCashDrawer, printVoucherThermal } from "@/shared/lib/print/silentTh
 import type { PartySearchAndCreateHandle } from "@/shared/components/PartySearchAndCreate";
 import { usePosDraftStore } from "@/store/posDraftStore";
 import type { EditSource } from "@/modules/pos/components/PosTopBar";
+import type { VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
 
 type QuoteMode = "order" | "estimate";
 const QUOTE_CFG = {
@@ -118,7 +119,8 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                     editable: boolean;
                     ref: string;
                     convertedTo: { id: number; ref: string } | null;
-                    lines: { productId: number; sku: string; name: string; description: string | null; note: string | null; quantity: number; rate: number; taxRate: number; mrpPaise: number | null; savedSalePricePaise: number | null }[];
+                    lines: { productId: number; sku: string; name: string; description: string | null; note: string | null; quantity: number; rate: number; taxRate: number; mrpPaise: number | null; savedSalePricePaise: number | null; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null }[];
+                    bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
                     services?: { serviceId: number; name: string; quantity: number; rate: number; taxRate: number; description: string | null }[];
                 }>(`/api/orders/inv/${editId}`);
                 if (cancelled) return;
@@ -130,8 +132,14 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                 setLoaded({ ref: data.ref, convertedTo: data.convertedTo });
                 if (data.accountId != null) await b.fetchSnapshot(data.accountId);
                 if (cancelled) return;
+                if (data.bundleSnapshotJson?.kits?.length) {
+                    const snapMap: Record<string, VoucherBundleSnapshotDoc["kits"][number]> = {};
+                    for (const k of data.bundleSnapshotJson.kits) snapMap[k.kitGroupId] = k;
+                    b.setBundleSnapshots(snapMap);
+                }
                 b.setCart([
-                    ...data.lines.map((l) => ({
+                    ...data.lines.map((l, idx) => ({
+                        lineKey: l.kitGroupId ? `kit:${l.kitGroupId}:${l.productId}:${idx}` : `item:${l.productId}:${idx}`,
                         productId: l.productId,
                         sku: l.sku,
                         name: l.name,
@@ -142,6 +150,9 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                         taxRate: l.taxRate,
                         mrpPaise: l.mrpPaise,
                         barcodePaise: l.savedSalePricePaise,
+                        kitGroupId: l.kitGroupId ?? null,
+                        bundleId: l.bundleId ?? null,
+                        bundleName: l.bundleName ?? null,
                     })),
                     // Service lines come back keyed the way the cart holds them:
                     // −serviceId, so they can never collide with a product id.
@@ -186,15 +197,22 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
             b.setSubmitting(true);
             try {
                 await axios.patch(`/api/orders/inv/${editId}`, {
-                    lines: goodsCart.map((l) => ({
-                        productId: l.productId,
-                        description: l.description || null,
-                        quantity: l.qty,
-                        rate: l.unitPrice,
-                        taxRate: l.taxRate,
-                        mrpPaise: l.mrpPaise ?? null,
-                        savedSalePricePaise: l.barcodePaise ?? null,
-                    })),
+                    lines: goodsCart.map((l) => {
+                        const validKit = !!l.kitGroupId && !!b.kitRuleStatus.get(l.kitGroupId)?.isValid;
+                        return {
+                            productId: l.productId,
+                            description: l.description || null,
+                            quantity: l.qty,
+                            rate: l.unitPrice,
+                            taxRate: l.taxRate,
+                            mrpPaise: l.mrpPaise ?? null,
+                            savedSalePricePaise: l.barcodePaise ?? null,
+                            kitGroupId: validKit ? l.kitGroupId : null,
+                            bundleId: validKit ? (l.bundleId ?? null) : null,
+                            bundleName: validKit ? (l.bundleName ?? null) : null,
+                        };
+                    }),
+                    bundleSnapshotJson: b.bundleSnapshotDocForSubmit,
                     services: serviceCart.map((l) => ({
                         serviceId: -l.productId,
                         quantity: l.qty,
@@ -239,16 +257,22 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
         b.setSubmitting(true);
         try {
             const today = todayIso();
-            const lines = goodsCart.map((l) => ({
-                productId: l.productId,
-                description: composeLineDescription({ sku: l.sku, name: l.name }),
-                note: cleanLineNote(l.description),
-                quantity: l.qty,
-                unitPrice: l.unitPrice,
-                taxRate: l.taxRate,
-                mrpPaise: l.mrpPaise ?? null,
-                savedSalePricePaise: l.barcodePaise ?? null,
-            }));
+            const lines = goodsCart.map((l) => {
+                const validKit = !!l.kitGroupId && !!b.kitRuleStatus.get(l.kitGroupId)?.isValid;
+                return {
+                    productId: l.productId,
+                    description: composeLineDescription({ sku: l.sku, name: l.name }),
+                    note: cleanLineNote(l.description),
+                    quantity: l.qty,
+                    unitPrice: l.unitPrice,
+                    taxRate: l.taxRate,
+                    mrpPaise: l.mrpPaise ?? null,
+                    savedSalePricePaise: l.barcodePaise ?? null,
+                    kitGroupId: validKit ? l.kitGroupId : null,
+                    bundleId: validKit ? (l.bundleId ?? null) : null,
+                    bundleName: validKit ? (l.bundleName ?? null) : null,
+                };
+            });
             // A service line's cart id is −serviceId (see addServiceToCart), so
             // the catalogue id is read straight back off it.
             const services = serviceCart.map((l) => ({
@@ -284,6 +308,7 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                         + (b.appliedCoupon ? `, coupon ${b.appliedCoupon.code ?? b.appliedCoupon.name} ₹${b.couponRupees.toFixed(2)}` : "")
                         + (advance > 0 ? ` | Advance ${formatInr(advance)}` : ""),
                     lines,
+                    bundleSnapshotJson: b.bundleSnapshotDocForSubmit,
                     payments: paymentsList,
                     refVoucherId: b.convertFrom?.id,   // ⇄ from an estimate → it shows "Converted"
                 }
@@ -293,6 +318,7 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                     discountPct: b.discountAmount > 0 ? b.discountPct : 0,
                     notes: `POS Estimate (discount ${b.discountPct}%)`,
                     lines,
+                    bundleSnapshotJson: b.bundleSnapshotDocForSubmit,
                     services,
                 };
             const { data } = await axios.post<{ voucherId: number; reference: string; dealId: number | null; receiptVoucherId?: number | null; receiptVoucherRef?: string | null }>(cfg.endpoint, body);

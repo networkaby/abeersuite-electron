@@ -4,6 +4,7 @@ import { shopSlugClash } from "@/shared/lib/shop/shopSlug";
 import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
 import { loadShopPublishRules } from "@/shared/lib/shop/publishRules";
 import { resolveShopListing } from "@/modules/ecommerce/lib/shopListing";
+import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { variantAttrGaps } from "@/modules/ecommerce/lib/shopQualification";
 import { mustPhotoGaps, readPhotoChecklist } from "@/modules/ecommerce/lib/photoChecklist";
 
@@ -65,7 +66,13 @@ export async function applyPublished(ids: number[]): Promise<{ published: number
     if (ids.length === 0) return { published: 0, pending: 0 };
     // Judged from where the save went — the replica may not have it yet.
     const db = prismaWhereSaved();
-    const [bands, rules, gaps] = await Promise.all([loadBarcodeBands(db), loadShopPublishRules(db), loadVariantAttrGaps(ids, db)]);
+    const [bands, rules, gaps, bundleMap] = await Promise.all([
+        loadBarcodeBands(db),
+        loadShopPublishRules(db),
+        loadVariantAttrGaps(ids, db),
+        loadBundleShopMap(db, ids),
+    ]);
+    const bundleMapWithBands = bundleMap.size > 0 ? await loadBundleShopMap(db, Array.from(bundleMap.keys()), bands) : bundleMap;
     const products = await db.invProduct.findMany({
         where: { id: { in: ids } },
         select: {
@@ -81,6 +88,7 @@ export async function applyPublished(ids: number[]): Promise<{ published: number
     const pending: number[] = [];
 
     for (const p of products) {
+        const b = bundleMapWithBands.get(p.id);
         const gallery = Array.isArray(p.galleryJson)
             ? (p.galleryJson as unknown[]).filter((x): x is string => typeof x === "string")
             : [];
@@ -89,10 +97,13 @@ export async function applyPublished(ids: number[]): Promise<{ published: number
                 name: p.name, sku: p.sku, imageUrl: p.imageUrl, galleryUrls: gallery,
                 shopDescription: p.shopDescription, shopCategory: p.shopCategory,
                 groupId: p.groupId, brandId: p.brandId,
-                stock: p.stock, allowBackorder: p.allowBackorder,
-                weightGrams: p.weightGrams,
-                savedSalePricePaise: p.savedSalePricePaise, barcodeManualPaise: p.barcodeManualPaise, mrpPaise: p.mrpPaise,
-                effectiveSalePricePaise: p.effectiveSalePricePaise, slug: p.slug,
+                stock: b ? b.stock : p.stock, allowBackorder: p.allowBackorder,
+                weightGrams: b ? (b.weightGrams ?? p.weightGrams) : p.weightGrams,
+                savedSalePricePaise: b ? null : p.savedSalePricePaise,
+                barcodeManualPaise: b ? null : p.barcodeManualPaise,
+                mrpPaise: b ? b.mrpPaise : p.mrpPaise,
+                effectiveSalePricePaise: b ? b.pricePaise : p.effectiveSalePricePaise,
+                slug: p.slug,
                 variantAttrGaps: gaps.get(p.id),
                 mustPhotoGaps: mustPhotoGaps(readPhotoChecklist(p.photoChecklistJson)),
             },

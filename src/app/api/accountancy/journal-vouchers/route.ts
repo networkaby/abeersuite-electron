@@ -6,6 +6,7 @@ import { isoDateSchema } from "@/shared/lib/schemas";
 import { isBalanced } from "@/modules/accountancy/lib/balance";
 import { engineCreateVoucher } from "@/modules/accountancy/lib/transactionEngine";
 import { recordStockMovement } from "@/modules/inventory/lib/stockMovement";
+import { assertProductsNotBundles } from "@/modules/inventory/lib/bundlesServer";
 import { recomputePricesForProducts } from "@/modules/pricing-strategy/lib/recomputePrices";
 import * as Sentry from "@sentry/nextjs";
 import { isStockEligibleAccount } from "@/modules/accountancy/lib/stockEligibleAccount";
@@ -109,6 +110,13 @@ export async function POST(req: NextRequest) {
     }
 
     try {
+        if (hasStock) {
+            await assertProductsNotBundles(
+                prisma,
+                body.lines.flatMap((l) => (l.stockItems ?? []).map((s) => s.productId)),
+                "journal stock movements",
+            );
+        }
         const result = await prisma.$transaction(async (tx) => {
             // ── 1. Voucher + (when requested) GL posting via the Transaction Engine ──
             // referenceSeries "JOURNAL" preserves the JV-… numbering the dialog

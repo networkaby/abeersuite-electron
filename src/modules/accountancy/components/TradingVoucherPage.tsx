@@ -31,11 +31,23 @@
  */
 /* dont use number input type use text input type and validate to allow only numbers */
 
-import { Fragment, useState, useCallback, useRef, useEffect, Suspense, useEffectEvent } from "react";
+import { Fragment, useState, useCallback, useRef, useEffect, Suspense, useEffectEvent, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCanOpenPage } from "@/shared/hooks/useCanOpenPage";
 import { NO_ACCESS_HOME } from "@/shared/lib/auth/pageAccess";
 import axios from "axios";
+import { loadProductCatalog } from "@/shared/hooks/useProductCatalog";
+import {
+    buildVoucherBundleSnapshotKit,
+    bundleDefinitionFromCatalog,
+    computeKitReturnClawBack,
+    evaluateBundleRuleForLines,
+    round2 as round2Bundle,
+    type ProductBundleMeta,
+    type ReturnClawBackResult,
+    type VoucherBundleSnapshotDoc,
+    type VoucherBundleSnapshotKit,
+} from "@/modules/inventory/lib/bundles";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { getOrgDefaults } from "@/shared/lib/orgDefaults";
 import { useActiveBranchStore } from "@/store/activeBranchStore";
@@ -43,7 +55,7 @@ import { toast } from "sonner";
 import {
     Trash2, Plus, StickyNote, Settings2,
     Image as ImageIcon, FileText, ScanLine, Link2,
-    CopyPlus, Wrench,
+    CopyPlus, Wrench, Boxes,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UnsavedChangesDialog } from "@/shared/components/UnsavedChangesDialog";
@@ -91,7 +103,7 @@ import type { CreditLimitDetail } from "@/shared/lib/accountancy/checkCreditLimi
 // Per-kind config + pure line math — extracted to lib/tradingVoucherKinds.ts.
 import {
     type LineState, type SelectedService, newLine, nextLineId, calcLine, numSigned,
-    reprice, serviceLine,
+    reprice, recomputeTradingBundleLines, serviceLine,
     withTaxFromRate, withDiscountPct, withDiscountAmt, withTaxAmount, withLineAmount,
     type TradingKind, PER_KIND,
 } from "@/modules/accountancy/lib/tradingVoucherKinds";
@@ -102,6 +114,11 @@ import { pickDefaultTenderAccount } from "@/modules/accountancy/lib/defaultTende
 
 // Re-export so existing importers of the page keep working.
 export type { TradingKind } from "@/modules/accountancy/lib/tradingVoucherKinds";
+
+const BUNDLE_ELIGIBLE_KINDS = new Set<TradingKind>([
+    "SALE", "SALES_ORDER", "ESTIMATE", "CHALLAN",
+]);
+let officeKitSeq = 0;
 
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -186,6 +203,23 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
 
     const [saving, setSaving] = useState(false);
     const [lines, setLines] = useState<LineState[]>([newLine()]);
+    const [bundleSnapshots, setBundleSnapshots] = useState<Record<string, VoucherBundleSnapshotKit>>({});
+    const bundleSnapshotsRef = useRef<Record<string, VoucherBundleSnapshotKit>>({});
+    useEffect(() => { bundleSnapshotsRef.current = bundleSnapshots; });
+    const [parentReturnCtx, setParentReturnCtx] = useState<{
+        bundleSnapshot: VoucherBundleSnapshotDoc | null;
+        priorClawBackByKit: Record<string, number>;
+        origLines: {
+            productId: number;
+            kitGroupId: string | null;
+            soldQty: number;
+            alreadyReturnedQty: number;
+            origDiscountAmt: number;
+            origBundleDiscountExcl: number;
+        }[];
+    } | null>(null);
+    const parentReturnCtxRef = useRef(parentReturnCtx);
+    useEffect(() => { parentReturnCtxRef.current = parentReturnCtx; });
 
     /// Which item line the operator is typing on — 15 columns wide, so without
     /// this it is easy to key a rate into the wrong row.
@@ -421,6 +455,10 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
             freeQty?: number | string | null;
             discountPct?: number | string;
             discountAmt?: number | string;
+            bundleDiscountAmt?: number | string | null;
+            kitGroupId?: string | null;
+            bundleId?: number | null;
+            bundleName?: string | null;
             taxRate?: number | string;
             taxAmount?: number | string;
             description?: string | null;
@@ -437,31 +475,46 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
         if (srcLines.length > 0) {
             setLines(srcLines
                 .filter((l) => l.product != null)
-                .map((l) => ({
-                    id: nextLineId(),
-                    service: null,
-                    product: {
-                        id: l.product!.id,
-                        sku: l.product!.sku,
-                        name: l.product!.name,
-                        unitCode: l.product!.unit?.code ?? "",
-                        stock: null,
-                        salePrice: null,
-                        costPrice: null,
-                        mrp: null,
-                    },
-                    quantity: l.quantity != null ? String(typeof l.quantity === "string" ? parseFloat(l.quantity) : l.quantity) : "1",
-                    freeQty: fmtNum(l.freeQty ?? null),
-                    rate: l.rate != null ? String(typeof l.rate === "string" ? parseFloat(l.rate) : l.rate) : "",
-                    mrpRupees: "",
-                    discountPct: fmtNum(l.discountPct),
-                    discountAmt: fmtNum(l.discountAmt),
-                    taxRate: fmtNum(l.taxRate),
-                    taxAmount: fmtNum(l.taxAmount),
-                    amountInput: "",
-                    description: readLineText(l, l.product).note ?? "",
-                    showDescription: !!readLineText(l, l.product).note,
-                })));
+                .map((l) => {
+                    const kitDisc = Number(l.bundleDiscountAmt ?? 0) || 0;
+                    const totalDisc = Number(l.discountAmt ?? 0) || 0;
+                    const nonBundleDisc = kitDisc > 0 ? Math.max(0, round2Bundle(totalDisc - kitDisc)) : totalDisc;
+                    return {
+                        id: nextLineId(),
+                        service: null,
+                        product: {
+                            id: l.product!.id,
+                            sku: l.product!.sku,
+                            name: l.product!.name,
+                            unitCode: l.product!.unit?.code ?? "",
+                            stock: null,
+                            salePrice: null,
+                            costPrice: null,
+                            mrp: null,
+                        },
+                        quantity: l.quantity != null ? String(typeof l.quantity === "string" ? parseFloat(l.quantity) : l.quantity) : "1",
+                        freeQty: fmtNum(l.freeQty ?? null),
+                        rate: l.rate != null ? String(typeof l.rate === "string" ? parseFloat(l.rate) : l.rate) : "",
+                        mrpRupees: "",
+                        discountPct: kitDisc > 0 ? "" : fmtNum(l.discountPct),
+                        discountAmt: fmtNum(nonBundleDisc),
+                        bundleDiscountAmt: kitDisc,
+                        kitGroupId: l.kitGroupId ?? null,
+                        bundleId: l.bundleId ?? null,
+                        bundleName: l.bundleName ?? null,
+                        taxRate: fmtNum(l.taxRate),
+                        taxAmount: fmtNum(l.taxAmount),
+                        amountInput: "",
+                        description: readLineText(l, l.product).note ?? "",
+                        showDescription: !!readLineText(l, l.product).note,
+                    };
+                }));
+        }
+        const dupBundleSnap = dup.bundleSnapshotJson as VoucherBundleSnapshotDoc | null | undefined;
+        if (dupBundleSnap?.kits?.length) {
+            const snapMap: Record<string, VoucherBundleSnapshotKit> = {};
+            for (const k of dupBundleSnap.kits) snapMap[k.kitGroupId] = k;
+            setBundleSnapshots(snapMap);
         }
 
         // Party: leave the picker empty so the user re-confirms — pre-fill the
@@ -543,6 +596,37 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
         setSavedPrefs((saved) => update({ ...DEFAULT_PREFS, ...saved }));
     const prefsRef = useRef<ColumnPrefs>(DEFAULT_PREFS);
     useEffect(() => { prefsRef.current = prefs; });
+
+    const bundleKitStatus = useMemo(() => {
+        const status = new Map<string, { bundleName: string; isValid: boolean; reason: string | null }>();
+        const byKit = new Map<string, LineState[]>();
+        for (const l of lines) {
+            if (!l.kitGroupId || !l.product) continue;
+            const arr = byKit.get(l.kitGroupId);
+            if (arr) arr.push(l);
+            else byKit.set(l.kitGroupId, [l]);
+        }
+        for (const [kg, kitLines] of byKit) {
+            const snap = bundleSnapshots[kg];
+            if (!snap) continue;
+            const evalRes = evaluateBundleRuleForLines(
+                snap,
+                kitLines.map((l) => {
+                    const tr = parseFloat(l.taxRate) || 0;
+                    const rawRate = parseFloat(l.rate) || 0;
+                    const excl = prefs.rateInclTax && tr > 0 ? rawRate / (1 + tr / 100) : rawRate;
+                    return {
+                        productId: l.product!.id,
+                        qty: parseFloat(l.quantity) || 0,
+                        unitPriceIncl: round2Bundle(excl * (1 + tr / 100)),
+                        taxRate: tr,
+                    };
+                }),
+            );
+            status.set(kg, { bundleName: snap.bundleName, isValid: evalRes.isValid, reason: evalRes.reason });
+        }
+        return status;
+    }, [lines, bundleSnapshots, prefs.rateInclTax]);
     // handleProductSelect is a stable useCallback, so it cannot read `lines`
     // directly — it needs to know what is already on the bill to merge a
     // repeated item. Same trick as prefsRef above.
@@ -599,6 +683,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
             discountAmt: string | number | null;
             amountReceived?: string | number;
             showPrices?: boolean;
+            bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
             lines: {
                 id: number;
                 productId: number;
@@ -609,6 +694,10 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                 rate: string | number;
                 discountPct: string | number;
                 discountAmt: string | number;
+                bundleDiscountAmt?: string | number | null;
+                kitGroupId?: string | null;
+                bundleId?: number | null;
+                bundleName?: string | null;
                 taxRate: string | number;
                 taxAmount: string | number;
                 amount: string | number;
@@ -707,7 +796,16 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                     amountInput: "",
                     description: readLineText(l, l.product).note ?? "",
                     showDescription: !!readLineText(l, l.product).note,
+                    kitGroupId: l.kitGroupId ?? null,
+                    bundleId: l.bundleId ?? null,
+                    bundleName: l.bundleName ?? null,
+                    bundleDiscountAmt: l.bundleDiscountAmt != null ? Number(l.bundleDiscountAmt) : 0,
                 }));
+                if (v.bundleSnapshotJson?.kits?.length) {
+                    const snapMap: Record<string, VoucherBundleSnapshotKit> = {};
+                    for (const k of v.bundleSnapshotJson.kits) snapMap[k.kitGroupId] = k;
+                    setBundleSnapshots(snapMap);
+                }
 
                 // A bill with no party can only be a cash sale — counter bills
                 // may carry a mode other than "CASH", and opening one as CREDIT
@@ -977,9 +1075,14 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
     };
 
     // ── Line edit helpers (paired %/₹) ────────────────────────────────────
+    const applyBundleOrReturnRecalc = (nextLines: LineState[]): LineState[] => {
+        if (kind === "SALE_RETURN") return nextLines;
+        return recomputeTradingBundleLines(nextLines, bundleSnapshotsRef.current, prefs.rateInclTax);
+    };
     const updateLine = (id: number, patch: Partial<LineState>) =>
-        setLines((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
-    const removeLine = (id: number) => setLines((ls) => ls.filter((l) => l.id !== id));
+        setLines((ls) => applyBundleOrReturnRecalc(ls.map((l) => (l.id === id ? { ...l, ...patch } : l))));
+    const removeLine = (id: number) =>
+        setLines((ls) => applyBundleOrReturnRecalc(ls.filter((l) => l.id !== id)));
     const addLine = () => {
         const fresh = newLine();
         setLines((ls) => [...ls, fresh]);
@@ -1007,29 +1110,130 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
 
     // Recompute helpers live in tradingVoucherKinds.ts (pure, unit-tested).
     const setLineDiscountPct = (id: number, pct: string) =>
-        setLines((ls) => ls.map((l) => (l.id === id ? withDiscountPct(l, pct, prefs.rateInclTax) : l)));
+        setLines((ls) => applyBundleOrReturnRecalc(ls.map((l) => (l.id === id ? withDiscountPct(l, pct, prefs.rateInclTax) : l))));
     const setLineDiscountAmt = (id: number, amt: string) =>
-        setLines((ls) => ls.map((l) => (l.id === id ? withDiscountAmt(l, amt, prefs.rateInclTax) : l)));
+        setLines((ls) => applyBundleOrReturnRecalc(ls.map((l) => (l.id === id ? withDiscountAmt(l, amt, prefs.rateInclTax) : l))));
     const setLineTaxRate = (id: number, rate: string) =>
-        setLines((ls) => ls.map((l) => (l.id === id ? withTaxFromRate({ ...l, taxRate: rate }, prefs.rateInclTax) : l)));
+        setLines((ls) => applyBundleOrReturnRecalc(ls.map((l) => (l.id === id ? withTaxFromRate({ ...l, taxRate: rate }, prefs.rateInclTax) : l))));
     const setLineTaxAmount = (id: number, amt: string) =>
-        setLines((ls) => ls.map((l) => (l.id === id ? withTaxAmount(l, amt, prefs.rateInclTax) : l)));
+        setLines((ls) => applyBundleOrReturnRecalc(ls.map((l) => (l.id === id ? withTaxAmount(l, amt, prefs.rateInclTax) : l))));
     const setLineAmount = (id: number, amt: string) =>
-        setLines((ls) => ls.map((l) => (l.id === id ? withLineAmount(l, amt, prefs.rateInclTax) : l)));
+        setLines((ls) => applyBundleOrReturnRecalc(ls.map((l) => (l.id === id ? withLineAmount(l, amt, prefs.rateInclTax) : l))));
     const setLineQtyOrRate = (id: number, patch: { quantity?: string; rate?: string }) =>
-        setLines((ls) => ls.map((l) => (l.id === id ? reprice({ ...l, ...patch }, prefs.rateInclTax) : l)));
+        setLines((ls) => applyBundleOrReturnRecalc(ls.map((l) => {
+            if (l.id !== id) return l;
+            if (kind === "SALE_RETURN" && patch.quantity !== undefined && l.product) {
+                const orig = parentReturnCtxRef.current?.origLines.find(
+                    (o) => o.productId === l.product!.id && (o.kitGroupId ?? null) === (l.kitGroupId ?? null),
+                );
+                if (orig && orig.soldQty > 0) {
+                    const q = Math.max(0, Math.min(orig.soldQty - orig.alreadyReturnedQty, parseFloat(patch.quantity) || 0));
+                    const nextDisc = round2Bundle((orig.origDiscountAmt * q) / orig.soldQty);
+                    const nextBundleDisc = round2Bundle((orig.origBundleDiscountExcl * q) / orig.soldQty);
+                    return reprice({
+                        ...l,
+                        ...patch,
+                        discountPct: "",
+                        discountAmt: nextDisc > 0 ? String(nextDisc) : "",
+                        bundleDiscountAmt: nextBundleDisc,
+                    }, prefs.rateInclTax);
+                }
+            }
+            return reprice({ ...l, ...patch }, prefs.rateInclTax);
+        })));
 
     const handleProductSelect = useCallback((lineId_: number, product: SelectedProduct | null) => {
-        // Already on the bill? Add this row's quantity to that line instead of
-        // repeating the item — scanning the same barcode five times should give
-        // one line of 5, the way the till behaves. The row being edited goes
-        // back to blank so the operator can carry straight on scanning.
-        //
-        // Deliberately NOT silent: a purchase bill can legitimately want the
-        // same item twice at two rates, and this merge takes that away, so the
-        // operator has to be able to see it happen and undo it by hand.
+        if (product?.bundle != null) {
+            if (!BUNDLE_ELIGIBLE_KINDS.has(kind)) {
+                toast.error("Virtual bundle products can only be billed on sales, orders, estimates, or delivery challans.");
+                setLines((ls) => ls.map((l) => (l.id === lineId_ ? { ...newLine(), id: l.id } : l)));
+                setClearedRow((c) => ({ id: lineId_, n: (c?.id === lineId_ ? c.n : 0) + 1 }));
+                return;
+            }
+            if (!product.bundle.isActive || product.bundle.lines.length === 0) {
+                toast.error(`${product.name} has no active component items.`);
+                return;
+            }
+            void (async () => {
+                type CatalogLookupRow = {
+                    id: number;
+                    sku: string;
+                    name: string;
+                    stock?: number | null;
+                    effectiveSalePricePaise?: number | null;
+                    pricePaise?: number | null;
+                    mrpPaise?: number | null;
+                    costPaise?: number | null;
+                    taxRate?: number | null;
+                    unit?: { code: string } | null;
+                    bundle?: ProductBundleMeta | null;
+                };
+                const catalog = await loadProductCatalog<CatalogLookupRow>();
+                const byId = new Map(catalog.map((p) => [p.id, p]));
+                const bundleOpt: CatalogLookupRow = byId.get(product.id) ?? {
+                    id: product.id, sku: product.sku, name: product.name,
+                    effectiveSalePricePaise: product.salePrice != null ? Math.round(product.salePrice * 100) : null,
+                    mrpPaise: product.mrp != null ? Math.round(product.mrp * 100) : null,
+                    taxRate: product.taxRate ?? 0,
+                    bundle: product.bundle,
+                };
+                const def = bundleDefinitionFromCatalog(bundleOpt, byId);
+                if (!def || def.lines.length === 0) {
+                    toast.error(`Could not load component items for ${product.name}`);
+                    return;
+                }
+                const kg = `kit_${Date.now().toString(36)}_${++officeKitSeq}`;
+                const kitSnap = buildVoucherBundleSnapshotKit(kg, def, 1);
+                const nextSnaps = { ...bundleSnapshotsRef.current, [kg]: kitSnap };
+                setBundleSnapshots(nextSnaps);
+
+                const exploded: LineState[] = kitSnap.lines.map((sl) => {
+                    const comp = byId.get(sl.productId);
+                    const tr = sl.taxRate ?? comp?.taxRate ?? 0;
+                    const inclRate = sl.unitPriceIncl;
+                    const dispRate = prefsRef.current.rateInclTax
+                        ? round2Bundle(inclRate)
+                        : (tr > 0 ? round2Bundle(inclRate / (1 + tr / 100)) : round2Bundle(inclRate));
+                    return {
+                        ...newLine(),
+                        id: nextLineId(),
+                        product: {
+                            id: sl.productId,
+                            sku: comp?.sku ?? "",
+                            name: comp?.name ?? sl.name ?? `#${sl.productId}`,
+                            unitCode: comp?.unit?.code ?? "PCS",
+                            stock: comp?.stock ?? null,
+                            salePrice: inclRate,
+                            costPrice: comp?.costPaise != null ? comp.costPaise / 100 : null,
+                            mrp: comp?.mrpPaise != null ? comp.mrpPaise / 100 : null,
+                            taxRate: tr,
+                        },
+                        quantity: String(sl.fullQty),
+                        rate: String(dispRate),
+                        mrpRupees: comp?.mrpPaise ? String(comp.mrpPaise / 100) : "",
+                        taxRate: tr > 0 ? String(tr) : "",
+                        kitGroupId: kg,
+                        bundleId: def.id,
+                        bundleName: def.productName,
+                        bundleDiscountAmt: 0,
+                    };
+                });
+
+                setLines((ls) => {
+                    const idx = ls.findIndex((x) => x.id === lineId_);
+                    if (idx === -1) return ls;
+                    const before = ls.slice(0, idx);
+                    const after = ls.slice(idx + 1);
+                    const isLast = idx === ls.length - 1;
+                    const joined = [...before, ...exploded, ...after, ...(isLast ? [newLine()] : [])];
+                    return recomputeTradingBundleLines(joined, nextSnaps, prefsRef.current.rateInclTax);
+                });
+                toast.success(`${def.productName} expanded into ${exploded.length} items`);
+            })();
+            return;
+        }
         if (product) {
-            const twinIndex = linesRef.current.findIndex((l) => l.id !== lineId_ && l.product?.id === product.id);
+            const twinIndex = linesRef.current.findIndex((l) => !l.kitGroupId && l.id !== lineId_ && l.product?.id === product.id);
             if (twinIndex !== -1) {
                 const twin = linesRef.current[twinIndex];
                 const added = parseFloat(linesRef.current.find((l) => l.id === lineId_)?.quantity ?? "1") || 1;
@@ -1110,11 +1314,48 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
     // means body-direction (Cr Income → bill UP); negative means opposite
     // (Dr Expense → bill DOWN). See InvVoucherCharge in inventory.prisma.
     const chargesNet = charges.reduce((s, c) => s + (parseFloat(c.amount) || 0), 0);
+    const saleReturnClawBacks = useMemo(() => {
+        if (kind !== "SALE_RETURN" || !parentReturnCtx?.bundleSnapshot?.kits?.length) {
+            return { results: [] as ReturnClawBackResult[], netClawBackIncl: 0 };
+        }
+        const results: ReturnClawBackResult[] = [];
+        for (const kit of parentReturnCtx.bundleSnapshot.kits) {
+            const origKitLines = parentReturnCtx.origLines.filter((ol) => ol.kitGroupId === kit.kitGroupId);
+            if (origKitLines.length === 0) continue;
+            const linesWithRet = origKitLines.map((ol) => {
+                const retNow = lines
+                    .filter((l) => l.product?.id === ol.productId && (l.kitGroupId ?? null) === ol.kitGroupId)
+                    .reduce((s, l) => s + (parseFloat(l.quantity) || 0), 0);
+                return {
+                    retNow,
+                    line: {
+                        productId: ol.productId,
+                        soldQty: ol.soldQty,
+                        keptAfterQty: Math.max(0, round2Bundle(ol.soldQty - ol.alreadyReturnedQty - retNow)),
+                        taxRate: kit.lines.find((sl) => sl.productId === ol.productId)?.taxRate ?? 0,
+                        origBundleDiscountExcl: ol.origBundleDiscountExcl,
+                    },
+                };
+            });
+            if (!linesWithRet.some((x) => x.retNow > 0)) continue;
+            const res = computeKitReturnClawBack({
+                snapshot: kit,
+                linesAfterReturn: linesWithRet.map((x) => x.line),
+                priorClawBackIncl: parentReturnCtx.priorClawBackByKit[kit.kitGroupId] ?? 0,
+            });
+            if (Math.abs(res.netAdjustmentIncl) >= 0.005 || res.bundleBroken) {
+                results.push(res);
+            }
+        }
+        const netClawBackIncl = round2Bundle(results.reduce((s, r) => s + r.netAdjustmentIncl, 0));
+        return { results, netClawBackIncl };
+    }, [kind, parentReturnCtx, lines]);
+
     // Rounded to 2dp — matches the server's calcVoucherTotals so this form's
     // own "does it foot?" check (and the tenders auto-fill below) never
     // drifts a paisa from what /api/inventory/vouchers recomputes and
     // validates against.
-    const grandTotal = round2(lineSubtotal - overallDiscount + shipping + roundOff + chargesNet);
+    const grandTotal = round2(lineSubtotal - overallDiscount + shipping + roundOff + chargesNet - saleReturnClawBacks.netClawBackIncl);
     // Sum of operator-typed tender rows. `received` (legacy single field)
     // is also tallied so the form keeps working until UI fully migrates.
     const tendersSum = tenders.reduce((s, t) => s + (parseFloat(t.amount) || 0), 0);
@@ -1129,7 +1370,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
     // minus the round-off itself (left out to avoid feedback).
     // Kept while rendering: React re-renders before painting, so the total on
     // screen is never the un-rounded one.
-    const preRound = lineSubtotal - overallDiscount + shipping + chargesNet;
+    const preRound = lineSubtotal - overallDiscount + shipping + chargesNet - saleReturnClawBacks.netClawBackIncl;
     const autoRoundOff = Math.round(preRound) - preRound;
     let roundOffIsManual = roundOffManuallyEdited;
     if (savedRoundOffToCheck !== null) {
@@ -1177,6 +1418,8 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
 
     const reset = () => {
         setLines([newLine()]);
+        setBundleSnapshots({});
+        setParentReturnCtx(null);
         setPayMode("CREDIT");
         setParty(null);
         setWalkInName("");
@@ -1226,6 +1469,10 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
         }
         if (validServiceLines.some((l) => !(parseFloat(l.rate) > 0))) {
             toast.error("Every service line needs a price");
+            return;
+        }
+        if (kind === "SALE_RETURN" && validLines.length > 0 && grandTotal <= 0 && saleReturnClawBacks.netClawBackIncl > 0.005) {
+            toast.error("Partial return refused: losing bundle discount leaves net refund ≤ ₹0. Return remaining items in the kit too.");
             return;
         }
         // A walk-in has no account to carry a balance, so a bill going to the
@@ -1299,6 +1546,12 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                     const mrpPaiseVal = l.mrpRupees.trim()
                         ? Math.round((parseFloat(l.mrpRupees) || 0) * 100)
                         : undefined;
+                    const totalLineDisc = parseFloat(l.discountAmt) || 0;
+                    const bundleDiscVal = l.bundleDiscountAmt ?? 0;
+                    const manualDisc = bundleDiscVal > 0 ? Math.max(0, round2Bundle(totalLineDisc - bundleDiscVal)) : totalLineDisc;
+                    const validKit = kind === "SALE_RETURN"
+                        ? !!l.kitGroupId
+                        : !!l.kitGroupId && !!bundleKitStatus.get(l.kitGroupId)?.isValid;
                     return {
                         productId: l.product!.id,
                         note: prefs.lineDescription ? cleanLineNote(l.description) : null,
@@ -1307,10 +1560,19 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                         rate: exclusiveRate,
                         mrpPaise: mrpPaiseVal,
                         discountPct: prefs.lineDiscount ? (parseFloat(l.discountPct) || 0) : 0,
-                        discountAmt: prefs.lineDiscount ? (parseFloat(l.discountAmt) || 0) : 0,
+                        discountAmt: prefs.lineDiscount ? manualDisc : 0,
+                        ...(kind === "SALE_RETURN" && validKit ? { bundleDiscountAmt: bundleDiscVal } : {}),
+                        kitGroupId: validKit ? l.kitGroupId : null,
+                        bundleId: validKit ? (l.bundleId ?? null) : null,
+                        bundleName: validKit ? (l.bundleName ?? null) : null,
                         taxRate: tRate,
                     };
                 }),
+                bundleSnapshotJson: (() => {
+                    if (kind === "SALE_RETURN") return null;
+                    const validKits = Object.values(bundleSnapshots).filter((k) => bundleKitStatus.get(k.kitGroupId)?.isValid);
+                    return validKits.length > 0 ? ({ version: 1, kits: validKits } satisfies VoucherBundleSnapshotDoc) : null;
+                })(),
                 // Service lines. The server re-resolves the ledger and the GST
                 // rate from the catalogue and turns each one into a tax-bearing
                 // charge, credited on a sale and debited on a purchase. Only the
@@ -1793,13 +2055,34 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                                                         <span className="truncate">{line.service.name}</span>
                                                     </span>
                                                 ) : (
-                                                    <InvProductCombobox
-                                                        value={line.product?.id ?? null}
-                                                        onChange={(p) => handleProductSelect(line.id, p)}
-                                                        className="h-7 flex items-center rounded border border-input bg-background px-2 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/40"
-                                                        clearNonce={clearedRow?.id === line.id ? clearedRow.n : 0}
-                                                        autoFocus={(i === 0 && !line.product) || line.id === lastFocusRowId}
-                                                    />
+                                                    <div>
+                                                        <InvProductCombobox
+                                                            value={line.product?.id ?? null}
+                                                            onChange={(p) => handleProductSelect(line.id, p)}
+                                                            className="h-7 flex items-center rounded border border-input bg-background px-2 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/40"
+                                                            clearNonce={clearedRow?.id === line.id ? clearedRow.n : 0}
+                                                            autoFocus={(i === 0 && !line.product) || line.id === lastFocusRowId}
+                                                        />
+                                                        {line.kitGroupId && (() => {
+                                                            const st = bundleKitStatus.get(line.kitGroupId);
+                                                            if (st?.isValid) {
+                                                                return (
+                                                                    <div className="mt-0.5 flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-300">
+                                                                        <Boxes size={10} />
+                                                                        <span>{line.bundleName || "Bundle"}{(line.bundleDiscountAmt ?? 0) > 0 ? ` · -₹${line.bundleDiscountAmt!.toFixed(2)} pre-tax` : ""}</span>
+                                                                    </div>
+                                                                );
+                                                            }
+                                                            if (st && !st.isValid) {
+                                                                return (
+                                                                    <div className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-300">
+                                                                        Bundle rule broken ({st.reason}) — ordinary price
+                                                                    </div>
+                                                                );
+                                                            }
+                                                            return null;
+                                                        })()}
+                                                    </div>
                                                 )}
                                             </td>
                                             {prefs.lineDescription && (
@@ -2183,7 +2466,10 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                                 <ParentVoucherPicker
                                     parentType={copy.linkParentType}
                                     pickedRef={parentLink?.reference ?? null}
-                                    onClear={() => setParentLink(null)}
+                                    onClear={() => {
+                                        setParentLink(null);
+                                        setParentReturnCtx(null);
+                                    }}
                                     label={copy.linkParentLabel ?? "Link to parent"}
                                     autoPickId={!voucherIdParam && parentIdParam ? Number(parentIdParam) : undefined}
                                     onPick={(parent) => {
@@ -2207,39 +2493,81 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                                             refNumber: parent.reference,
                                             refDate: parent.date ? parent.date.slice(0, 10) : h.refDate,
                                         }));
-                                        // Verbatim line copy — user can edit qty for partial fulfilment.
-                                        setLines(parent.lines.length === 0 ? [newLine()] : parent.lines.map((l) => ({
-                                            id: nextLineId(),
-                                            service: null,
-                                            product: {
-                                                id: l.product.id,
-                                                sku: l.product.sku,
-                                                name: l.product.name,
-                                                unitCode: l.product.unit.code,
-                                                stock: null,
-                                                salePrice: null,
-                                                costPrice: null,
-                                                mrp: null,
-                                            },
-                                            quantity: String(Number(l.quantity) || 0),
-                                            freeQty: l.freeQty != null && Number(l.freeQty) > 0 ? String(Number(l.freeQty)) : "",
-                                            // Stored rate is EXCLUSIVE → show inclusive when the form is in
-                                            // tax-inclusive mode, so the derived voucher's total matches the source.
-                                            rate: String((() => {
-                                                const excl = Number(l.rate) || 0;
-                                                const tr = Number(l.taxRate) || 0;
-                                                // Round to 2dp so client + server totals agree (no 1-paise tender mismatch).
-                                                return prefs.rateInclTax && tr > 0 ? Math.round(excl * (1 + tr / 100) * 100) / 100 : excl;
-                                            })()),
-                                            mrpRupees: "",
-                                            discountPct: Number(l.discountPct) > 0 ? String(Number(l.discountPct)) : "",
-                                            discountAmt: Number(l.discountAmt) > 0 ? String(Number(l.discountAmt)) : "",
-                                            taxRate: Number(l.taxRate) > 0 ? String(Number(l.taxRate)) : "",
-                                            taxAmount: Number(l.taxAmount) > 0 ? String(Number(l.taxAmount)) : "",
-                                            amountInput: "",
-                                            description: l.description ?? "",
-                                            showDescription: !!l.description,
-                                        })));
+                                        if (kind === "SALE_RETURN") {
+                                            setParentReturnCtx({
+                                                bundleSnapshot: parent.bundleSnapshotJson ?? null,
+                                                priorClawBackByKit: parent.priorClawBackByKit ?? {},
+                                                origLines: parent.lines.map((l) => ({
+                                                    productId: l.product.id,
+                                                    kitGroupId: l.kitGroupId ?? null,
+                                                    soldQty: Number(l.quantity) || 0,
+                                                    alreadyReturnedQty: Number(l.returnedQty ?? 0) || 0,
+                                                    origDiscountAmt: Number(l.discountAmt) || 0,
+                                                    origBundleDiscountExcl: Number(l.bundleDiscountAmt ?? 0) || 0,
+                                                })),
+                                            });
+                                        } else {
+                                            setParentReturnCtx(null);
+                                            if (parent.bundleSnapshotJson?.kits?.length) {
+                                                const snapMap: Record<string, VoucherBundleSnapshotKit> = {};
+                                                for (const k of parent.bundleSnapshotJson.kits) snapMap[k.kitGroupId] = k;
+                                                setBundleSnapshots(snapMap);
+                                            } else {
+                                                setBundleSnapshots({});
+                                            }
+                                        }
+
+                                        // Verbatim line copy — for SALE_RETURN default to remaining returnable qty.
+                                        const copiedLines = parent.lines
+                                            .map((l) => {
+                                                const origQty = Number(l.quantity) || 0;
+                                                const alreadyRet = Number(l.returnedQty ?? 0) || 0;
+                                                const targetQty = kind === "SALE_RETURN"
+                                                    ? Math.max(0, round2Bundle(origQty - alreadyRet))
+                                                    : origQty;
+                                                if (kind === "SALE_RETURN" && targetQty <= 0) return null;
+                                                const ratio = origQty > 0 ? targetQty / origQty : 1;
+                                                const discAmt = round2Bundle((Number(l.discountAmt) || 0) * ratio);
+                                                const bundleDisc = round2Bundle((Number(l.bundleDiscountAmt ?? 0) || 0) * ratio);
+                                                const noteText = l.note ?? l.description ?? "";
+                                                return {
+                                                    id: nextLineId(),
+                                                    service: null,
+                                                    product: {
+                                                        id: l.product.id,
+                                                        sku: l.product.sku,
+                                                        name: l.product.name,
+                                                        unitCode: l.product.unit.code,
+                                                        stock: null,
+                                                        salePrice: null,
+                                                        costPrice: null,
+                                                        mrp: null,
+                                                    },
+                                                    quantity: String(targetQty),
+                                                    freeQty: l.freeQty != null && Number(l.freeQty) > 0 ? String(Number(l.freeQty)) : "",
+                                                    // Stored rate is EXCLUSIVE → show inclusive when the form is in
+                                                    // tax-inclusive mode, so the derived voucher's total matches the source.
+                                                    rate: String((() => {
+                                                        const excl = Number(l.rate) || 0;
+                                                        const tr = Number(l.taxRate) || 0;
+                                                        return prefs.rateInclTax && tr > 0 ? Math.round(excl * (1 + tr / 100) * 100) / 100 : excl;
+                                                    })()),
+                                                    mrpRupees: "",
+                                                    discountPct: kind === "SALE_RETURN" ? "" : (Number(l.discountPct) > 0 ? String(Number(l.discountPct)) : ""),
+                                                    discountAmt: discAmt > 0 ? String(discAmt) : "",
+                                                    taxRate: Number(l.taxRate) > 0 ? String(Number(l.taxRate)) : "",
+                                                    taxAmount: Number(l.taxAmount) > 0 ? String(round2Bundle(Number(l.taxAmount) * ratio)) : "",
+                                                    amountInput: "",
+                                                    description: noteText,
+                                                    showDescription: !!noteText,
+                                                    kitGroupId: l.kitGroupId ?? null,
+                                                    bundleId: l.bundleId ?? null,
+                                                    bundleName: l.bundleName ?? null,
+                                                    bundleDiscountAmt: bundleDisc,
+                                                } satisfies LineState;
+                                            })
+                                            .filter((x): x is NonNullable<typeof x> => x !== null);
+                                        setLines(copiedLines.length === 0 ? [newLine()] : copiedLines);
                                     }}
                                 />
                             )}
@@ -2340,6 +2668,29 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                                 />
                                 <span className="w-28 text-right font-mono tabular-nums text-sm">{fmt(shipping)}</span>
                             </div>
+                            {kind === "SALE_RETURN" && Math.abs(saleReturnClawBacks.netClawBackIncl) >= 0.005 && (
+                                <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                                    {saleReturnClawBacks.results
+                                        .filter((r) => Math.abs(r.netAdjustmentIncl) >= 0.005)
+                                        .map((r) => (
+                                            <div key={r.kitGroupId} className="flex justify-between gap-2 font-medium">
+                                                <span>
+                                                    {r.netAdjustmentIncl > 0
+                                                        ? `Bundle claw-back (${r.bundleName})`
+                                                        : `Bundle claw-back restored (${r.bundleName})`}
+                                                </span>
+                                                <span className="tabular-nums">
+                                                    {r.netAdjustmentIncl > 0 ? `−₹${fmt(r.netAdjustmentIncl)}` : `+₹${fmt(Math.abs(r.netAdjustmentIncl))}`}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    {grandTotal <= 0 && saleReturnClawBacks.netClawBackIncl > 0.005 && (
+                                        <p className="font-medium text-destructive">
+                                            Partial return refused: net refund ≤ ₹0 after losing bundle discount.
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                             {/* Total + inline Round Off — Vyapar-style merged row.
                                 Checkbox + ₹ input sit to the LEFT of the bold Total
                                 label, saving one row of vertical space vs a separate

@@ -6,6 +6,7 @@
 import { type TierPeriodInput, type TierTitle } from "@/shared/lib/pricing";
 import { type QualityLogEntry } from "@/modules/customer/lib/customerQuality";
 import { type GroupPricing } from "@/modules/pricing-strategy/lib/groupPricing";
+import type { ProductBundleMeta } from "@/modules/inventory/lib/bundles";
 
 export type Snapshot = {
     party: { kind: "person" | "company"; id: number; name: string; phone: string | null; email: string | null; gstin: string | null; address: string | null };
@@ -92,8 +93,11 @@ export type ProductOption = {
     groupId?: number | null;
     categoryId?: number | null;
     brand?: { name: string } | null;
+    reserved?: number | null;
     /// Available-to-sell = on-hand minus reserved. null when stock is untracked.
     availableToSell?: number | null;
+    weightGrams?: number | null;
+    bundle?: ProductBundleMeta | null;
     /// Shelf photo, if the product has one — shown as a small thumbnail on the
     /// Product Explorer's tiles.
     imageUrl?: string | null;
@@ -186,7 +190,19 @@ export type CartLine = {
     /// over) — it is NOT sent in the sale payload; the server re-derives it from
     /// the applied free coupon code.
     free?: boolean;
+    /// Stable line key so exploded bundle lines never collide with loose items
+    /// or another kit instance of the same bundle.
+    lineKey?: string;
+    kitGroupId?: string | null;
+    bundleId?: number | null;
+    bundleName?: string | null;
+    /// Live pre-tax bundle discount computed by the kit's rule (0 if broken/loose).
+    bundleDiscountExcl?: number;
 };
+
+export function cartLineKey(l: Pick<CartLine, "productId" | "lineKey">): string {
+    return l.lineKey ?? String(l.productId);
+}
 
 /// A validated coupon as the coupon-validate route returns it — the server owns
 /// the ₹ value; the client mirrors droppedTier / blockedLoyalty in the bill.

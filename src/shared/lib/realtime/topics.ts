@@ -189,7 +189,7 @@ export const TOPIC_MODELS: Readonly<Record<Topic, readonly string[]>> = {
     ],
     catalogue: [
         "InvProduct", "InvBrand", "InvCategory", "InvProductGroup", "InvAttributeMaster", "InvUnit",
-        "InvBom", "InvWarrantyTerm", "InvNamingConfig", "GstRate", "Coupon", "CouponConfig",
+        "InvBom", "InvBundle", "InvWarrantyTerm", "InvNamingConfig", "GstRate", "Coupon", "CouponConfig",
         "StrategyPoint", "PosService", "LoyaltyConfig", "LoyaltyEarnRule", "LoyaltyMilestone",
         "InvAttributeMasterGroup", "InvProductCollection",
     ],

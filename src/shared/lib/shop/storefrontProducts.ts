@@ -5,6 +5,7 @@ import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
 import { loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { loadShopPublishRules } from "@/shared/lib/shop/publishRules";
 import { loadShopStockPolicy } from "@/shared/lib/shop/stockPolicy";
+import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { shopQualification, storefrontQualifiable } from "@/modules/ecommerce/lib/shopQualification";
 import { resolveAvailability } from "@/modules/ecommerce/lib/shopStock";
 
@@ -36,11 +37,25 @@ export async function loadStorefrontProducts(
             orderBy: narrowed ? { id: "asc" } : [{ shopCategory: "asc" }, { id: "asc" }],
         }),
     ]);
+    const bundleMap = await loadBundleShopMap(prisma, rows.map((r) => r.id), bands);
     return rows
-        .map((p) => ({ p, avail: resolveAvailability(p.stock, p.allowBackorder, policy) }))
+        .map((p) => {
+            const b = bundleMap.get(p.id);
+            const avail = resolveAvailability(
+                b ? b.stock : p.stock,
+                p.allowBackorder,
+                policy,
+                b ? 0 : p.reserved,
+            );
+            return { p, b, avail };
+        })
         .filter(({ avail }) => avail.visible)
-        .map(({ p, avail }) => ({ p, pub: invProductToPublic(p, { bands, avail, groupIndex }) }))
-        .filter(({ p, pub }) => shopQualification(storefrontQualifiable(p, pub), rules).qualified)
+        .map(({ p, b, avail }) => ({
+            p,
+            b,
+            pub: invProductToPublic(p, { bands, avail, groupIndex, bundle: b }),
+        }))
+        .filter(({ p, b, pub }) => shopQualification(storefrontQualifiable(p, pub, b), rules).qualified)
         .map(({ pub }) => pub);
 }
 

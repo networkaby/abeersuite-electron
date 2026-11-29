@@ -5,7 +5,7 @@
 //     inv_product_branches, stock_reservations, CouponProductRule,
 //     product-scoped LoyaltyEarnRule)
 //   • All transactions — NOT optional. VoucherInventoryLine.productId,
-//     InvStockLedger.productId, TicketRepair.productId and InvBom are RESTRICT
+//     InvStockLedger.productId, TicketRepair.productId, InvBom, and InvBundle are RESTRICT
 //     FKs, so the books reset with the catalog. See lib/purgeDemo.ts.
 //
 // KEEPS: all contacts (Person / Company + their ledgers), the inventory masters

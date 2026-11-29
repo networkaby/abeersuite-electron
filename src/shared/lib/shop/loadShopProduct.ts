@@ -4,6 +4,7 @@ import { invProductToPublic, SHOP_PUBLIC_INCLUDE, type ShopProductPublic } from 
 import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
 import { loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { loadShopStockPolicy } from "@/shared/lib/shop/stockPolicy";
+import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { resolveAvailability } from "@/modules/ecommerce/lib/shopStock";
 
 /**
@@ -48,10 +49,17 @@ export const loadShopProduct = cache(
         });
         if (!p) return null;
 
-        const avail = resolveAvailability(p.stock, p.allowBackorder, policy, p.reserved);
+        const bundleMap = await loadBundleShopMap(prisma, [p.id], bands, { includeInactive: includeHidden });
+        const b = bundleMap.get(p.id);
+        const avail = resolveAvailability(
+            b ? b.stock : p.stock,
+            p.allowBackorder,
+            policy,
+            b ? 0 : p.reserved,
+        );
         const liveInShop = p.isListedInShop && avail.visible;
         if (!liveInShop && !includeHidden) return null;
 
-        return { product: invProductToPublic(p, { bands, avail, groupIndex }), liveInShop };
+        return { product: invProductToPublic(p, { bands, avail, groupIndex, bundle: b }), liveInShop };
     }
 );

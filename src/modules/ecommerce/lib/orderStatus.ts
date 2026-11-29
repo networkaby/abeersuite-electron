@@ -1,7 +1,9 @@
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { createSystemInboxNotifications } from "@/modules/message/lib/inbox";
 import { CONFIRMED_STATUS_LABEL } from "@/modules/ecommerce/lib/ordersPipeline";
-import { ORDER_STAGE } from "@/modules/order/lib/orderPipeline";
+import { ORDER_RELEASE_STAGES, ORDER_STAGE } from "@/modules/order/lib/orderPipeline";
+import { reserveOrder, releaseOrder } from "@/modules/order/lib/reservation";
+import { releaseRedemptions } from "@/modules/order/lib/redemptionHold";
 import { shiprocketEnvReady } from "@/modules/delivery/lib/shiprocket";
 import { pushDeliveryToShiprocket } from "@/modules/delivery/lib/shiprocketFulfil";
 import { shipwayEnvReady } from "@/modules/delivery/lib/shipway";
@@ -88,6 +90,15 @@ export async function transitionOrderPipelineStatus(input: TransitionOrderPipeli
     });
     // Flatten to the old ShopOrder shape (statusId ← core status) for the caller.
     const order = { ...t, ...t.order, statusId: t.status };
+
+    // Reserve component stock on Confirm; release holds + rewards on Cancel / Return.
+    const ref = { source: "shop" as const, id: orderId };
+    if (toStatusId === ORDER_STAGE.CONFIRMED) {
+        await reserveOrder(ref);
+    } else if (ORDER_RELEASE_STAGES.includes(toStatusId)) {
+        await releaseOrder(ref);
+        await releaseRedemptions(ref);
+    }
 
     const link = `/office/ecommerce/orders/${orderId}`;
 

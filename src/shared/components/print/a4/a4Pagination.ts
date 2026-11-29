@@ -4,6 +4,7 @@
 
 import type { VoucherTemplateDefaults } from "@/shared/lib/print/voucherTemplateDefaults";
 import type { ThermalReceiptSample } from "@/shared/components/print/ThermalReceiptPreview";
+import { groupThermalReceiptLinesByBundle } from "@/modules/inventory/lib/bundles";
 
 /** One sheet's worth of a paginated tax invoice. Absent → the whole voucher
  *  on a single sheet (the common case). */
@@ -101,8 +102,16 @@ const MIN_LINES_PER_SHEET = 3;
 
 export function paginateGoods(sample: ThermalReceiptSample, template: VoucherTemplateDefaults): PageSlice[] {
     const lines = sample.lines;
+    const bundleMode = template.bundlePrintMode ?? "HEADING";
     const rowMm = (l: ThermalReceiptSample["lines"][number]) => ROW_MM + (template.showLineNote && l.note ? NOTE_MM : 0);
-    const sumMm = (ls: typeof lines) => ls.reduce((s, l) => s + rowMm(l), 0);
+    const sumMm = (ls: typeof lines) => {
+        const grouped = groupThermalReceiptLinesByBundle(ls, bundleMode);
+        return grouped.reduce((s, r) => {
+            if (r.kind === "SINGLE") return s + rowMm(r.item);
+            if (r.kind === "BUNDLE_SET") return s + ROW_MM + (r.bundleDiscountAmt > 0.005 ? NOTE_MM : 0);
+            return s + ROW_MM + r.items.reduce((ks, it) => ks + rowMm(it), 0);
+        }, 0);
+    };
 
     // Everything that must sit under the last line: ledger rows, Total, words,
     // HSN summary, tax words, settlement, then terms + bank + signature.

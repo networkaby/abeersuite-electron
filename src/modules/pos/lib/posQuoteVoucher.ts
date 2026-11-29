@@ -26,6 +26,8 @@ import { buildSettlementJson } from "@/shared/lib/accountancy/settlement";
 import { cleanLineNote } from "@/shared/lib/print/lineDescription";
 import { resolveServiceCharges, chargesNetTotal, ServiceLineError, type ServiceLineInput } from "@/shared/lib/accountancy/serviceCharges";
 import { convertSourceError, ConvertSourceError } from "@/modules/pos/lib/convertSource";
+import type { VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
+import { resolveAndValidateBundleLines } from "@/modules/inventory/lib/bundlesServer";
 
 export type PosQuoteType = "POS_ESTIMATE" | "POS_ORDER";
 
@@ -43,6 +45,10 @@ export type PosQuoteLine = {
     /// Public barcode/tag price snapshot (paise) — what the customer copy prints
     /// when discounts are hidden.
     savedSalePricePaise?: number;
+    kitGroupId?: string | null;
+    bundleId?: number | null;
+    bundleName?: string | null;
+    bundleDiscountAmt?: number | null;
 };
 
 export type PosQuoteBody = {
@@ -71,6 +77,7 @@ export type PosQuoteBody = {
     /// ⇄ convert from the till: the estimate this order was made from. Stored as
     /// refVoucherId so the estimate shows "Converted". Orders only.
     refVoucherId?: number | null;
+    bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
 };
 
 const LABEL: Record<PosQuoteType, string> = {
@@ -116,7 +123,8 @@ export async function createPosQuoteVoucher(opts: {
     // effective method; discount = discount% × costExcl × qty, clamped to the line
     // gross (no margin floor). No cost basis → no discount on that line.
     const discountPct = body.discountPct != null ? Number(body.discountPct) : 0;
-    const costPaiseById = await resolveEffectiveCostMap(lines.map((l) => l.productId));
+    const bundleRes = await resolveAndValidateBundleLines(prisma, lines, body.bundleSnapshotJson);
+    const costPaiseById = await resolveEffectiveCostMap(bundleRes.lines.map((l) => l.productId));
     const costExclById = new Map<number, number | null>(
         [...costPaiseById].map(([id, paise]) => [id, paise == null ? null : paise / 100]),
     );
@@ -124,22 +132,24 @@ export async function createPosQuoteVoucher(opts: {
     // on a quote/order either (they still carry the negotiated unit price).
     const protectedProductIds = await loadProtectedProductIds(prisma);
 
-    const computedLines = lines.map((l) => {
+    const computedLines = bundleRes.lines.map((l) => {
         const rate = Number(l.unitPrice) || 0;
+        const bundleDisc = l.bundleDiscountAmt ?? 0;
         const cost = costExclById.get(l.productId) ?? null;
-        const lineDisc = cost == null || discountPct <= 0 || protectedProductIds.has(l.productId)
+        const effLineGross = Math.max(0, l.quantity * rate - bundleDisc);
+        const tierDisc = cost == null || discountPct <= 0 || protectedProductIds.has(l.productId)
             ? 0
-            : Math.min((discountPct / 100) * cost * l.quantity, l.quantity * rate);
+            : Math.min((discountPct / 100) * cost * l.quantity, effLineGross);
         const { discountAmt, taxAmount, amount } = calcLineTotals({
             quantity: l.quantity,
             rate,
             discountPct: 0,
-            discountAmt: lineDisc,
+            discountAmt: bundleDisc + tierDisc,
             taxRate: l.taxRate ?? 0,
         });
-        // grossAmount = the same line with no discount — for the inclusive tier effect.
-        const grossAmount = calcLineTotals({ quantity: l.quantity, rate, discountPct: 0, discountAmt: 0, taxRate: l.taxRate ?? 0 }).amount;
-        return { ...l, rate, discountAmt, taxAmount, amount, grossAmount };
+        // grossAmount = the same line after bundle discount with no tier discount — for inclusive tier effect.
+        const grossAmount = calcLineTotals({ quantity: l.quantity, rate, discountPct: 0, discountAmt: bundleDisc, taxRate: l.taxRate ?? 0 }).amount;
+        return { ...l, rate, discountAmt, bundleDiscountAmt: bundleDisc, taxAmount, amount, grossAmount };
     });
 
     // Inclusive rupee effect of the per-line tier discount (gross incl − net incl).
@@ -159,10 +169,8 @@ export async function createPosQuoteVoucher(opts: {
     const serviceGross = chargesNetTotal(serviceCharges);
     const netTotals = calcVoucherTotals(computedLines, shippingAmt, overallDiscount, roundOff, serviceGross);
     // Stored-field convention (matches /api/pos/sale): subtotal is GROSS of the
-    // per-line pre-tax tier discount and discountAmt carries it (+ the voucher-level
-    // remainder), so subtotal − discountAmt + shipping + roundOff still reconciles to
-    // totalAmount and the tier stays visible as a discount on the document.
-    const tierPretax   = computedLines.reduce((s, l) => s + l.discountAmt, 0);
+    // per-line pre-tax tier discount (excluding bundleDiscountAmt which nets out of lines/sales).
+    const tierPretax   = computedLines.reduce((s, l) => s + Math.max(0, l.discountAmt - (l.bundleDiscountAmt ?? 0)), 0);
     const subtotal     = netTotals.subtotal + tierPretax;
     const storedDiscount = tierPretax + overallDiscount;
     const { taxAmount, totalAmount } = netTotals;
@@ -232,12 +240,15 @@ export async function createPosQuoteVoucher(opts: {
                 settlementJson: serviceCharges.length > 0
                     ? (buildSettlementJson([], serviceCharges) as Prisma.InputJsonValue)
                     : Prisma.DbNull,
+                bundleSnapshotJson: bundleRes.snapshotDoc
+                    ? (bundleRes.snapshotDoc as unknown as Prisma.InputJsonValue)
+                    : Prisma.DbNull,
                 // 5D-2: creator lives on the spine.
             },
             select: { id: true },
         });
         // Phase 5 5C: goods lines hang off the spine. A services-only quote has
-        // no goods at all — skip rather than send an empty insert.
+        // no goods all — skip rather than send an empty insert.
         if (computedLines.length > 0) await tx.voucherInventoryLine.createMany({
             data: computedLines.map((l) => ({
                 universalVoucherId: spineId,
@@ -250,6 +261,10 @@ export async function createPosQuoteVoucher(opts: {
                 savedSalePricePaise: l.savedSalePricePaise ?? null,
                 discountPct,
                 discountAmt: l.discountAmt,
+                bundleDiscountAmt: l.bundleDiscountAmt ?? 0,
+                kitGroupId: l.kitGroupId ?? null,
+                bundleId: l.bundleId ?? null,
+                bundleName: l.bundleName ?? null,
                 taxRate: l.taxRate ?? 0,
                 taxAmount: l.taxAmount,
                 amount: l.amount,

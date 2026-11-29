@@ -7,6 +7,7 @@ import { quoteShipping } from "@/modules/delivery/lib/shippingQuote";
 import { loadDeliveryMethod, type ShiprocketConfig } from "@/modules/delivery/lib/deliveryMethods";
 import { chargeableUnitGrams } from "@/modules/delivery/lib/chargeableWeight";
 import { ORDER_STAGE } from "@/modules/order/lib/orderPipeline";
+import type { OrderBundleSnapshot } from "@/modules/inventory/lib/bundles";
 
 // Staff-side "change courier for special cause" on a shop order — allowed only
 // BEFORE auto-booking fires (order still at New / Under Review / Confirmed and
@@ -49,7 +50,8 @@ async function loadOrderForQuote(oid: number) {
                     lines: {
                         select: {
                             quantity: true,
-                            product: { select: { weightGrams: true } },
+                            bundleSnapshotJson: true,
+                            product: { select: { weightGrams: true, lengthCm: true, breadthCm: true, heightCm: true } },
                         },
                     },
                 },
@@ -67,10 +69,28 @@ async function quoteForOrder(order: NonNullable<Awaited<ReturnType<typeof loadOr
     const fallbackWeight =
         Number((srMethod?.configJson as ShiprocketConfig | undefined)?.defaultItemWeightGrams) ||
         DEFAULT_ITEM_WEIGHT_GRAMS;
-    const weightGrams = order!.lines.reduce(
-        (g, l) => g + chargeableUnitGrams(l.product, fallbackWeight) * l.quantity,
-        0,
-    );
+    const weightGrams = order!.lines.reduce((g, l) => {
+        const snap = l.bundleSnapshotJson as OrderBundleSnapshot | null;
+        if (snap && Array.isArray(snap.lines) && snap.lines.length > 0) {
+            const setWeight = snap.lines.reduce(
+                (s, cl) =>
+                    s +
+                    chargeableUnitGrams(
+                        {
+                            weightGrams: cl.weightKg != null ? Math.round(cl.weightKg * 1000) : null,
+                            lengthCm: cl.lengthCm,
+                            breadthCm: cl.breadthCm,
+                            heightCm: cl.heightCm,
+                        },
+                        fallbackWeight,
+                    ) *
+                        cl.qtyPerSet,
+                0,
+            );
+            return g + setWeight * l.quantity;
+        }
+        return g + chargeableUnitGrams(l.product, fallbackWeight) * l.quantity;
+    }, 0);
     const options = await quoteShipping({
         deliveryPincode: String(addr.pincode),
         deliveryState: typeof addr.state === "string" ? addr.state : undefined,

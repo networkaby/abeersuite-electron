@@ -6,6 +6,7 @@ import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { getDealsPipeline } from "@/modules/deals/lib/dealsPipeline";
 import { sourceCounterId } from "@/shared/lib/counter/sourceCounter";
 import { loadShopStockPolicy } from "@/shared/lib/shop/stockPolicy";
+import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { resolveAvailability } from "@/modules/ecommerce/lib/shopStock";
 
 // POST /api/shop/interest { productId } — "Show interest" on an out-of-stock
@@ -37,9 +38,11 @@ export async function POST(req: Request) {
             loadShopStockPolicy(),
         ]);
         if (!product) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+        const bundleMap = await loadBundleShopMap(prisma, [product.id], []);
+        const b = bundleMap.get(product.id);
         // Only a product the shop cannot sell (owner, 2026-11-22) — the same rule the
         // product page uses; an in-stock or backorder product is simply added to the cart.
-        if (resolveAvailability(product.stock, product.allowBackorder, policy, product.reserved).orderable) {
+        if (resolveAvailability(b ? b.stock : product.stock, product.allowBackorder, policy, b ? 0 : product.reserved).orderable) {
             return NextResponse.json({ error: "This product is in stock — add it to your cart" }, { status: 409 });
         }
         if (!person) return NextResponse.json({ error: "Customer not found" }, { status: 404 });

@@ -15,6 +15,7 @@ import { BOX_TYPE_KEYS, PHOTO_KIND_KEYS, mustPhotoGaps, readPhotoChecklist } fro
 import { productGalleryUrls } from "@/shared/lib/shop/productPublic";
 import { mergeGallery } from "@/modules/ecommerce/lib/mergeGallery";
 import { collectionsExist, setProductCollections, syncMainCollections } from "@/modules/inventory/lib/productCollections";
+import { assertProductsNotBundles, loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 
 export const shopProductPatchSchema = z.object({
     // inventory fields
@@ -153,7 +154,10 @@ export async function updateShopProduct(
         if (galleryJson !== undefined) data.galleryJson = galleryJson;
         if (specsJson !== undefined) data.specsJson = specsJson;
         if (b.photoChecklist !== undefined) data.photoChecklistJson = b.photoChecklist ?? Prisma.DbNull;
-        if (b.stock !== undefined) data.stock = b.stock;
+        if (b.stock !== undefined) {
+            if (b.stock !== null) await assertProductsNotBundles(prismaWhereSaved(), [pid], "direct stock update");
+            data.stock = b.stock;
+        }
         if (b.lowStockThreshold !== undefined) data.lowStockThreshold = b.lowStockThreshold;
         if (b.weightGrams !== undefined) data.weightGrams = b.weightGrams;
         if (b.lengthCm !== undefined) data.lengthCm = b.lengthCm;
@@ -209,6 +213,7 @@ export async function updateShopProduct(
             loadShopPublishRules(prismaWhereSaved()),
             loadVariantAttrGaps([pid], prismaWhereSaved()),
         ]);
+        const bundleOverride = (await loadBundleShopMap(prismaWhereSaved(), [pid], bands)).get(pid);
         const listing = resolveShopListing(
             {
                 name: (data.name as string | undefined) ?? existing.name,
@@ -223,15 +228,30 @@ export async function updateShopProduct(
                     b.shopCategory !== undefined ? b.shopCategory ?? null : existing.shopCategory,
                 groupId: b.groupId !== undefined ? b.groupId ?? null : existing.groupId,
                 brandId: b.brandId !== undefined ? b.brandId ?? null : existing.brandId,
-                stock: b.stock !== undefined ? b.stock ?? null : existing.stock,
+                stock: bundleOverride
+                    ? bundleOverride.stock
+                    : b.stock !== undefined
+                      ? b.stock ?? null
+                      : existing.stock,
                 allowBackorder:
                     b.allowBackorder !== undefined ? b.allowBackorder : existing.allowBackorder,
-                weightGrams:
-                    b.weightGrams !== undefined ? b.weightGrams ?? null : existing.weightGrams,
-                savedSalePricePaise: existing.savedSalePricePaise,
-                mrpPaise: b.mrpPaise !== undefined ? b.mrpPaise ?? null : existing.mrpPaise,
-                effectiveSalePricePaise:
-                    b.pricePaise !== undefined ? b.pricePaise ?? null : existing.effectiveSalePricePaise,
+                weightGrams: bundleOverride
+                    ? (bundleOverride.weightGrams ?? (b.weightGrams !== undefined ? b.weightGrams ?? null : existing.weightGrams))
+                    : b.weightGrams !== undefined
+                      ? b.weightGrams ?? null
+                      : existing.weightGrams,
+                savedSalePricePaise: bundleOverride ? null : existing.savedSalePricePaise,
+                barcodeManualPaise: bundleOverride ? null : undefined,
+                mrpPaise: bundleOverride
+                    ? bundleOverride.mrpPaise
+                    : b.mrpPaise !== undefined
+                      ? b.mrpPaise ?? null
+                      : existing.mrpPaise,
+                effectiveSalePricePaise: bundleOverride
+                    ? bundleOverride.pricePaise
+                    : b.pricePaise !== undefined
+                      ? b.pricePaise ?? null
+                      : existing.effectiveSalePricePaise,
                 slug: b.slug !== undefined ? b.slug?.trim() || null : existing.slug,
                 variantAttrGaps: gaps.get(pid),
                 // The checklist sent with this save (a tick / Not applicable) wins over the stored one.
@@ -260,7 +280,7 @@ export async function updateShopProduct(
         if (touchesName(b)) await regenerateProductNamesSafe({ ids: [pid] });
         // Same here — the replica still has the old row, and the page shows this answer.
         const named = await prismaWhereSaved().invProduct.findUniqueOrThrow({ where: { id: pid }, include: shopProductInclude });
-        return { product: { ...invProductToAdmin(named, bands), variantAttrGaps: gaps.get(pid) ?? [] } };
+        return { product: { ...invProductToAdmin(named, bands, bundleOverride), variantAttrGaps: gaps.get(pid) ?? [] } };
     } catch (e: unknown) {
         const conflict = prismaUniqueError(e, "SKU or slug already exists");
         if (conflict) return { response: conflict };

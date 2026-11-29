@@ -2,6 +2,8 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { NextResponse } from "next/server";
 import { requireAuth, userCanActOnVoucher } from "@/shared/lib/auth/permissions";
 import { handleApiError } from "@/shared/lib/api";
+import type { VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
+import { resolveAndValidateBundleLines } from "@/modules/inventory/lib/bundlesServer";
 import { toNumber } from "@/modules/accountancy/lib/balance";
 import { calcLineTotals, calcVoucherTotals } from "@/modules/inventory/lib/stock";
 import { ORDER_STAGE } from "@/modules/order/lib/orderPipeline";
@@ -36,14 +38,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ source:
                 id: true, partyJson: true,
                 universalVoucher: { select: { partyAccountId: true, voucherNo: true, type: true, links: { where: { kind: "ORDER_STATUS" }, select: { targetId: true } } } },   // 5D-4 party + 5D-6 ref + 5D-11 type
                 subtotal: true, taxAmount: true, discountAmt: true, discountPct: true, totalAmount: true,
-                universalVoucherId: true, settlementJson: true,
+                universalVoucherId: true, settlementJson: true, bundleSnapshotJson: true,
             },
         });
         if (!v || (v.universalVoucher?.type !== "POS_ORDER" && v.universalVoucher?.type !== "SALES_ORDER" && v.universalVoucher?.type !== "POS_ESTIMATE")) return NextResponse.json({ error: "Order not found" }, { status: 404 });
         // Phase 5 5C: goods lines hang off the spine.
         const lines = await prisma.voucherInventoryLine.findMany({
             where:   { universalVoucherId: v.universalVoucherId ?? -1 },
-            select:  { id: true, productId: true, description: true, note: true, quantity: true, rate: true, taxRate: true, mrpPaise: true, savedSalePricePaise: true, amount: true, product: { select: { sku: true, name: true, stock: true, reserved: true } } },
+            select:  { id: true, productId: true, description: true, note: true, quantity: true, rate: true, taxRate: true, mrpPaise: true, savedSalePricePaise: true, amount: true, bundleDiscountAmt: true, kitGroupId: true, bundleId: true, bundleName: true, product: { select: { sku: true, name: true, stock: true, reserved: true } } },
         });
 
         // Customer delivery address for the Review popup's "address deliverable?" flag.
@@ -89,9 +91,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ source:
                     id: l.id, productId: l.productId, sku: l.product.sku, name: l.product.name, description: l.description, note: l.note,
                     quantity: qty, rate: toNumber(l.rate), taxRate: toNumber(l.taxRate),
                     mrpPaise: l.mrpPaise, savedSalePricePaise: l.savedSalePricePaise, amount: toNumber(l.amount),
+                    bundleDiscountAmt: toNumber(l.bundleDiscountAmt), kitGroupId: l.kitGroupId, bundleId: l.bundleId, bundleName: l.bundleName,
                     available, deliverable: available == null ? true : available >= qty,
                 };
             }),
+            bundleSnapshotJson: v.bundleSnapshotJson ?? null,
         });
     } catch (e) {
         return handleApiError(e, "Failed to load order");
@@ -107,7 +111,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ source
 
     try {
         const body = (await req.json()) as {
-            lines: { productId: number; description?: string | null; note?: string | null; quantity: number; rate: number; taxRate?: number; mrpPaise?: number | null; savedSalePricePaise?: number | null }[];
+            lines: { productId: number; description?: string | null; note?: string | null; quantity: number; rate: number; taxRate?: number; mrpPaise?: number | null; savedSalePricePaise?: number | null; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null }[];
+            bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
             services?: ServiceLineInput[];
             discountAmt?: number | null; discountPct?: number | null; shippingAmt?: number | null; roundOff?: number | null;
         };
@@ -137,10 +142,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ source
         }
 
         // Recompute exactly like creation (calcLineTotals + calcVoucherTotals).
-        const computed = lines.map((l) => {
+        const bundleRes = await resolveAndValidateBundleLines(prisma, lines, body.bundleSnapshotJson);
+        const computed = bundleRes.lines.map((l) => {
             const rate = Number(l.rate) || 0;
-            const { discountAmt, taxAmount, amount } = calcLineTotals({ quantity: l.quantity, rate, discountPct: 0, discountAmt: 0, taxRate: l.taxRate ?? 0 });
-            return { ...l, rate, discountAmt, taxAmount, amount };
+            const bundleDiscountAmt = l.bundleDiscountAmt ?? 0;
+            const { discountAmt, taxAmount, amount } = calcLineTotals({ quantity: l.quantity, rate, discountPct: 0, discountAmt: bundleDiscountAmt, taxRate: l.taxRate ?? 0 });
+            return { ...l, rate, discountAmt, bundleDiscountAmt, taxAmount, amount };
         });
         const lineSubtotal = computed.reduce((s, l) => s + l.amount, 0);
         const overallDiscount = body.discountAmt != null && Number(body.discountAmt) > 0
@@ -173,6 +180,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ source
                     settlementJson: serviceCharges.length > 0 || keptTenders.length > 0
                         ? (buildSettlementJson(keptTenders, serviceCharges) as Prisma.InputJsonValue)
                         : Prisma.DbNull,
+                    bundleSnapshotJson: bundleRes.snapshotDoc
+                        ? (bundleRes.snapshotDoc as unknown as Prisma.InputJsonValue)
+                        : Prisma.DbNull,
                 },
             });
             if (computed.length > 0) await tx.voucherInventoryLine.createMany({
@@ -180,7 +190,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ source
                     universalVoucherId: spineId,
                     productId: l.productId, description: l.description || null, note: cleanLineNote(l.note),
                     quantity: l.quantity, rate: l.rate, mrpPaise: l.mrpPaise ?? null, savedSalePricePaise: l.savedSalePricePaise ?? null,
-                    discountPct: 0, discountAmt: l.discountAmt, taxRate: l.taxRate ?? 0, taxAmount: l.taxAmount, amount: l.amount,
+                    discountPct: 0, discountAmt: l.discountAmt, bundleDiscountAmt: l.bundleDiscountAmt ?? 0,
+                    kitGroupId: l.kitGroupId ?? null, bundleId: l.bundleId ?? null, bundleName: l.bundleName ?? null,
+                    taxRate: l.taxRate ?? 0, taxAmount: l.taxAmount, amount: l.amount,
                 })),
             });
             // Rewards held on the order can never come to more than its new total.

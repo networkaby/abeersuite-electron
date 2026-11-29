@@ -160,6 +160,8 @@ const BESPOKE_HIDDEN_ELEMENTS = new Set<BoolTemplateKey>([
     "showTaxSummary", "showMrp", "showLineNote", "showBarcode",
 ]);
 const BESPOKE_KINDS = new Set<VoucherTemplateKind>(["REPAIR_TICKET", "SHIPPING_SLIP", "SERVICE_SHIPPING_LABEL", "DELIVERY_SHIPPING_LABEL", "COUPON", "GIFT_CARD", "SHIFT_CLOSE", "PAYSLIP"]);
+// Gl-only vouchers don't print goods rows, so the bundle print-mode selector is hidden on them.
+const NON_GOODS_KINDS = new Set<VoucherTemplateKind>(["CONTRA", "BANK_DEPOSIT", "CASH_HANDOVER", "JOURNAL", "CREDIT_NOTE", "DEBIT_NOTE"]);
 // A Receipt / Payment is a receipt-book slip with no goods — no HSN table, no
 // MRP to strike, no line note — so those switches would do nothing on it.
 const MONEY_KINDS = new Set<VoucherTemplateKind>(["RECEIPT", "PAYMENT"]);
@@ -597,6 +599,45 @@ export function VoucherTemplatesPanel({ initialTemplates, organisation }: Props)
                         </div>
                         );
                         })()}
+                        {!isLabel && !isCard && !BESPOKE_KINDS.has(selectedKind) && !MONEY_KINDS.has(selectedKind) && !NON_GOODS_KINDS.has(selectedKind) && (
+                            <div className="rounded-md border px-3 py-2 space-y-1.5">
+                                <div className="text-xs font-medium text-muted-foreground">Product bundles / kits display</div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                    <Field label="A4 layout">
+                                        <div className="flex gap-1.5">
+                                            <PaperRadio
+                                                label="Heading + items"
+                                                value="HEADING"
+                                                selected={current.bundlePrintMode}
+                                                onChange={(v) => setField("bundlePrintMode", v)}
+                                            />
+                                            <PaperRadio
+                                                label="Set only (1 line)"
+                                                value="SET_ONLY"
+                                                selected={current.bundlePrintMode}
+                                                onChange={(v) => setField("bundlePrintMode", v)}
+                                            />
+                                        </div>
+                                    </Field>
+                                    <Field label="Thermal 80mm layout">
+                                        <div className="flex gap-1.5">
+                                            <PaperRadio
+                                                label="Heading + items"
+                                                value="HEADING"
+                                                selected={current.bundlePrintModeThermal}
+                                                onChange={(v) => setField("bundlePrintModeThermal", v)}
+                                            />
+                                            <PaperRadio
+                                                label="Set only (1 line)"
+                                                value="SET_ONLY"
+                                                selected={current.bundlePrintModeThermal}
+                                                onChange={(v) => setField("bundlePrintModeThermal", v)}
+                                            />
+                                        </div>
+                                    </Field>
+                                </div>
+                            </div>
+                        )}
                     </fieldset>
 
                     {/* Service Slip sign-off rows — each toggles independently. */}
@@ -901,9 +942,9 @@ export function VoucherTemplatesPanel({ initialTemplates, organisation }: Props)
     );
 }
 
-function PaperRadio({
+function PaperRadio<T extends string>({
     label, value, selected, onChange,
-}: { label: string; value: PaperFormat; selected: PaperFormat; onChange: (v: PaperFormat) => void }) {
+}: { label: string; value: T; selected: T; onChange: (v: T) => void }) {
     const on = selected === value;
     return (
         <button

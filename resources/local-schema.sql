@@ -462,6 +462,24 @@ ALTER TYPE "OrderSource" ADD VALUE IF NOT EXISTS 'OTHER' AFTER 'WHATSAPP';
 
 -- CreateEnum
 DO $$ BEGIN
+    CREATE TYPE "BundleDiscountType" AS ENUM ('FIXED', 'PERCENT');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+ALTER TYPE "BundleDiscountType" ADD VALUE IF NOT EXISTS 'FIXED';
+ALTER TYPE "BundleDiscountType" ADD VALUE IF NOT EXISTS 'PERCENT' AFTER 'FIXED';
+
+-- CreateEnum
+DO $$ BEGIN
+    CREATE TYPE "BundlePrintMode" AS ENUM ('HEADING', 'SET_ONLY');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+ALTER TYPE "BundlePrintMode" ADD VALUE IF NOT EXISTS 'HEADING';
+ALTER TYPE "BundlePrintMode" ADD VALUE IF NOT EXISTS 'SET_ONLY' AFTER 'HEADING';
+
+-- CreateEnum
+DO $$ BEGIN
     CREATE TYPE "VoucherLinkKind" AS ENUM ('TICKET', 'DEAL', 'SHOP_ORDER', 'ORDER_PIPELINE', 'ORDER_STATUS', 'ADVANCE_FOR');
 EXCEPTION
     WHEN duplicate_object THEN NULL;
@@ -2034,6 +2052,8 @@ CREATE TABLE IF NOT EXISTS "VoucherPrintTemplate" (
     "warrantyManufacturerText" TEXT NOT NULL DEFAULT '',
     "warrantyCombinedText" TEXT NOT NULL DEFAULT '',
     "warrantyNoneText" TEXT NOT NULL DEFAULT '',
+    "bundlePrintMode" "BundlePrintMode" NOT NULL DEFAULT 'HEADING',
+    "bundlePrintModeThermal" "BundlePrintMode" NOT NULL DEFAULT 'HEADING',
     "showTicket" BOOLEAN NOT NULL DEFAULT true,
     "showTicketThermal" BOOLEAN NOT NULL DEFAULT true,
     "showTicketTl" BOOLEAN NOT NULL DEFAULT true,
@@ -2114,6 +2134,8 @@ ALTER TABLE "VoucherPrintTemplate" ADD COLUMN IF NOT EXISTS "warrantySellerText"
 ALTER TABLE "VoucherPrintTemplate" ADD COLUMN IF NOT EXISTS "warrantyManufacturerText" TEXT NOT NULL DEFAULT '';
 ALTER TABLE "VoucherPrintTemplate" ADD COLUMN IF NOT EXISTS "warrantyCombinedText" TEXT NOT NULL DEFAULT '';
 ALTER TABLE "VoucherPrintTemplate" ADD COLUMN IF NOT EXISTS "warrantyNoneText" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "VoucherPrintTemplate" ADD COLUMN IF NOT EXISTS "bundlePrintMode" "BundlePrintMode" NOT NULL DEFAULT 'HEADING';
+ALTER TABLE "VoucherPrintTemplate" ADD COLUMN IF NOT EXISTS "bundlePrintModeThermal" "BundlePrintMode" NOT NULL DEFAULT 'HEADING';
 ALTER TABLE "VoucherPrintTemplate" ADD COLUMN IF NOT EXISTS "showTicket" BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE "VoucherPrintTemplate" ADD COLUMN IF NOT EXISTS "showTicketThermal" BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE "VoucherPrintTemplate" ADD COLUMN IF NOT EXISTS "showTicketTl" BOOLEAN NOT NULL DEFAULT true;
@@ -3399,6 +3421,7 @@ CREATE TABLE IF NOT EXISTS "VoucherDetail" (
     "bomId" INTEGER,
     "destinationBranchId" TEXT,
     "settlementJson" JSONB,
+    "bundleSnapshotJson" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -3443,6 +3466,8 @@ ALTER TABLE "VoucherDetail" ADD COLUMN IF NOT EXISTS "destinationBranchId" TEXT;
 ALTER TABLE "VoucherDetail" ALTER COLUMN "destinationBranchId" DROP NOT NULL;
 ALTER TABLE "VoucherDetail" ADD COLUMN IF NOT EXISTS "settlementJson" JSONB;
 ALTER TABLE "VoucherDetail" ALTER COLUMN "settlementJson" DROP NOT NULL;
+ALTER TABLE "VoucherDetail" ADD COLUMN IF NOT EXISTS "bundleSnapshotJson" JSONB;
+ALTER TABLE "VoucherDetail" ALTER COLUMN "bundleSnapshotJson" DROP NOT NULL;
 ALTER TABLE "VoucherDetail" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "VoucherDetail" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
 
@@ -3462,6 +3487,10 @@ CREATE TABLE IF NOT EXISTS "VoucherInventoryLine" (
     "warrantyTermId" INTEGER,
     "discountPct" DECIMAL(5,2) NOT NULL DEFAULT 0,
     "discountAmt" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "bundleDiscountAmt" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "kitGroupId" TEXT,
+    "bundleId" INTEGER,
+    "bundleName" TEXT,
     "taxRate" DECIMAL(5,2) NOT NULL DEFAULT 0,
     "taxAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "amount" DECIMAL(14,2) NOT NULL,
@@ -3489,6 +3518,13 @@ ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "warrantyTermId" INT
 ALTER TABLE "VoucherInventoryLine" ALTER COLUMN "warrantyTermId" DROP NOT NULL;
 ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "discountPct" DECIMAL(5,2) NOT NULL DEFAULT 0;
 ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "discountAmt" DECIMAL(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "bundleDiscountAmt" DECIMAL(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "kitGroupId" TEXT;
+ALTER TABLE "VoucherInventoryLine" ALTER COLUMN "kitGroupId" DROP NOT NULL;
+ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "bundleId" INTEGER;
+ALTER TABLE "VoucherInventoryLine" ALTER COLUMN "bundleId" DROP NOT NULL;
+ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "bundleName" TEXT;
+ALTER TABLE "VoucherInventoryLine" ALTER COLUMN "bundleName" DROP NOT NULL;
 ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "taxRate" DECIMAL(5,2) NOT NULL DEFAULT 0;
 ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "taxAmount" DECIMAL(14,2) NOT NULL DEFAULT 0;
 ALTER TABLE "VoucherInventoryLine" ADD COLUMN IF NOT EXISTS "amount" DECIMAL(14,2) NOT NULL;
@@ -3558,6 +3594,50 @@ ALTER TABLE "InvBomLine" ADD COLUMN IF NOT EXISTS "bomId" INTEGER NOT NULL;
 ALTER TABLE "InvBomLine" ADD COLUMN IF NOT EXISTS "productId" INTEGER NOT NULL;
 ALTER TABLE "InvBomLine" ADD COLUMN IF NOT EXISTS "qty" DECIMAL(10,3) NOT NULL;
 ALTER TABLE "InvBomLine" ADD COLUMN IF NOT EXISTS "isOutput" BOOLEAN NOT NULL DEFAULT false;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "InvBundle" (
+    "id" SERIAL NOT NULL,
+    "productId" INTEGER NOT NULL,
+    "discountType" "BundleDiscountType" NOT NULL DEFAULT 'FIXED',
+    "discountValue" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "minKeepPercent" DECIMAL(5,2) NOT NULL DEFAULT 80,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "notes" TEXT NOT NULL DEFAULT '',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "InvBundle_pkey" PRIMARY KEY ("id")
+);
+ALTER TABLE "InvBundle" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
+ALTER TABLE "InvBundle" ADD COLUMN IF NOT EXISTS "productId" INTEGER NOT NULL;
+ALTER TABLE "InvBundle" ADD COLUMN IF NOT EXISTS "discountType" "BundleDiscountType" NOT NULL DEFAULT 'FIXED';
+ALTER TABLE "InvBundle" ADD COLUMN IF NOT EXISTS "discountValue" DECIMAL(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE "InvBundle" ADD COLUMN IF NOT EXISTS "minKeepPercent" DECIMAL(5,2) NOT NULL DEFAULT 80;
+ALTER TABLE "InvBundle" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "InvBundle" ADD COLUMN IF NOT EXISTS "notes" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "InvBundle" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "InvBundle" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "InvBundleLine" (
+    "id" SERIAL NOT NULL,
+    "bundleId" INTEGER NOT NULL,
+    "productId" INTEGER NOT NULL,
+    "qty" DECIMAL(10,3) NOT NULL,
+    "isMandatory" BOOLEAN NOT NULL DEFAULT true,
+    "minQty" DECIMAL(10,3) NOT NULL DEFAULT 1,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "InvBundleLine_pkey" PRIMARY KEY ("id")
+);
+ALTER TABLE "InvBundleLine" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
+ALTER TABLE "InvBundleLine" ADD COLUMN IF NOT EXISTS "bundleId" INTEGER NOT NULL;
+ALTER TABLE "InvBundleLine" ADD COLUMN IF NOT EXISTS "productId" INTEGER NOT NULL;
+ALTER TABLE "InvBundleLine" ADD COLUMN IF NOT EXISTS "qty" DECIMAL(10,3) NOT NULL;
+ALTER TABLE "InvBundleLine" ADD COLUMN IF NOT EXISTS "isMandatory" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "InvBundleLine" ADD COLUMN IF NOT EXISTS "minQty" DECIMAL(10,3) NOT NULL DEFAULT 1;
+ALTER TABLE "InvBundleLine" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "strategy_points" (
@@ -5660,6 +5740,7 @@ CREATE TABLE IF NOT EXISTS "TicketOrderLine" (
     "freeQty" INTEGER NOT NULL DEFAULT 0,
     "unitPricePaise" INTEGER NOT NULL,
     "tierDiscountPaise" INTEGER NOT NULL DEFAULT 0,
+    "bundleSnapshotJson" JSONB,
 
     CONSTRAINT "TicketOrderLine_pkey" PRIMARY KEY ("id")
 );
@@ -5670,6 +5751,8 @@ ALTER TABLE "TicketOrderLine" ADD COLUMN IF NOT EXISTS "quantity" INTEGER NOT NU
 ALTER TABLE "TicketOrderLine" ADD COLUMN IF NOT EXISTS "freeQty" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "TicketOrderLine" ADD COLUMN IF NOT EXISTS "unitPricePaise" INTEGER NOT NULL;
 ALTER TABLE "TicketOrderLine" ADD COLUMN IF NOT EXISTS "tierDiscountPaise" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "TicketOrderLine" ADD COLUMN IF NOT EXISTS "bundleSnapshotJson" JSONB;
+ALTER TABLE "TicketOrderLine" ALTER COLUMN "bundleSnapshotJson" DROP NOT NULL;
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "TicketDelivery" (
@@ -6538,6 +6621,12 @@ CREATE INDEX IF NOT EXISTS "VoucherInventoryLine_productId_idx" ON "VoucherInven
 CREATE INDEX IF NOT EXISTS "VoucherInventoryLine_warrantyTermId_idx" ON "VoucherInventoryLine"("warrantyTermId");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "VoucherInventoryLine_bundleId_idx" ON "VoucherInventoryLine"("bundleId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "VoucherInventoryLine_kitGroupId_idx" ON "VoucherInventoryLine"("kitGroupId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "InvStockLedger_reversalOfId_key" ON "InvStockLedger"("reversalOfId");
 
 -- CreateIndex
@@ -6560,6 +6649,21 @@ CREATE INDEX IF NOT EXISTS "InvBomLine_bomId_idx" ON "InvBomLine"("bomId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "InvBomLine_productId_idx" ON "InvBomLine"("productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "InvBundle_productId_key" ON "InvBundle"("productId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "InvBundle_isActive_idx" ON "InvBundle"("isActive");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "InvBundleLine_bundleId_idx" ON "InvBundleLine"("bundleId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "InvBundleLine_productId_idx" ON "InvBundleLine"("productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "InvBundleLine_bundleId_productId_key" ON "InvBundleLine"("bundleId", "productId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "strategy_points_dimension_refKey_key" ON "strategy_points"("dimension", "refKey");
@@ -7662,6 +7766,13 @@ END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
+    ALTER TABLE "VoucherInventoryLine" ADD CONSTRAINT "VoucherInventoryLine_bundleId_fkey" FOREIGN KEY ("bundleId") REFERENCES "InvBundle"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
     ALTER TABLE "InvStockLedger" ADD CONSTRAINT "InvStockLedger_productId_fkey" FOREIGN KEY ("productId") REFERENCES "InvProduct"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 EXCEPTION
     WHEN duplicate_object THEN NULL;
@@ -7705,6 +7816,27 @@ END $$;
 -- AddForeignKey
 DO $$ BEGIN
     ALTER TABLE "InvBomLine" ADD CONSTRAINT "InvBomLine_productId_fkey" FOREIGN KEY ("productId") REFERENCES "InvProduct"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+    ALTER TABLE "InvBundle" ADD CONSTRAINT "InvBundle_productId_fkey" FOREIGN KEY ("productId") REFERENCES "InvProduct"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+    ALTER TABLE "InvBundleLine" ADD CONSTRAINT "InvBundleLine_bundleId_fkey" FOREIGN KEY ("bundleId") REFERENCES "InvBundle"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+    ALTER TABLE "InvBundleLine" ADD CONSTRAINT "InvBundleLine_productId_fkey" FOREIGN KEY ("productId") REFERENCES "InvProduct"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 EXCEPTION
     WHEN duplicate_object THEN NULL;
 END $$;
@@ -9204,6 +9336,20 @@ DO $$ BEGIN
     IF to_regclass('public."InvBrand"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "InvBrand";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "InvBrand"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('public."InvBundle"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "InvBundle";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "InvBundle"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('public."InvBundleLine"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "InvBundleLine";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "InvBundleLine"
             FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
     END IF;
 END $$;

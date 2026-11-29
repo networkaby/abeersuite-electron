@@ -515,6 +515,8 @@ model InvProduct {
   reservations              StockReservation[]
   bomOutputs                InvBom[]                   @relation("BomOutput")
   bomConsume                InvBomLine[]               @relation("BomConsume")
+  bundleDef                 InvBundle?                 @relation("BundleProduct")
+  bundleUses                InvBundleLine[]            @relation("BundleComponent")
   loyaltyEarnRules          LoyaltyEarnRule[]          @relation("InvProductLoyaltyRules")
   couponFreeProducts        Coupon[]                   @relation("CouponFreeProduct")
   couponBuyProducts         Coupon[]                   @relation("CouponBuyProduct")
@@ -762,6 +764,10 @@ model VoucherDetail {
   //          charges: [{accountId, amount, description?}] }. Replaced the
   // InvVoucherTender / InvVoucherCharge tables (folded into the spine on POST).
   settlementJson Json?
+  /// Frozen bundle kit metadata keyed per kitGroupId at sale/invoice time so
+  /// edits, prints, and return claw-back calculations stay independent of later
+  /// edits to InvBundle.
+  bundleSnapshotJson Json?
   // Phase 5 5B: loyalty / coupon / gift-card / cost-pool back-relations moved to
   // the UniversalVoucher spine (the document) — InvVoucher no longer anchors them.
   createdAt      DateTime @default(now())
@@ -823,6 +829,15 @@ model VoucherInventoryLine {
   warrantyTerm        InvWarrantyTerm? @relation(fields: [warrantyTermId], references: [id], onDelete: Restrict)
   discountPct         Decimal          @default(0) @db.Decimal(5, 2)
   discountAmt         Decimal          @default(0) @db.Decimal(14, 2)
+  /// Pre-tax bundle discount portion included inside discountAmt for
+  /// bundle-exploded lines; 0 on ordinary or broken-bundle lines.
+  bundleDiscountAmt   Decimal          @default(0) @db.Decimal(14, 2)
+  /// Ties together all component lines belonging to one kit instance on this voucher.
+  kitGroupId          String?
+  bundleId            Int?
+  bundle              InvBundle?       @relation(fields: [bundleId], references: [id], onDelete: SetNull)
+  /// Frozen bundle display name at sale time (for prints even if renamed/deleted).
+  bundleName          String?
   taxRate             Decimal          @default(0) @db.Decimal(5, 2)
   taxAmount           Decimal          @default(0) @db.Decimal(14, 2)
   /// (qty × rate) − discountAmt + taxAmount
@@ -833,6 +848,8 @@ model VoucherInventoryLine {
   @@index([universalVoucherId])
   @@index([productId])
   @@index([warrantyTermId])
+  @@index([bundleId])
+  @@index([kitGroupId])
 }
 
 /// Immutable audit trail — one row per product per voucher line posted.
@@ -906,6 +923,44 @@ model InvBomLine {
   isOutput  Boolean    @default(false)
 
   @@index([bomId])
+  @@index([productId])
+}
+
+/// Virtual product bundle / kit definition (separate from manufacturing BOMs).
+/// A bundle product has computed availability and exploded billing lines and
+/// never holds its own physical stock or stock-ledger rows.
+model InvBundle {
+  id             Int                   @id @default(autoincrement())
+  productId      Int                   @unique
+  product        InvProduct            @relation("BundleProduct", fields: [productId], references: [id], onDelete: Cascade)
+  discountType   BundleDiscountType    @default(FIXED)
+  discountValue  Decimal               @default(0) @db.Decimal(14, 2)
+  /// Minimum kept share (%) of the full bundle set value (default 80%) required
+  /// alongside mandatory items to preserve the bundle discount after edits/returns.
+  minKeepPercent Decimal               @default(80) @db.Decimal(5, 2)
+  isActive       Boolean               @default(true)
+  notes          String                @default("")
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  lines          InvBundleLine[]
+  voucherLines   VoucherInventoryLine[]
+
+  @@index([isActive])
+}
+
+model InvBundleLine {
+  id          Int        @id @default(autoincrement())
+  bundleId    Int
+  bundle      InvBundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  productId   Int
+  product     InvProduct @relation("BundleComponent", fields: [productId], references: [id])
+  qty         Decimal    @db.Decimal(10, 3)
+  isMandatory Boolean    @default(true)
+  minQty      Decimal    @default(1) @db.Decimal(10, 3)
+  sortOrder   Int        @default(0)
+
+  @@unique([bundleId, productId])
+  @@index([bundleId])
   @@index([productId])
 }
 

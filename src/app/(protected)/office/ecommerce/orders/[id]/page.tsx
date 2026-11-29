@@ -114,6 +114,11 @@ type OrderDetail = {
         // Independent FREE-GRANT line (quantity 0 + freeQty) — rendered as FREE.
         freeQty?: number;
         unitPricePaise: number;
+        bundleSnapshotJson?: {
+            bundleName?: string;
+            discountPaisePerSet?: number;
+            lines?: { productId: number; name: string; sku: string | null; qtyPerSet: number; unitPricePaise: number }[];
+        } | null;
         product: { id: number; name: string; imageUrl: string | null };
     }[];
     tickets: { id: number; status: string; createdAt: string }[];
@@ -389,18 +394,45 @@ export default function EcommerceOrderDetailPage() {
                         <h2 className="mb-3 font-medium">Line items</h2>
                         <ul className="space-y-2 text-sm">
                             {order.lines.map((l) => (
-                                <li key={l.id} className="flex justify-between gap-2 border-b border-border/60 pb-2 last:border-0">
-                                    <span>
-                                        {l.product.name}
-                                        {(l.freeQty ?? 0) > 0 && (
-                                            <span className="ml-1 rounded bg-emerald-600 px-1 py-px text-[10px] font-semibold text-white">FREE</span>
-                                        )}
-                                    </span>
-                                    <span className={(l.freeQty ?? 0) > 0 ? "font-medium text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}>
-                                        {(l.freeQty ?? 0) > 0
-                                            ? `× ${l.freeQty} · FREE`
-                                            : `×${l.quantity} · ${formatRupeesFromPaise(l.unitPricePaise * l.quantity)}`}
-                                    </span>
+                                <li key={l.id} className="border-b border-border/60 pb-2 last:border-0">
+                                    <div className="flex justify-between gap-2">
+                                        <span>
+                                            {l.product.name}
+                                            {(l.freeQty ?? 0) > 0 && (
+                                                <span className="ml-1 rounded bg-emerald-600 px-1 py-px text-[10px] font-semibold text-white">FREE</span>
+                                            )}
+                                            {l.bundleSnapshotJson?.lines?.length ? (
+                                                <span className="ml-1.5 rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                                    Bundle · {l.bundleSnapshotJson.lines.length} items
+                                                </span>
+                                            ) : null}
+                                        </span>
+                                        <span className={(l.freeQty ?? 0) > 0 ? "font-medium text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}>
+                                            {(l.freeQty ?? 0) > 0
+                                                ? `× ${l.freeQty} · FREE`
+                                                : `×${l.quantity} · ${formatRupeesFromPaise(l.unitPricePaise * l.quantity)}`}
+                                        </span>
+                                    </div>
+                                    {l.bundleSnapshotJson?.lines && l.bundleSnapshotJson.lines.length > 0 && (
+                                        <ul className="mt-1.5 ml-3 space-y-0.5 border-l border-border pl-3 text-xs text-muted-foreground">
+                                            {l.bundleSnapshotJson.lines.map((cl) => (
+                                                <li key={cl.productId} className="flex justify-between gap-2">
+                                                    <span>
+                                                        {Math.round(cl.qtyPerSet * l.quantity * 100) / 100} × {cl.name}
+                                                    </span>
+                                                    <span className="tabular-nums">{formatRupeesFromPaise(cl.unitPricePaise)}</span>
+                                                </li>
+                                            ))}
+                                            {(l.bundleSnapshotJson.discountPaisePerSet ?? 0) > 0 && (
+                                                <li className="flex justify-between gap-2 text-emerald-600 dark:text-emerald-400">
+                                                    <span>Bundle discount</span>
+                                                    <span className="tabular-nums">
+                                                        −{formatRupeesFromPaise((l.bundleSnapshotJson.discountPaisePerSet ?? 0) * l.quantity)}
+                                                    </span>
+                                                </li>
+                                            )}
+                                        </ul>
+                                    )}
                                 </li>
                             ))}
                         </ul>

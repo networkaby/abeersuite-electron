@@ -47,6 +47,8 @@ export type ChargeInput = {
     quantity?:    number | null;
     rate?:        number | null;
     taxRate?:     number | null;
+    chargeKind?:  string | null;
+    kitGroupId?:  string | null;
 };
 /** The offers a POS sale was billed under, frozen on its sale day, so an edit
  *  re-bills it at THAT day's terms and never today's. Only the facts that move
@@ -94,6 +96,8 @@ export function readSettlement(json: Prisma.JsonValue | null | undefined): Settl
                 quantity:    r.quantity  != null ? Number(r.quantity)  : null,
                 rate:        r.rate      != null ? Number(r.rate)      : null,
                 taxRate:     r.taxRate   != null ? Number(r.taxRate)   : null,
+                chargeKind:  (r.chargeKind ?? null) as string | null,
+                kitGroupId:  (r.kitGroupId ?? null) as string | null,
             };
         })
         : [];
@@ -131,6 +135,8 @@ export function buildSettlementJson(
             quantity:    c.serviceId != null && c.quantity != null ? Number(c.quantity) : null,
             rate:        c.serviceId != null && c.rate     != null ? Number(c.rate)     : null,
             taxRate:     c.serviceId != null && c.taxRate  != null ? Number(c.taxRate)  : null,
+            ...(c.chargeKind ? { chargeKind: c.chargeKind } : {}),
+            ...(c.kitGroupId ? { kitGroupId: c.kitGroupId } : {}),
         })),
     };
 }

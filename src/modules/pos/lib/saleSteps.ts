@@ -71,7 +71,7 @@ export async function loadCouponConfig() {
 // No cost basis → no discount on that line. The per-line discount
 // nets into line.amount, so the voucher-level discountAmt is 0 (no separate
 // "Discount Allowed" leg — Sales + GST post net).
-export async function priceFloorAndTier(body: SaleBody) {
+export async function priceFloorAndTier(body: SaleBody, lineBundleDisc: number[] = []) {
     const costPaiseById = await resolveEffectiveCostMap(body.lines.map((l) => l.productId));
     const costExclById = new Map<number, number | null>(
         [...costPaiseById].map(([id, paise]) => [id, paise == null ? null : paise / 100]),
@@ -89,7 +89,7 @@ export async function priceFloorAndTier(body: SaleBody) {
     const floorPaiseById = new Map(floorIds.length === 0 ? [] : (await prisma.invProduct.findMany({
         where: { id: { in: floorIds } }, select: { id: true, effectiveSalePricePaise: true },
     })).map((p) => [p.id, p.effectiveSalePricePaise]));
-    const lineFloorExcl = body.lines.map((l) => (l.applyFloor ? floorExclFromPaise(floorPaiseById.get(l.productId), l.taxRate) : null));
+    const rawLineFloorExcl = body.lines.map((l) => (l.applyFloor ? floorExclFromPaise(floorPaiseById.get(l.productId), l.taxRate) : null));
     // The wall on the typed price itself (the screen enforces it too): a line
     // under its lowest price is refused, never quietly raised.
     const underFloor = body.lines.find((l) => {
@@ -105,15 +105,26 @@ export async function priceFloorAndTier(body: SaleBody) {
             ),
         };
     }
+    const netUnitOf = (l: { quantity: number; unitPrice: number }, i: number) => {
+        const bd = lineBundleDisc[i] ?? 0;
+        return l.quantity > 0 ? Math.max(0, l.unitPrice - bd / l.quantity) : l.unitPrice;
+    };
+    const lineFloorExcl = rawLineFloorExcl.map((f, i) => {
+        if (f == null) return null;
+        const bd = lineBundleDisc[i] ?? 0;
+        const q = body.lines[i]?.quantity ?? 1;
+        return bd > 0 && q > 0 ? Math.max(0, f - bd / q) : f;
+    });
     // Incl ₹ the bill may drop before a floored line hits its wall; undefined = no wall on this bill.
     const floorRoom = lineFloorExcl.some((f) => f != null)
-        ? floorRoomIncl(body.lines.map((l, i) => ({ qty: l.quantity, unitPrice: l.unitPrice, taxRate: l.taxRate, floorExcl: lineFloorExcl[i] })))
+        ? floorRoomIncl(body.lines.map((l, i) => ({ qty: l.quantity, unitPrice: netUnitOf(l, i), taxRate: l.taxRate, floorExcl: lineFloorExcl[i] })))
         : undefined;
     // Per-line pre-tax discount IF the tier applies (before the coupon-drop decision).
     const lineTierDiscExclRaw = body.lines.map((l, i) => {
         const c = costExclById.get(l.productId) ?? null;
         if (c == null || body.discountPct <= 0 || protectedProductIds.has(l.productId)) return 0;
-        return capToFloorExcl(Math.min((body.discountPct / 100) * c * l.quantity, l.quantity * l.unitPrice), l.quantity, l.unitPrice, lineFloorExcl[i]);
+        const effRate = netUnitOf(l, i);
+        return capToFloorExcl(Math.min((body.discountPct / 100) * c * l.quantity, l.quantity * effRate), l.quantity, effRate, lineFloorExcl[i]);
     });
     // Inclusive rupee effect (gross incl − net incl) — kept as the tier's voucher-level
     // number for the loyalty floors + coupon-stacking math (which reason about the
@@ -169,6 +180,7 @@ export async function mdrStep(args: {
 export type ComputedLine = {
     productId: number; description: string; note: string | null; quantity: number; freeQty: number;
     unitPrice: number; taxRate: number; discountAmt: number; discountPct: number;
+    bundleDiscountAmt?: number; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null;
     taxAmount: number; amount: number; mrpPaise: number | null; savedSalePricePaise: number | null;
 };
 

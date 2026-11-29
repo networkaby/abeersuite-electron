@@ -160,6 +160,7 @@ export function DayBookActionsMenu({
                 partyPhone?:     string | null;
                 partyAddress?:   string | null;
                 lines:           DuplicateLine[];
+                bundleSnapshotJson?: unknown;
             }>(base);
 
             stashDuplicate({
@@ -175,6 +176,7 @@ export function DayBookActionsMenu({
                     address: data.partyAddress ?? null,
                 } : undefined,
                 lines: data.lines ?? [],
+                ...(data.bundleSnapshotJson ? { bundleSnapshotJson: data.bundleSnapshotJson } : {}),
             });
 
             const url = referenceHref(source, rawId, kind);

@@ -7,6 +7,7 @@ import { barcodeTagPaise } from "@/shared/lib/pricing/barcodePrice";
 import { estimateCartShipping } from "@/modules/delivery/lib/shippingQuote";
 import { loadDeliveryMethod, type ShiprocketConfig } from "@/modules/delivery/lib/deliveryMethods";
 import { chargeableUnitGrams } from "@/modules/delivery/lib/chargeableWeight";
+import { bundleChargeableGrams, loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 
 // Public storefront read: a "from ₹X" shipping estimate for the cart, before a
 // delivery address is known. Weight + subtotal are computed server-side; the rate
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
             loadBarcodeBands(),
             loadDeliveryMethod("SHIPROCKET"),
         ]);
+        const bundleMap = await loadBundleShopMap(prisma, productIds, bands);
         const byId = new Map(products.map((p) => [p.id, p]));
         const fallbackWeight =
             Number((srMethod?.configJson as ShiprocketConfig | undefined)?.defaultItemWeightGrams) ||
@@ -51,10 +53,14 @@ export async function POST(req: Request) {
         for (const l of lines) {
             const p = byId.get(l.productId);
             if (!p) continue;
-            const unitPricePaise =
-                barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ?? p.effectiveSalePricePaise ?? 0;
+            const b = bundleMap.get(l.productId);
+            const unitPricePaise = b
+                ? b.pricePaise
+                : barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ??
+                  p.effectiveSalePricePaise ??
+                  0;
             subtotalPaise += unitPricePaise * l.quantity;
-            weightGrams += chargeableUnitGrams(p, fallbackWeight) * l.quantity;
+            weightGrams += (b ? bundleChargeableGrams(b, fallbackWeight) : chargeableUnitGrams(p, fallbackWeight)) * l.quantity;
         }
 
         const estimate = await estimateCartShipping({ subtotalPaise, weightGrams });

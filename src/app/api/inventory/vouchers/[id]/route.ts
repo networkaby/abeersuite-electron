@@ -12,6 +12,10 @@ import { auditSnapshot } from "@/modules/accountancy/lib/voucherLifecycle";
 import type { PostVoucherInput } from "@/modules/accountancy/lib/postInvVoucher";
 import * as Sentry from "@sentry/nextjs";
 import { handleApiError } from "@/shared/lib/api";
+import type { VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
+import { BUNDLE_CLAWBACK_CHARGE_KIND } from "@/modules/inventory/lib/bundles";
+import { assertProductsNotBundles, computeSaleReturnClawBacks, resolveAndValidateBundleLines } from "@/modules/inventory/lib/bundlesServer";
+import { lineReturnKey, returnedSummaryForSale } from "@/modules/accountancy/lib/saleReturnGuard";
 import { GlBuildError, tenderCoverageComplaint, tenderPaisaDrift } from "@/modules/accountancy/lib/postInvVoucher";
 import { Prisma } from "@/generated/prisma/client";
 import { buildPartyJson, readPartyName, readPartyPhone, readPartyAddress } from "@/shared/lib/accountancy/partySnapshot";
@@ -131,10 +135,35 @@ export async function GET(req: Request, { params }: Params) {
         ? (await findHeldRedemptions({ source: "inv", id: voucher.id })).map((h) => ({ rewardType: h.rewardType, rewardRef: h.rewardRef, points: h.points, amount: h.amount }))
         : [];
 
+    const vType = voucher.universalVoucher?.type ?? "";
+    const returnedByLineId = new Map<number, number>();
+    let priorClawBackByKit: Record<string, number> | undefined;
+    if (["POS", "SALE", "ONLINE_INVOICE"].includes(vType)) {
+        const retSummary = await returnedSummaryForSale(prisma, voucher.id);
+        priorClawBackByKit = retSummary.priorClawBackByKit;
+        const hasKits = voucher.lines.some((l) => l.kitGroupId != null);
+        const dupCounts = new Map<number, number>();
+        for (const l of voucher.lines) dupCounts.set(l.productId, (dupCounts.get(l.productId) ?? 0) + 1);
+        for (const l of voucher.lines) {
+            const k = lineReturnKey(l.productId, l.kitGroupId);
+            const qty = retSummary.byKey.has(k)
+                ? (retSummary.byKey.get(k) ?? 0)
+                : !hasKits && (dupCounts.get(l.productId) ?? 0) === 1
+                  ? (retSummary.byProduct.get(l.productId) ?? 0)
+                  : 0;
+            if (qty > 0) returnedByLineId.set(l.id, qty);
+        }
+    }
+
     // Derive party display fields from the frozen snapshot so the detail page +
     // form edit-load keep reading partyName / partyPhone / partyAddress.
     return NextResponse.json({
         ...voucher,
+        lines: voucher.lines.map((l) => ({
+            ...l,
+            returnedQty: returnedByLineId.get(l.id) ?? 0,
+        })),
+        ...(priorClawBackByKit ? { priorClawBackByKit } : {}),
         // 5D-6/5D-11/5D-12: the user-facing number + type + branch come from the spine now.
         type:         voucher.universalVoucher?.type,
         // 5D-10/5D-5: the document's own date + narration text. Surfaced here so
@@ -282,6 +311,10 @@ export async function PATCH(req: Request, { params }: Params) {
             savedSalePricePaise?: number | null;
             discountPct?: number;
             discountAmt?: number;
+            bundleDiscountAmt?: number;
+            kitGroupId?:  string | null;
+            bundleId?:    number | null;
+            bundleName?:  string | null;
             taxRate?:     number;
             direction?:   "CONSUME" | "PRODUCE";
         }[];
@@ -292,6 +325,8 @@ export async function PATCH(req: Request, { params }: Params) {
             /// GST on a tax-bearing charge (a service row) — preserved through
             /// the edit round-trip so the re-post keeps its tax legs.
             taxAmount?:   number;
+            chargeKind?:  string | null;
+            kitGroupId?:  string | null;
         }[];
         /// Service lines, re-resolved from the catalogue exactly as on create
         /// (POST /api/inventory/vouchers). Sent alongside `charges`, never
@@ -383,7 +418,7 @@ export async function PATCH(req: Request, { params }: Params) {
     const productMeta = productIds.length > 0
         ? await prisma.invProduct.findMany({
             where: { id: { in: productIds } },
-            select: { id: true, mrpPaise: true, savedSalePricePaise: true },
+            select: { id: true, name: true, mrpPaise: true, savedSalePricePaise: true },
         })
         : [];
     const productMetaById = new Map(productMeta.map((p) => [p.id, p]));
@@ -392,9 +427,12 @@ export async function PATCH(req: Request, { params }: Params) {
     let totals: { subtotal: number; taxAmount: number; totalAmount: number } | undefined;
     let computedLines: ({
         productId: number; description?: string; note?: string | null; quantity: number; freeQty?: number; rate: number;
-        mrpPaise?: number | null; savedSalePricePaise?: number | null; discountPct?: number; discountAmt: number; taxRate?: number; taxAmount: number; amount: number;
+        mrpPaise?: number | null; savedSalePricePaise?: number | null; discountPct?: number; discountAmt: number;
+        bundleDiscountAmt: number; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null;
+        taxRate?: number; taxAmount: number; amount: number;
         direction?: "CONSUME" | "PRODUCE";
     })[] | undefined;
+    let resolvedBundleSnapshot: VoucherBundleSnapshotDoc | null | undefined;
     // Tax-INCLUSIVE bill discount actually applied (clamped to the bill) — what
     // gets stored. Stays 0 when this PATCH doesn't touch the lines.
     let billDiscIncl = 0;
@@ -407,42 +445,86 @@ export async function PATCH(req: Request, { params }: Params) {
     // payment rows and the whole edit was refused. It also made the last item on
     // an invoice impossible to delete from the form.
     if (lines) {
-        computedLines = lines.map((l) => {
+        let bundleRes: Awaited<ReturnType<typeof resolveAndValidateBundleLines<typeof lines[number]>>>;
+        if (voucherType === "SALE_RETURN") {
+            try {
+                await assertProductsNotBundles(prisma, lines.map((l) => l.productId), "sale return lines");
+            } catch (e) {
+                return handleApiError(e, "Failed bundle validation");
+            }
+            bundleRes = {
+                lines: lines.map((l) => ({
+                    ...l,
+                    kitGroupId: l.kitGroupId ?? null,
+                    bundleId: l.bundleId ?? null,
+                    bundleName: l.bundleName ?? null,
+                    bundleDiscountAmt: Number(l.bundleDiscountAmt ?? 0) || 0,
+                })),
+                snapshotDoc: null,
+            };
+            if (existing.refVoucherId != null) {
+                const origVoucher = await prisma.voucherDetail.findUnique({
+                    where: { id: existing.refVoucherId },
+                    select: { id: true, universalVoucherId: true, bundleSnapshotJson: true },
+                });
+                if (origVoucher?.bundleSnapshotJson) {
+                    const claw = await computeSaleReturnClawBacks(prisma, {
+                        originalId: origVoucher.id,
+                        originalUniversalVoucherId: origVoucher.universalVoucherId,
+                        originalBundleSnapshotJson: origVoucher.bundleSnapshotJson,
+                        returningLines: bundleRes.lines.map((l) => ({
+                            productId: l.productId,
+                            kitGroupId: l.kitGroupId,
+                            qty: l.quantity,
+                        })),
+                        excludeReturnVoucherId: id,
+                    });
+                    effectiveCharges = [
+                        ...effectiveCharges.filter((c) => c.chargeKind !== BUNDLE_CLAWBACK_CHARGE_KIND),
+                        ...claw.charges,
+                    ];
+                }
+            }
+        } else {
+            try {
+                bundleRes = await resolveAndValidateBundleLines(
+                    prisma,
+                    lines,
+                    (body as { bundleSnapshotJson?: VoucherBundleSnapshotDoc | null }).bundleSnapshotJson ?? null,
+                );
+            } catch (e) {
+                return handleApiError(e, "Failed bundle validation");
+            }
+        }
+        resolvedBundleSnapshot = bundleRes.snapshotDoc;
+        computedLines = bundleRes.lines.map((l) => {
             const rate = l.rate ?? 0;
             const oldLine = existingLineByProduct.get(l.productId);
             const productLine = productMetaById.get(l.productId);
             const mrpPaise = l.mrpPaise ?? oldLine?.mrpPaise ?? productLine?.mrpPaise ?? null;
             const savedSalePricePaise = l.savedSalePricePaise ?? oldLine?.savedSalePricePaise ?? productLine?.savedSalePricePaise ?? null;
             if (isPhysicalStock || isBranchTransfer) {
-                return { ...l, rate: 0, mrpPaise, savedSalePricePaise, discountAmt: 0, taxAmount: 0, amount: 0 };
+                return { ...l, rate: 0, mrpPaise, savedSalePricePaise, discountAmt: 0, bundleDiscountAmt: 0, taxAmount: 0, amount: 0 };
             }
             if (isManufacturingJournal) {
-                return { ...l, rate, mrpPaise, savedSalePricePaise, discountAmt: 0, taxAmount: 0, amount: l.quantity * rate };
+                return { ...l, rate, mrpPaise, savedSalePricePaise, discountAmt: 0, bundleDiscountAmt: 0, taxAmount: 0, amount: l.quantity * rate };
             }
+            const manualOrTier = l.discountAmt ?? 0;
+            const bundleDiscountAmt = l.bundleDiscountAmt ?? 0;
             const { discountAmt: lineDiscountAmt, taxAmount, amount } = calcLineTotals({
                 quantity:    l.quantity,
                 rate,
-                discountPct: l.discountPct ?? 0,
-                discountAmt: l.discountAmt ?? 0,
-                taxRate:     l.taxRate    ?? 0,
+                discountPct: bundleDiscountAmt > 0 ? 0 : (l.discountPct ?? 0),
+                discountAmt: manualOrTier > 0 ? manualOrTier + bundleDiscountAmt : bundleDiscountAmt,
+                taxRate:     l.taxRate ?? 0,
             });
-            return { ...l, rate, mrpPaise, savedSalePricePaise, discountAmt: lineDiscountAmt, taxAmount, amount };
+            return { ...l, rate, mrpPaise, savedSalePricePaise, discountAmt: lineDiscountAmt, bundleDiscountAmt, taxAmount, amount };
         });
-        // Tax-bearing charges (services) count at GROSS — net + their GST —
-        // mirroring /api/pos/sale, so totalAmount still balances the re-posted JE.
-        // Reads the EFFECTIVE list, not the request's: a PATCH that rewrites the
-        // items without mentioning charges used to drop every stored charge out
-        // of the total while leaving it in settlementJson, so the re-posted JE
-        // and the payment rows disagreed by exactly the charge.
         const chargesNet = chargesNetTotal(effectiveCharges);
         if (posCtx) {
-            // ── POS: the level discount rides each line, BEFORE tax ──────────
-            // Stored exactly as /api/pos/sale stores it: lines net of their
-            // discount (GST on the reduced value), the discount kept as the
-            // voucher's discountAmt for the "Discount Allowed" leg, and the
-            // subtotal gross of it so the entry still balances. Taking the same
-            // discount off AFTER tax (below) would add its GST back to the bill.
-            const lineDiscount = round2(computedLines.reduce((s, l) => s + l.discountAmt, 0));
+            const lineDiscount = round2(
+                computedLines.reduce((s, l) => s + Math.max(0, l.discountAmt - l.bundleDiscountAmt), 0),
+            );
             const net = calcVoucherTotals(computedLines, shippingAmt ?? Number(existing.shippingAmt), 0, roundOff ?? Number(existing.roundOff), chargesNet);
             if (net.totalAmount < 0) {
                 return NextResponse.json({ error: "Loyalty points cannot come to more than the bill." }, { status: 422 });
@@ -653,6 +735,9 @@ export async function PATCH(req: Request, { params }: Params) {
                         : {}),
                     ...(totals ? totals : {}),
                     ...(newSettlementJson !== undefined ? { settlementJson: newSettlementJson } : {}),
+                    ...(resolvedBundleSnapshot !== undefined
+                        ? { bundleSnapshotJson: resolvedBundleSnapshot ? (resolvedBundleSnapshot as unknown as Prisma.InputJsonValue) : Prisma.DbNull }
+                        : {}),
                 },
             });
             // 5D-4/5D-5/5D-10/5D-12: date + description + party ledger + branch live on the spine.
@@ -688,6 +773,10 @@ export async function PATCH(req: Request, { params }: Params) {
                         savedSalePricePaise: l.savedSalePricePaise ?? null,
                         discountPct: l.discountPct ?? 0,
                         discountAmt: l.discountAmt,
+                        bundleDiscountAmt: l.bundleDiscountAmt ?? 0,
+                        kitGroupId:  l.kitGroupId ?? null,
+                        bundleId:    l.bundleId ?? null,
+                        bundleName:  l.bundleName ?? null,
                         taxRate:     l.taxRate    ?? 0,
                         taxAmount:   l.taxAmount,
                         amount:      l.amount,

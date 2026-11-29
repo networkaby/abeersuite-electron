@@ -8,6 +8,12 @@ import { resolveEffectiveCostMap } from "@/modules/pricing-strategy/lib/resolveC
 import { buildRulesIndex, resolveRedeemCapPct } from "@/modules/loyalty/lib";
 import { barcodeTagPaise, normalizeBarcodeBands } from "@/shared/lib/pricing/barcodePrice";
 import { primaryBarcode } from "@/shared/lib/inventory";
+import {
+    withComputedBundleProducts,
+    type BundleComputableProduct,
+    type BundleDiscountType,
+    type ProductBundleMeta,
+} from "@/modules/inventory/lib/bundles";
 import { parseSince } from "@/shared/lib/prisma/counterMode";
 
 /// Per-product loyalty redeem-cap OVERRIDE (% of the item's value redeemable with
@@ -57,6 +63,7 @@ const PRODUCT_SELECT = {
     requireSaleNote:   true,
     imageUrl:          true,
     attrsJson:         true,
+    weightGrams:       true,
     codes:        { select: { kind: true, value: true }, orderBy: { sortOrder: "asc" as const } },
     groupId:           true,
     categoryId:        true,
@@ -83,14 +90,71 @@ async function enrichProducts(products: ProductRow[], barcodeBands: ReturnType<t
     if (products.length === 0) return [];
 
     const ids = products.map((p) => p.id);
-    const [{ products: taxByProduct }, lastInward, costMap, capMap] = await Promise.all([
+    const [{ products: taxByProduct }, lastInward, costMap, capMap, bundleRows] = await Promise.all([
         resolveProductTaxBatch({ productIds: ids }),
         loadLastInwardCostMap(products.map((p) => ({ id: p.id, stock: p.stock }))),
         resolveEffectiveCostMap(ids),
         loadRedeemCapOverrides(products.map((p) => ({ id: p.id, groupId: p.groupId, categoryId: p.categoryId }))),
+        prisma.invBundle.findMany({
+            where: { productId: { in: ids }, isActive: true },
+            select: {
+                id: true,
+                productId: true,
+                discountType: true,
+                discountValue: true,
+                minKeepPercent: true,
+                isActive: true,
+                lines: {
+                    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+                    select: {
+                        productId: true,
+                        qty: true,
+                        isMandatory: true,
+                        minQty: true,
+                        sortOrder: true,
+                    },
+                },
+            },
+        }),
     ]);
 
-    return products.map((p) => {
+    const bundleMetaByProductId = new Map<number, ProductBundleMeta>(
+        bundleRows.map((b) => [
+            b.productId,
+            {
+                id: b.id,
+                discountType: b.discountType as BundleDiscountType,
+                discountValue: Number(b.discountValue),
+                minKeepPercent: Number(b.minKeepPercent),
+                isActive: b.isActive,
+                lines: b.lines.map((l) => ({
+                    productId: l.productId,
+                    qty: Number(l.qty),
+                    isMandatory: l.isMandatory,
+                    minQty: Number(l.minQty),
+                    sortOrder: l.sortOrder,
+                })),
+            },
+        ]),
+    );
+
+    const presentIds = new Set(ids);
+    const missingCompIds = Array.from(
+        new Set(
+            bundleRows.flatMap((b) => b.lines.map((l) => l.productId)).filter((cid) => !presentIds.has(cid)),
+        ),
+    );
+    const extraComps = missingCompIds.length > 0
+        ? await prisma.invProduct.findMany({
+            where: { id: { in: missingCompIds } },
+            select: { id: true, stock: true, reserved: true, effectiveSalePricePaise: true, weightGrams: true },
+        })
+        : [];
+    const extraCompMap = new Map<number, BundleComputableProduct>(
+        extraComps.map((c) => [c.id, c]),
+    );
+
+    const baseEnriched = products.map((p) => {
         const r = taxByProduct.get(p.id);
         const { protection: _protection, ...pRest } = p;
         return {
@@ -116,8 +180,11 @@ async function enrichProducts(products: ProductRow[], barcodeBands: ReturnType<t
             barcodePricePaise: barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, barcodeBands, p.barcodeManualPaise),
             // O2C available-to-sell = on-hand − reserved (null when untracked).
             availableToSell: p.stock == null ? null : p.stock - (p.reserved ?? 0),
+            bundle: bundleMetaByProductId.get(p.id) ?? null,
         };
     });
+
+    return withComputedBundleProducts(baseEnriched, extraCompMap);
 }
 
 /** Bump whenever PRODUCT_SELECT gains/loses a field — the browser's IndexedDB
@@ -125,7 +192,7 @@ async function enrichProducts(products: ProductRow[], barcodeBands: ReturnType<t
  *  OLD shape (missing the new column) until it happens to get touched. This is
  *  the one part of the stamp that isn't a DB timestamp/count, so it's a manual
  *  version, not something to compute — bump it, don't try to make it clever. */
-const SELECT_SHAPE_VERSION = "2"; // v2: + imageUrl, attrsJson
+const SELECT_SHAPE_VERSION = "3"; // v3: + weightGrams, bundle
 
 /**
  * Fingerprint of everything the enrichment depends on that does NOT live on a
@@ -141,15 +208,17 @@ const SELECT_SHAPE_VERSION = "2"; // v2: + imageUrl, attrsJson
  * backstop for anything still missed.
  */
 async function catalogueStamp(): Promise<string> {
-    const [org, groups, categories, loyalty, codeCount, rates] = await Promise.all([
+    const [org, groups, categories, loyalty, codeCount, rates, bundles] = await Promise.all([
         prisma.orgDefaults.findUnique({ where: { id: 1 }, select: { updatedAt: true } }),
         prisma.invProductGroup.aggregate({ _max: { updatedAt: true } }),
         prisma.invCategory.aggregate({ _max: { updatedAt: true } }),
         prisma.loyaltyEarnRule.aggregate({ _max: { updatedAt: true } }),
         prisma.invProductCode.count(),
         prisma.gstRate.aggregate({ _count: { _all: true }, _max: { id: true }, _sum: { rate: true } }),
+        prisma.invBundle.aggregate({ _count: { _all: true }, _max: { updatedAt: true } }),
     ]);
     const rateCount = `${rates._count._all}/${rates._max.id ?? "-"}/${rates._sum.rate?.toString() ?? "-"}`;
+    const bundleStamp = `${bundles._count._all}/${bundles._max.updatedAt?.toISOString() ?? "-"}`;
     return [
         SELECT_SHAPE_VERSION,
         org?.updatedAt?.toISOString() ?? "-",
@@ -158,6 +227,7 @@ async function catalogueStamp(): Promise<string> {
         loyalty._max.updatedAt?.toISOString() ?? "-",
         codeCount,
         rateCount,
+        bundleStamp,
     ].join("|");
 }
 

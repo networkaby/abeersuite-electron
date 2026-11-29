@@ -30,6 +30,14 @@ import {
 } from "@/modules/loyalty/lib";
 import { loadProtectedProductIds } from "@/modules/retention/lib/protection";
 import { stampWarrantyTerms } from "@/modules/inventory/lib/warrantyStamp";
+import {
+    buildVoucherBundleSnapshotKit,
+    splitBundleDiscountProportional,
+    type BundleDefinitionDTO,
+    type OrderBundleSnapshot,
+    type VoucherBundleSnapshotKit,
+} from "@/modules/inventory/lib/bundles";
+import { loadBundleDefinitionsByProductId } from "@/modules/inventory/lib/bundlesServer";
 
 // POST /api/ecommerce/orders/[id]/invoice
 //
@@ -130,6 +138,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
                                 freeQty: true,
                                 unitPricePaise: true,
                                 tierDiscountPaise: true,
+                                bundleSnapshotJson: true,
                                 product: { select: { name: true, mrpPaise: true, stock: true, groupId: true, categoryId: true } },
                             },
                         },
@@ -149,21 +158,67 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         }
         const accountId = t.accountId;
 
-        // 1+2. Per-line GST back-out + the frozen tier discount as the line's
-        // pre-tax discountAmt (identical math to a POS sale line).
+        // 1+2. Per-line GST back-out + bundle component explosion + frozen tier discount.
+        // Identical math and accounting split to a POS sale (`bundleDiscountAmt`
+        // stays net in Sales revenue; only tier discount posts to Discount Allowed).
+        const fallbackBundleIds = t.order.lines
+            .filter((l) => !l.bundleSnapshotJson && !(l.freeQty > 0))
+            .map((l) => l.productId);
+        const fallbackBundles: Map<number, BundleDefinitionDTO> =
+            fallbackBundleIds.length > 0
+                ? await loadBundleDefinitionsByProductId(prisma, { productIds: fallbackBundleIds, activeOnly: false })
+                : new Map<number, BundleDefinitionDTO>();
+
+        const extraCompIds = new Set<number>();
+        for (const l of t.order.lines) {
+            const snap = l.bundleSnapshotJson as OrderBundleSnapshot | null;
+            if (snap?.lines?.length) {
+                for (const cl of snap.lines) extraCompIds.add(cl.productId);
+            } else {
+                const def = fallbackBundles.get(l.productId);
+                if (def?.lines?.length) {
+                    for (const cl of def.lines) extraCompIds.add(cl.productId);
+                }
+            }
+        }
+        const compMetaRows =
+            extraCompIds.size > 0
+                ? await prisma.invProduct.findMany({
+                      where: { id: { in: Array.from(extraCompIds) } },
+                      select: { id: true, name: true, mrpPaise: true, stock: true, groupId: true, categoryId: true },
+                  })
+                : [];
+        const compMetaMap = new Map(compMetaRows.map((p) => [p.id, p]));
+
         const computedLines: {
-            productId: number; description: string; quantity: number; rate: number;
-            taxRate: number; discountAmt: number; taxAmount: number; amount: number; freeQty: number;
-            savedSalePricePaise: number | null; mrpPaise: number | null;
+            productId: number;
+            description: string;
+            quantity: number;
+            rate: number;
+            taxRate: number;
+            discountAmt: number;
+            bundleDiscountAmt: number;
+            tierDiscAmt: number;
+            taxAmount: number;
+            amount: number;
+            freeQty: number;
+            savedSalePricePaise: number | null;
+            mrpPaise: number | null;
+            kitGroupId: string | null;
+            bundleId: number | null;
+            bundleName: string | null;
+            groupId: number | null;
+            categoryId: number | null;
             product: { stock: number | null } | null;
         }[] = [];
-        for (const l of t.order.lines) {
+        const snapshotKits: VoucherBundleSnapshotKit[] = [];
+
+        for (let lineIdx = 0; lineIdx < t.order.lines.length; lineIdx++) {
+            const l = t.order.lines[lineIdx];
             // Independent FREE-GRANT line (FREE_ITEM / BOGO): zero-price, quantity
             // 0 + freeQty — stock + COGS move (the margin engine counts free units
             // as real cost given away) but the bill math is untouched. POS parity.
             if ((l.freeQty ?? 0) > 0) {
-                // The label falls back to the money-slot coupon (a rule-3
-                // money-grant's line is stamped with its own coupon).
                 computedLines.push({
                     productId: l.productId,
                     description: `FREE · ${t.order.freeCouponCode ?? t.order.couponCode ?? "Offer"}`,
@@ -171,15 +226,171 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
                     rate: 0,
                     taxRate: 0,
                     discountAmt: 0,
+                    bundleDiscountAmt: 0,
+                    tierDiscAmt: 0,
                     taxAmount: 0,
                     amount: 0,
                     freeQty: l.freeQty ?? 0,
                     savedSalePricePaise: null,
                     mrpPaise: l.product?.mrpPaise ?? null,
+                    kitGroupId: null,
+                    bundleId: null,
+                    bundleName: null,
+                    groupId: l.product?.groupId ?? null,
+                    categoryId: l.product?.categoryId ?? null,
                     product: l.product ? { stock: l.product.stock } : null,
                 });
                 continue;
             }
+
+            let snap = l.bundleSnapshotJson as OrderBundleSnapshot | null;
+            if (!snap) {
+                const def = fallbackBundles.get(l.productId);
+                if (def && def.lines.length > 0) {
+                    const compSumPaise = Math.round(
+                        def.lines.reduce((s, cl) => s + cl.qty * cl.unitPriceIncl * 100, 0),
+                    );
+                    const totalDiscPaise = Math.max(0, compSumPaise - l.unitPricePaise);
+                    snap = {
+                        version: 1,
+                        bundleId: def.id,
+                        bundleProductId: def.productId,
+                        bundleName: def.productName,
+                        discountType: def.discountType,
+                        discountValue: def.discountValue,
+                        minKeepPercent: def.minKeepPercent,
+                        componentSumPaisePerSet: compSumPaise,
+                        discountPaisePerSet: totalDiscPaise,
+                        bundlePricePaisePerSet: l.unitPricePaise,
+                        lines: def.lines.map((cl) => ({
+                            productId: cl.productId,
+                            name: cl.name ?? `Product #${cl.productId}`,
+                            sku: cl.sku ?? null,
+                            unit: cl.unit ?? "PCS",
+                            qtyPerSet: cl.qty,
+                            isMandatory: cl.isMandatory,
+                            minQty: cl.minQty,
+                            unitPricePaise: Math.round(cl.unitPriceIncl * 100),
+                            taxRate: cl.taxRate ?? 0,
+                            weightKg: cl.weightKg ?? null,
+                            lengthCm: cl.lengthCm ?? null,
+                            breadthCm: cl.breadthCm ?? null,
+                            heightCm: cl.heightCm ?? null,
+                        })),
+                    };
+                }
+            }
+
+            if (snap && Array.isArray(snap.lines) && snap.lines.length > 0) {
+                const kitGroupId = `kit_shop_${oid}_${lineIdx + 1}`;
+                const setCount = l.quantity;
+                const rawCompEntries = await Promise.all(
+                    snap.lines.map(async (cl) => {
+                        const qty = round2(Number(cl.qtyPerSet) * setCount);
+                        const tax = await resolveProductTax(cl.productId);
+                        const taxable = tax.taxability == null || tax.taxability === "TAXABLE";
+                        const r = taxable ? (tax.gstRate ?? 0) : 0;
+                        const inclUnit = cl.unitPricePaise / 100;
+                        const rate = r > 0 ? inclUnit / (1 + r / 100) : inclUnit;
+                        const grossIncl = round2(qty * inclUnit);
+                        const grossExcl = round2(qty * rate);
+                        const meta = compMetaMap.get(cl.productId);
+                        return { cl, qty, r, inclUnit, rate, grossIncl, grossExcl, meta };
+                    }),
+                );
+
+                const totalBundleDiscIncl = round2((snap.discountPaisePerSet * setCount) / 100);
+                const bundleSplit = splitBundleDiscountProportional(
+                    rawCompEntries.map((e) => ({
+                        productId: e.cl.productId,
+                        grossIncl: e.grossIncl,
+                        grossExcl: e.grossExcl,
+                        taxRate: e.r,
+                    })),
+                    totalBundleDiscIncl,
+                );
+
+                // Also distribute any spend-tier pre-tax discount proportionally over net pre-tax goods
+                const tierTotalExcl = round2((l.tierDiscountPaise ?? 0) / 100);
+                const postBundleBases = rawCompEntries.map((e, i) =>
+                    Math.max(0, round2(e.grossExcl - (bundleSplit[i]?.discountExcl ?? 0))),
+                );
+                const baseSum = postBundleBases.reduce((s, b) => s + b, 0);
+                let lastPositiveIdx = -1;
+                postBundleBases.forEach((b, i) => {
+                    if (b > 0) lastPositiveIdx = i;
+                });
+                let allocatedTier = 0;
+
+                const kitDefLines = rawCompEntries.map((e) => ({
+                    productId: e.cl.productId,
+                    name: e.meta?.name ?? e.cl.name,
+                    qty: e.cl.qtyPerSet,
+                    isMandatory: e.cl.isMandatory,
+                    minQty: e.cl.minQty,
+                    unitPriceIncl: e.inclUnit,
+                    taxRate: e.r,
+                }));
+                const kitSnap = buildVoucherBundleSnapshotKit(
+                    kitGroupId,
+                    {
+                        id: snap.bundleId,
+                        productId: snap.bundleProductId,
+                        productName: snap.bundleName,
+                        discountType: snap.discountType,
+                        discountValue: snap.discountValue,
+                        minKeepPercent: snap.minKeepPercent,
+                        isActive: true,
+                        lines: kitDefLines,
+                    },
+                    setCount,
+                );
+                snapshotKits.push(kitSnap);
+
+                for (let i = 0; i < rawCompEntries.length; i++) {
+                    const e = rawCompEntries[i];
+                    const bundleDiscountAmt = round2(bundleSplit[i]?.discountExcl ?? 0);
+                    let tierDiscAmt = 0;
+                    if (tierTotalExcl > 0 && baseSum > 0 && i <= lastPositiveIdx && postBundleBases[i] > 0) {
+                        tierDiscAmt =
+                            i === lastPositiveIdx
+                                ? round2(Math.max(0, tierTotalExcl - allocatedTier))
+                                : round2((tierTotalExcl * postBundleBases[i]) / baseSum);
+                        allocatedTier = round2(allocatedTier + tierDiscAmt);
+                    }
+                    const discountAmt = round2(bundleDiscountAmt + tierDiscAmt);
+                    const { taxAmount, amount } = calcLineTotals({
+                        quantity: e.qty,
+                        rate: e.rate,
+                        discountPct: 0,
+                        discountAmt,
+                        taxRate: e.r,
+                    });
+                    computedLines.push({
+                        productId: e.cl.productId,
+                        description: e.meta?.name ?? e.cl.name ?? `Product #${e.cl.productId}`,
+                        quantity: e.qty,
+                        rate: e.rate,
+                        taxRate: e.r,
+                        discountAmt,
+                        bundleDiscountAmt,
+                        tierDiscAmt,
+                        taxAmount,
+                        amount,
+                        freeQty: 0,
+                        savedSalePricePaise: e.cl.unitPricePaise,
+                        mrpPaise: e.meta?.mrpPaise ?? e.cl.unitPricePaise,
+                        kitGroupId,
+                        bundleId: snap.bundleId,
+                        bundleName: snap.bundleName,
+                        groupId: e.meta?.groupId ?? null,
+                        categoryId: e.meta?.categoryId ?? null,
+                        product: e.meta ? { stock: e.meta.stock } : null,
+                    });
+                }
+                continue;
+            }
+
             const tax = await resolveProductTax(l.productId);
             const taxable = tax.taxability == null || tax.taxability === "TAXABLE";
             const r = taxable ? (tax.gstRate ?? 0) : 0;
@@ -196,6 +407,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
                 rate,
                 taxRate: r,
                 discountAmt,
+                bundleDiscountAmt: 0,
+                tierDiscAmt: discountAmt,
                 taxAmount,
                 amount,
                 freeQty: 0,
@@ -203,6 +416,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
                 // printed receipt can show the same price-benefit rows as POS.
                 savedSalePricePaise: l.unitPricePaise,
                 mrpPaise: l.product?.mrpPaise ?? null,
+                kitGroupId: null,
+                bundleId: null,
+                bundleName: null,
+                groupId: l.product?.groupId ?? null,
+                categoryId: l.product?.categoryId ?? null,
                 product: l.product ? { stock: l.product.stock } : null,
             });
         }
@@ -290,18 +508,19 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         ];
         const chargesNet = extraCharges.reduce((s, c) => s + c.amount, 0);
 
-        // POS-style totals: lines are NET of the tier discount; subtotal is
-        // stored GROSS of it so the engine posts the Discount Allowed leg.
-        const tierPretaxDiscount = round2(computedLines.reduce((s, l) => s + l.discountAmt, 0));
+        // POS-style totals: lines are NET of bundle + tier discounts; subtotal is
+        // stored NET of bundle discount and GROSS of tier discount so Discount
+        // Allowed tracks only tier/bill discounts while Sales stays net of bundle.
+        const tierPretaxDiscount = round2(computedLines.reduce((s, l) => s + l.tierDiscAmt, 0));
         const netTotals = calcVoucherTotals(computedLines, shipping, 0, 0, chargesNet);
         const subtotal = round2(netTotals.subtotal + tierPretaxDiscount);
         const taxAmount = netTotals.taxAmount;
         // The customer already PAID the order's frozen paise total — snap any
-        // float-recompute crumb (≤5p) onto the Round Off leg so the invoice
-        // total equals the paid amount exactly and the AR nets to zero.
+        // float-recompute crumb (including bundle component splits) onto Round Off
+        // so the invoice total equals the paid amount and AR nets to zero.
         const paidTotal = ((t.order.totalPaise ?? 0) + (t.order.shippingChargePaise ?? 0)) / 100;
         const crumb = round2(paidTotal - netTotals.totalAmount);
-        const roundOff = Math.abs(crumb) <= 0.05 ? crumb : 0;
+        const roundOff = Math.abs(crumb) <= 0.5 ? crumb : 0;
         const totalAmount = calcVoucherTotals(computedLines, shipping, 0, roundOff, chargesNet).totalAmount;
 
         const addr = (t.order.shippingAddress ?? {}) as Record<string, unknown>;
@@ -341,14 +560,16 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             // lines are dropped too (POS parity — protected products neither earn
             // nor redeem). Map first (keeps the computedLines index), then filter.
             const protectedProductIds = await loadProtectedProductIds(prisma);
-            earnLines = noDiscountFlag ? [] : t.order.lines
-                .map((l, i) => ({
-                    productId: l.productId,
-                    groupId: l.product?.groupId ?? null,
-                    categoryId: l.product?.categoryId ?? null,
-                    goods: computedLines[i].quantity * computedLines[i].rate,
-                }))
-                .filter((line) => !protectedProductIds.has(line.productId));
+            earnLines = noDiscountFlag
+                ? []
+                : computedLines
+                      .filter((l) => l.quantity > 0 && !protectedProductIds.has(l.productId))
+                      .map((l) => ({
+                          productId: l.productId,
+                          groupId: l.groupId,
+                          categoryId: l.categoryId,
+                          goods: Math.max(0, round2(l.quantity * l.rate - l.bundleDiscountAmt)),
+                      }));
             rulesIndex = buildRulesIndex(rules.map((r) => ({ ...r, multiplier: Number(r.multiplier), redeemCapPct: r.redeemCapPct == null ? null : Number(r.redeemCapPct) })));
             taxonomyMaps = {
                 groupParent: new Map(groups.map((g) => [g.id, g.parentId])),
@@ -405,6 +626,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
                         [{ accountId, amount: totalAmount, method: null, reference: null }],
                         extraCharges,
                     ),
+                    ...(snapshotKits.length > 0
+                        ? { bundleSnapshotJson: { version: 1, kits: snapshotKits } as unknown as Prisma.InputJsonValue }
+                        : {}),
                 },
             });
             await tx.voucherInventoryLine.createMany({
@@ -422,6 +646,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
                     freeQty:     l.freeQty,
                     mrpPaise:            l.mrpPaise,
                     savedSalePricePaise: l.savedSalePricePaise,
+                    bundleDiscountAmt:   l.bundleDiscountAmt,
+                    kitGroupId:          l.kitGroupId,
+                    bundleId:            l.bundleId,
+                    bundleName:          l.bundleName,
                 }))),
             });
 

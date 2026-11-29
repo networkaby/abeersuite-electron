@@ -112,6 +112,7 @@ const TRANSACTION_TABLES = [
 const INVENTORY_MASTERS = [
     "InvStockLedger", "VoucherInventoryLine", "VoucherDetail",  // re-listed defensively
     "InvBomLine", "InvBom",
+    "InvBundleLine", "InvBundle",
     "inv_product_branches",
     "InvProduct",
     "InvAttributeMaster",

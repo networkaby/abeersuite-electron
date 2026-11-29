@@ -43,6 +43,7 @@
 
 import axios from "axios";
 import { localDb, type LocalProductRow } from "@/shared/lib/browser/localDb";
+import { withComputedBundleProducts } from "@/modules/inventory/lib/bundles";
 
 /** The single `productMeta` row holding catalogue-wide sync state. */
 const META_KEY = "catalogue";
@@ -92,7 +93,7 @@ async function readRows<T extends Row>(): Promise<T[]> {
     const db = localDb();
     if (!db) return [];
     const rows = (await db.products.toArray()) as T[];
-    return rows.sort(byName);
+    return withComputedBundleProducts(rows as Array<T & { id: number }>).sort(byName) as T[];
 }
 
 /** Cached rows for an immediate first paint, or null when there is nothing usable. */
@@ -160,7 +161,7 @@ async function replaceAll<T extends Row>(
     meta: { computedAt: string; stamp: string; count: number },
 ): Promise<T[]> {
     const db = localDb();
-    if (!db) return [...products].sort(byName);   // no IndexedDB — serve in-memory
+    if (!db) return withComputedBundleProducts(products as Array<T & { id: number }>).sort(byName) as T[];   // no IndexedDB — serve in-memory
     await db.transaction("rw", db.products, db.productMeta, async () => {
         await db.products.clear();
         await db.products.bulkPut(products as LocalProductRow[]);

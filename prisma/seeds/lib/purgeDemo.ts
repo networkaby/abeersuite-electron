@@ -8,7 +8,7 @@
 // are pinned by RESTRICT foreign keys —
 //   Person / Company  ← Account.personId, Ticket.personId, TicketRepair.personId
 //   InvProduct        ← VoucherInventoryLine.productId, InvStockLedger.productId,
-//                       TicketRepair.productId, InvBom (BomOutput / BomConsume)
+//                       TicketRepair.productId, InvBom (BomOutput / BomConsume), InvBundle / InvBundleLine
 // and the party ledgers themselves are pinned by UniversalVoucher.accountId /
 // VoucherGlLine.accountId. Postgres will refuse the DELETE while those rows
 // exist, so the books reset either way.
@@ -72,6 +72,7 @@ export const TRANSACTION_TABLES = [
     "PersonPortalCredential",
     // RESTRICT FK to InvProduct (BomOutput / BomConsume) — must precede the product purge.
     "InvBomLine", "InvBom",
+    "InvBundleLine", "InvBundle",
 ];
 
 /** Wipe every transaction row. Shared prerequisite for both demo cleaners. */

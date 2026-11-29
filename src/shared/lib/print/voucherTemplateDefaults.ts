@@ -289,6 +289,13 @@ export function isPaperFormat(value: string): value is PaperFormat {
     return (PAPER_FORMATS as readonly string[]).includes(value);
 }
 
+export const BUNDLE_PRINT_MODES = ["HEADING", "SET_ONLY"] as const;
+export type BundlePrintMode = (typeof BUNDLE_PRINT_MODES)[number];
+
+export function isBundlePrintMode(value: string): value is BundlePrintMode {
+    return (BUNDLE_PRINT_MODES as readonly string[]).includes(value);
+}
+
 // Per-kind default paper. POS prints on the counter thermal printer; every
 // other kind defaults to a formal A4 invoice. Admin can flip either via the
 // settings page.
@@ -499,6 +506,7 @@ export interface VoucherTemplateDefaults {
     // Salary slip: the month's attendance accounted day by day. Ignored by every other kind.
     showAttendance: boolean;         showAttendanceThermal: boolean;
     showCommission: boolean;         showCommissionThermal: boolean;
+    bundlePrintMode: BundlePrintMode; bundlePrintModeThermal: BundlePrintMode;
     termsText: string;
     footerLine: string;
     signatureLabel: string;
@@ -556,6 +564,7 @@ export function buildVoucherTemplateDefaults(kind: VoucherTemplateKind): Voucher
         showFindings: true,                              showFindingsThermal: true,
         showAttendance: true,                            showAttendanceThermal: true,
         showCommission: true,                            showCommissionThermal: true,
+        bundlePrintMode: "HEADING",                      bundlePrintModeThermal: "HEADING",
         termsText: TERMS_TEXT_BY_KIND[kind] ?? "",
         footerLine: FOOTER_LINE_BY_KIND[kind] ?? "Thank you · Visit again",
         signatureLabel: SIGNATURE_LABEL_BY_KIND[kind] ?? "Authorised Signatory",
@@ -634,6 +643,7 @@ export type VoucherPrintTemplateRow = {
     showFindings?: boolean | null;            showFindingsThermal?: boolean | null;
     showAttendance?: boolean | null;          showAttendanceThermal?: boolean | null;
     showCommission?: boolean | null;          showCommissionThermal?: boolean | null;
+    bundlePrintMode?: string | null;          bundlePrintModeThermal?: string | null;
     termsText: string; footerLine: string; signatureLabel: string;
     disclaimerLine?: string | null; // guards the window before `prisma db push` adds the column
     defaultPaper: string; paperWidthMm: number; fontFamily: string; fontSizePx: number;
@@ -717,6 +727,8 @@ export function rowToVoucherTemplateDefaults(row: VoucherPrintTemplateRow): Vouc
         showAttendanceThermal:    row.showAttendanceThermal    ?? f.showAttendanceThermal,
         showCommission:           row.showCommission           ?? f.showCommission,
         showCommissionThermal:    row.showCommissionThermal    ?? f.showCommissionThermal,
+        bundlePrintMode:          row.bundlePrintMode && isBundlePrintMode(row.bundlePrintMode) ? row.bundlePrintMode : f.bundlePrintMode,
+        bundlePrintModeThermal:   row.bundlePrintModeThermal && isBundlePrintMode(row.bundlePrintModeThermal) ? row.bundlePrintModeThermal : f.bundlePrintModeThermal,
         termsText:      row.termsText,
         footerLine:     row.footerLine,
         signatureLabel: row.signatureLabel,
@@ -762,5 +774,6 @@ export function resolveTemplateForFormat(
         showFindings:      t.showFindingsThermal,
         showAttendance:    t.showAttendanceThermal,
         showCommission:    t.showCommissionThermal,
+        bundlePrintMode:   t.bundlePrintModeThermal,
     };
 }

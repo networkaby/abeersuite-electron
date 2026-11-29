@@ -20,7 +20,7 @@ export function parseAmt(s: string): number {
  *  which the PATCH checks every figure here against. */
 export type EditBill = {
     /** The saved lines, in order, with the level discount each carried (₹, before GST). */
-    lines: { productId: number; qty: number; unitPrice: number; discountAmt: number }[];
+    lines: { productId: number; qty: number; unitPrice: number; discountAmt: number; bundleDiscountAmt?: number }[];
     shippingAmt: number;
     /** Saved round-off — kept while the bill comes to what it was. */
     roundOff: number;

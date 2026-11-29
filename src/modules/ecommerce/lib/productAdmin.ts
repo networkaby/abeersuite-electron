@@ -267,6 +267,7 @@ export function readShopDraft(raw: unknown): ShopDraft | null {
 }
 
 import { invProductToPublic, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import type { ShopBundleOverride } from "@/modules/inventory/lib/bundlesServer";
 import { barcodeTagPaise, type BarcodeBand } from "@/shared/lib/pricing/barcodePrice";
 import { readPhotoChecklist, type PhotoChecklist, type PhotoSuggestion } from "@/modules/ecommerce/lib/photoChecklist";
 
@@ -336,10 +337,11 @@ export function invProductToAdmin(
         codes?: { kind: string; value: string }[];
         collections?: { categoryId: number; category: { name: string } }[];
     },
-    bands?: BarcodeBand[]
+    bands?: BarcodeBand[],
+    bundle?: ShopBundleOverride,
 ): ShopProductAdmin {
     // No bands → editable `pricePaise` keeps the effective price (round-trip safe).
-    const pub = invProductToPublic(p);
+    const pub = invProductToPublic(p, bundle ? { bundle } : undefined);
     return {
         ...pub,
         // "Category" here IS the office product group, renamed for the shop on
@@ -352,7 +354,7 @@ export function invProductToAdmin(
         // lives in invProductToPublic + loadShopGroupRoots.
         category: p.shopCategory ?? p.group?.name ?? "",
         sku: p.sku,
-        stock: p.stock,
+        stock: bundle ? bundle.stock : p.stock,
         lowStockThreshold: p.lowStockThreshold,
         isActive: p.isActive,
         isListedInShop: p.isListedInShop,
@@ -370,7 +372,7 @@ export function invProductToAdmin(
         groupId: p.groupId,
         brandId: p.brandId,
         warrantyTermId: p.warrantyTermId,
-        weightGrams: p.weightGrams ?? null,
+        weightGrams: bundle ? (bundle.weightGrams ?? p.weightGrams ?? null) : (p.weightGrams ?? null),
         lengthCm: p.lengthCm ?? null,
         breadthCm: p.breadthCm ?? null,
         heightCm: p.heightCm ?? null,
@@ -378,7 +380,11 @@ export function invProductToAdmin(
         groupName: p.group?.name ?? null,
         shopCategory: p.shopCategory,
         savedSalePricePaise: p.savedSalePricePaise,
-        barcodePricePaise: bands ? barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) : null,
+        barcodePricePaise: bundle
+            ? bundle.pricePaise
+            : bands
+              ? barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise)
+              : null,
         codes: p.codes ?? [],
         photoChecklist: readPhotoChecklist(p.photoChecklistJson),
     };
@@ -388,8 +394,9 @@ export function invProductToAdmin(
 export function withShopDraft(
     p: InvProduct & Parameters<typeof invProductToAdmin>[0],
     bands?: BarcodeBand[],
+    bundle?: ShopBundleOverride,
 ): ShopProductAdmin {
-    return { ...invProductToAdmin(p, bands), shopDraft: draftOf(p) };
+    return { ...invProductToAdmin(p, bands, bundle), shopDraft: draftOf(p) };
 }
 
 

@@ -25,6 +25,11 @@ export const lineSchema = z.object({
     // floor — every discount stops there (priceFloor.ts). The floor itself is
     // read from the DB. Absent = no wall (edited / converted line, old counter).
     applyFloor: z.boolean().optional(),
+    // Bundle metadata (for exploded virtual kit lines). Server re-evaluates rule & discount.
+    kitGroupId: z.string().trim().max(80).nullish(),
+    bundleId: z.number().int().positive().nullish(),
+    bundleName: z.string().trim().max(200).nullish(),
+    bundleDiscountAmt: z.number().min(0).nullish(),
 });
 
 export const paymentSchema = z.object({
@@ -129,6 +134,7 @@ export const createSchema = z.object({
     // committed and its reply was lost: answered "already saved", never billed
     // again. Optional so a counter older than the key still bills.
     requestKey: z.string().trim().min(8).max(100).optional(),
+    bundleSnapshotJson: z.unknown().nullish(),
 }).refine((d) => d.lines.length + d.services.length >= 1, {
     message: "At least one line item or service required",
     path: ["lines"],

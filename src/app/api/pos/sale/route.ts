@@ -7,6 +7,8 @@ import { requirePosVoucher } from "@/shared/lib/auth/permissions";
 import { cleanLineNote } from "@/shared/lib/print/lineDescription";
 import { invNextRef, calcVoucherTotals, calcLineTotals, resolveShippingGstRate } from "@/modules/inventory/lib/stock";
 import { recordStockMovementsBatch } from "@/modules/inventory/lib/stockMovement";
+import { BundleGuardError, type VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
+import { resolveAndValidateBundleLines } from "@/modules/inventory/lib/bundlesServer";
 import { recomputePricesForProducts } from "@/modules/pricing-strategy/lib/recomputePrices";
 import { saleToSpec } from "@/modules/accountancy/lib/voucherMappers";
 import { buildSettlementJson, type ChargeInput } from "@/shared/lib/accountancy/settlement";
@@ -263,14 +265,33 @@ export async function POST(req: Request) {
     const shippingGstRate = body.shippingAmt > 0 ? resolveShippingGstRate(shippingRateLines) : 0;
     const shippingTaxAmt = (body.shippingAmt * shippingGstRate) / (100 + shippingGstRate);
 
+    // ── Resolve & validate exploded bundle lines ─────────────────────────────
+    let bundleRes: Awaited<ReturnType<typeof resolveAndValidateBundleLines<typeof body.lines[number]>>>;
+    try {
+        bundleRes = await resolveAndValidateBundleLines(
+            prisma,
+            body.lines,
+            (body.bundleSnapshotJson as VoucherBundleSnapshotDoc | null | undefined) ?? null,
+        );
+    } catch (e) {
+        if (e instanceof BundleGuardError) {
+            return NextResponse.json({ error: e.message }, { status: e.statusCode });
+        }
+        throw e;
+    }
+    const lineBundleDisc = bundleRes.lines.map((l) => l.bundleDiscountAmt);
+
     // ── Validate line items + payment totals ──────────────────────────────
-    // goodsValue = pre-tax goods (Σ qty × unit price). grossTaxAmount = the tag GST
-    // before any tier discount — drives the loyalty floors + coupon-stacking math.
-    const goodsValue = body.lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0);
-    const grossTaxAmount = body.lines.reduce((s, l) => s + (l.quantity * l.unitPrice * l.taxRate) / 100, 0);
+    // goodsValue = pre-tax goods (after bundle discount). grossTaxAmount = tag GST
+    // after bundle discount, before any spend-tier discount.
+    const goodsValue = body.lines.reduce((s, l, i) => s + Math.max(0, l.quantity * l.unitPrice - lineBundleDisc[i]), 0);
+    const grossTaxAmount = body.lines.reduce(
+        (s, l, i) => s + calcLineTotals({ quantity: l.quantity, rate: l.unitPrice, discountPct: 0, discountAmt: lineBundleDisc[i], taxRate: l.taxRate }).taxAmount,
+        0,
+    );
 
     // ── Spend-tier discount + lowest-price wall (saleSteps.ts) ─────────────
-    const tier = await priceFloorAndTier(body);
+    const tier = await priceFloorAndTier(body, lineBundleDisc);
     if (refused(tier)) return tier.response;
     const { costExclById, protectedProductIds, lineFloorExcl, floorRoom, lineTierDiscExclRaw, tierDiscount } = tier;
 
@@ -366,15 +387,20 @@ export async function POST(req: Request) {
         const tax = await loadTaxonomy();
         // Coupon lines carry NO cost — PERCENT coupons discount the SALE value,
         // so cost never reaches the customer math (cost is a business secret).
-        couponLines = body.lines.map((l) => ({
-            productId: l.productId,
-            groupId: tax.get(l.productId)?.groupId ?? null,
-            categoryId: tax.get(l.productId)?.categoryId ?? null,
-            brandId: tax.get(l.productId)?.brandId ?? null,
-            qty: l.quantity, unitPrice: l.unitPrice,
-            // Discount-protected lines never match a coupon (see couponMath).
-            protected: protectedProductIds.has(l.productId),
-        }));
+        couponLines = bundleRes.lines.map((l, i) => {
+            const bDisc = lineBundleDisc[i] ?? 0;
+            const netUnit = l.quantity > 0 ? Math.max(0, l.unitPrice - bDisc / l.quantity) : l.unitPrice;
+            return {
+                productId: l.productId,
+                groupId: tax.get(l.productId)?.groupId ?? null,
+                categoryId: tax.get(l.productId)?.categoryId ?? null,
+                brandId: tax.get(l.productId)?.brandId ?? null,
+                qty: l.quantity,
+                unitPrice: netUnit,
+                // Discount-protected lines never match a coupon (see couponMath).
+                protected: protectedProductIds.has(l.productId),
+            };
+        });
         couponInput = {
             accountId: isIdentified ? customerAccountId : null,
             lines: couponLines,
@@ -564,7 +590,7 @@ export async function POST(req: Request) {
             quantity: l.quantity,
             unitPrice: l.unitPrice,
             taxRate: l.taxRate,
-            tierDiscExcl: round2(lineTierDiscAfterCoupon[i]),
+            tierDiscExcl: round2(lineBundleDisc[i] + lineTierDiscAfterCoupon[i]),
             costExcl: costExclById.get(l.productId) ?? null,
             protected: protectedProductIds.has(l.productId),
             rule: ruleForGroup(groupPricing, tax.get(l.productId)?.groupId ?? null),
@@ -575,8 +601,9 @@ export async function POST(req: Request) {
     const mdr = await mdrStep({ body, payAcctById, lineRebateExcl, protectedProductIds });
     if (refused(mdr)) return mdr.response;
     const { lineRates } = mdr;
-    const computedLines: ComputedLine[] = body.lines.map((l, i) => {
-        const discountAmt = round2(lineTierDiscAfterCoupon[i]);
+    const computedLines: ComputedLine[] = bundleRes.lines.map((l, i) => {
+        const bundleDiscountAmt = round2(lineBundleDisc[i]);
+        const discountAmt = round2(bundleDiscountAmt + lineTierDiscAfterCoupon[i]);
         const unitPrice = lineRates?.[i] ?? rebatedRate(l.unitPrice, l.quantity, lineRebateExcl[i]);
         const { taxAmount: lineTax, amount } = calcLineTotals({
             quantity: l.quantity, rate: unitPrice, discountPct: 0, discountAmt, taxRate: l.taxRate,
@@ -589,9 +616,13 @@ export async function POST(req: Request) {
             freeQty: 0,
             unitPrice,
             taxRate: l.taxRate,
-            // Per-line spend-tier discount (pre-tax); discountPct is the configured
+            // Per-line bundle + spend-tier discount (pre-tax); discountPct is the configured
             // tier % (record only — the displayed % is derived synthetically).
             discountAmt,
+            bundleDiscountAmt,
+            kitGroupId: l.kitGroupId,
+            bundleId: l.bundleId,
+            bundleName: l.bundleName,
             discountPct: body.discountPct,
             taxAmount: lineTax,
             amount,
@@ -605,7 +636,7 @@ export async function POST(req: Request) {
     // the same line does not eat into it.
     const groupRebateIncl = body.lines.reduce((s, l, i) => {
         if (lineRebateExcl[i] <= 0) return s;
-        const lineAt = (rate: number) => calcLineTotals({ quantity: l.quantity, rate, discountPct: 0, discountAmt: round2(lineTierDiscAfterCoupon[i]), taxRate: l.taxRate }).amount;
+        const lineAt = (rate: number) => calcLineTotals({ quantity: l.quantity, rate, discountPct: 0, discountAmt: round2(lineBundleDisc[i] + lineTierDiscAfterCoupon[i]), taxRate: l.taxRate }).amount;
         return s + lineAt(l.unitPrice) - lineAt(rebatedRate(l.unitPrice, l.quantity, lineRebateExcl[i]));
     }, 0);
     // Free-grant lines (zero-price, stock moves) — saleSteps.ts.
@@ -652,7 +683,9 @@ export async function POST(req: Request) {
     //   Cr GST = net taxAmount              (recomputed on the discounted base)
     // and totalAmount = subtotal + shipping − discountAmt + roundOff + chargesNet
     // still reconciles because the lines already carry the netting.
-    const tierPretaxDiscount = round2(computedLines.reduce((s, l) => s + l.discountAmt, 0));
+    const tierPretaxDiscount = round2(
+        computedLines.reduce((s, l) => s + Math.max(0, l.discountAmt - (l.bundleDiscountAmt ?? 0)), 0),
+    );
     const netTotals = calcVoucherTotals(
         computedLines,           // already NET of the per-line tier discount
         body.shippingAmt,
@@ -855,6 +888,9 @@ export async function POST(req: Request) {
                         loyaltyRates: loyaltyEnabled ? loyaltyRates : null,
                         couponCode: couponCharge ? (body.couponCode?.trim() || "auto") : null,
                     }),
+                    bundleSnapshotJson: bundleRes.snapshotDoc
+                        ? (bundleRes.snapshotDoc as unknown as Prisma.InputJsonValue)
+                        : Prisma.DbNull,
                 },
             });
             // Phase 5 5C: goods lines hang off the spine.
@@ -870,8 +906,12 @@ export async function POST(req: Request) {
                     freeQty: l.freeQty > 0 ? l.freeQty : null,
                     rate: l.unitPrice,
                     taxRate: l.taxRate,
-                    // Per-line spend-tier discount (pre-tax) — netted into amount/tax.
+                    // Per-line bundle + spend-tier discount (pre-tax) — netted into amount/tax.
                     discountAmt: l.discountAmt,
+                    bundleDiscountAmt: l.bundleDiscountAmt ?? 0,
+                    kitGroupId: l.kitGroupId ?? null,
+                    bundleId: l.bundleId ?? null,
+                    bundleName: l.bundleName ?? null,
                     discountPct: l.discountPct,
                     taxAmount: l.taxAmount,
                     amount: l.amount,

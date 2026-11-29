@@ -7,6 +7,7 @@ import { handleApiError } from "@/shared/lib/api";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { productOpeningValue } from "@/modules/inventory/lib/stockValue";
 import { recomputeProductStock } from "@/modules/inventory/lib/stockMovement";
+import { assertProductsNotBundles } from "@/modules/inventory/lib/bundlesServer";
 import { openingBranchForSave } from "@/modules/inventory/lib/liveStock";
 import { requireWritableBranchId } from "@/shared/lib/auth/activeBranch";
 import { auth } from "@/auth";
@@ -36,6 +37,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const opening = { openingStock: data.qty, openingRate: data.rate };
 
     try {
+        await assertProductsNotBundles(prisma, [Number(id)], "opening stock");
         // Editing the opening moves the saved total by the change in the opening,
         // not to the opening itself — rebuilt from the ledger, same transaction.
         const session = await auth();

@@ -4,6 +4,7 @@ import { isVoucherDateError } from "@/shared/lib/accountancy/booksPeriodServer";
 import { BranchAccessError } from "@/shared/lib/auth/activeBranch";
 import { branchAccessResponse } from "./branchAccessResponse";
 import { PhoneFormatError } from "@/shared/lib/format/phone";
+import { BundleGuardError } from "@/modules/inventory/lib/bundles";
 
 /**
  * The answer for an error the app KNOWS — the user's situation, not a fault — or
@@ -43,6 +44,9 @@ export function knownApiError(e: unknown): NextResponse | null {
     // the user's typing, not a fault — 400 with the rule spelled out.
     if (e instanceof PhoneFormatError) {
         return NextResponse.json({ error: e.message, field: "phone" }, { status: 400 });
+    }
+    if (e instanceof BundleGuardError) {
+        return NextResponse.json({ error: e.message }, { status: e.statusCode });
     }
     return null;
 }

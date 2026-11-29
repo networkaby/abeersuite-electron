@@ -60,6 +60,10 @@ export default function ProductListRow({ product, className }: { product: ShopPr
                     <Badge className="absolute left-3 top-3 rounded-md shadow-sm" variant="secondary">
                         {product.badge}
                     </Badge>
+                ) : product.isBundle ? (
+                    <Badge className="absolute left-3 top-3 rounded-md shadow-sm" variant="secondary">
+                        Bundle ({product.bundleItems?.length ?? 0} items)
+                    </Badge>
                 ) : null}
             </div>
 
@@ -105,6 +109,15 @@ export default function ProductListRow({ product, className }: { product: ShopPr
                 </div>
 
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{product.category}</p>
+                {product.isBundle ? (
+                    <p className={cn("text-xs font-medium", product.orderable ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>
+                        {product.stockStatus === "in_stock"
+                            ? "In stock"
+                            : product.stockStatus === "backorder"
+                              ? "Available on backorder"
+                              : "Out of stock"}
+                    </p>
+                ) : null}
 
                 <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-2">
                     <div className="flex flex-wrap items-baseline gap-2">
@@ -114,7 +127,11 @@ export default function ProductListRow({ product, className }: { product: ShopPr
                                 <span className="text-sm text-muted-foreground line-through tabular-nums">
                                     {formatRupeesFromPaise(product.mrpPaise)}
                                 </span>
-                                {discountPct ? (
+                                {product.isBundle && product.bundleSavePaise && product.bundleSavePaise > 0 ? (
+                                    <Badge variant="outline" className="text-emerald-700 dark:text-emerald-400 border-emerald-500/40">
+                                        Save {formatRupeesFromPaise(product.bundleSavePaise)}
+                                    </Badge>
+                                ) : discountPct ? (
                                     <Badge variant="outline" className="text-emerald-700 dark:text-emerald-400 border-emerald-500/40">
                                         Save {discountPct}%
                                     </Badge>

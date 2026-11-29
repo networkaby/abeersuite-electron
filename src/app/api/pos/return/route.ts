@@ -26,7 +26,9 @@
 // Replaces the legacy three-table flow (Invoice negative credit-note +
 // manual JE + parallel InvVoucher) — see Layer 2c of the plan.
 
-import { returnedQtyByProduct } from "@/modules/accountancy/lib/saleReturnGuard";
+import { lineReturnKey, returnedSummaryForSale } from "@/modules/accountancy/lib/saleReturnGuard";
+import { computeSaleReturnClawBacks } from "@/modules/inventory/lib/bundlesServer";
+import { round2 } from "@/modules/inventory/lib/bundles";
 import { lockVoucher } from "@/modules/accountancy/lib/voucherLifecycle";
 import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import { Prisma } from "@/generated/prisma/client";
@@ -110,11 +112,22 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: "Voucher has no customer account linked" }, { status: 400 });
         }
 
-        // ── Already-returned qty per product ─────────────────────────────────
-        // POS merges same-product cart lines into one line per sale, so a
-        // product appears on at most one line per original voucher — matching
-        // prior SALE_RETURNs back to this original by productId is unambiguous.
-        const alreadyReturnedByProduct = await returnedQtyByProduct(db, original.id);
+        // ── Already-returned qty per line `(productId, kitGroupId)` ───────────
+        const priorSummary = await returnedSummaryForSale(db, original.id);
+        const origHasKits = originalLines.some((l) => l.kitGroupId != null);
+        const origDupCounts = new Map<number, number>();
+        for (const ol of originalLines) origDupCounts.set(ol.productId, (origDupCounts.get(ol.productId) ?? 0) + 1);
+        const returnedForOrigLine = (
+            summary: Awaited<ReturnType<typeof returnedSummaryForSale>>,
+            ol: (typeof originalLines)[number],
+        ) => {
+            const k = lineReturnKey(ol.productId, ol.kitGroupId);
+            if (summary.byKey.has(k)) return summary.byKey.get(k) ?? 0;
+            if (!origHasKits && (origDupCounts.get(ol.productId) ?? 0) === 1) {
+                return summary.byProduct.get(ol.productId) ?? 0;
+            }
+            return 0;
+        };
 
         // ── Validate return lines ─────────────────────────────────────────────
         const lineMap = new Map(originalLines.map((l) => [l.id, l]));
@@ -122,7 +135,7 @@ export async function POST(req: Request) {
         for (const rl of data.lines) {
             const orig = lineMap.get(rl.invoiceLineId);
             if (!orig) return NextResponse.json({ error: `Line ${rl.invoiceLineId} not found on this voucher` }, { status: 400 });
-            const alreadyReturned = alreadyReturnedByProduct.get(orig.productId) ?? 0;
+            const alreadyReturned = returnedForOrigLine(priorSummary, orig);
             const remaining = Number(orig.quantity) - alreadyReturned;
             if (rl.qty > remaining) {
                 return NextResponse.json({ error: `Return qty ${rl.qty} exceeds remaining returnable qty ${remaining} on line "${orig.description ?? orig.productId}" (${alreadyReturned} already returned)` }, { status: 400 });
@@ -164,11 +177,16 @@ export async function POST(req: Request) {
             const taxRate = Number(voucherLine.taxRate ?? 0);
             const origQty  = Number(voucherLine.quantity) || 0;
             const origDisc = Number(voucherLine.discountAmt ?? 0);
+            const origBundleDisc = Number(voucherLine.bundleDiscountAmt ?? 0);
             const lineDisc = origQty > 0 ? (origDisc * qty) / origQty : 0;
             const { discountAmt, taxAmount, amount } = calcLineTotals({ quantity: qty, rate, discountPct: 0, discountAmt: lineDisc, taxRate });
+            const bundleDisc = origQty > 0 ? round2((origBundleDisc * qty) / origQty) : 0;
+            const tierDisc = Math.max(0, round2(discountAmt - bundleDisc));
             return {
                 voucherLine, qty, rate, taxRate,
                 discountAmt,
+                bundleDisc,
+                tierDisc,
                 discountPct: Number(voucherLine.discountPct ?? 0),
                 taxAmount, amount,
                 goodsNet: qty * rate - discountAmt,   // pre-tax net goods
@@ -177,12 +195,37 @@ export async function POST(req: Request) {
         });
         const returnGoodsNet  = returnComputed.reduce((s, l) => s + l.goodsNet, 0);
         const returnTaxAmount = returnComputed.reduce((s, l) => s + l.taxAmount, 0);
-        // Prorated pre-tax tier discount being reversed — stored as the voucher-level
-        // discountAmt (with a GROSS subtotal) so the engine emits the Discount
-        // Allowed reversal leg (Cr on a sale return), mirroring the original JE.
-        const returnDiscount  = returnComputed.reduce((s, l) => s + l.discountAmt, 0);
-        const returnTotal     = returnGoodsNet + returnTaxAmount;
-        if (returnTotal <= 0) return NextResponse.json({ error: "Return total must be > 0" }, { status: 400 });
+        // Only spend-tier/manual discount reverses to Discount Allowed; bundle discount stays net.
+        const returnDiscount  = round2(returnComputed.reduce((s, l) => s + l.tierDisc, 0));
+
+        // ── Bundle partial-return claw-back / full-return restoration ─────────
+        const clawBack = await computeSaleReturnClawBacks(db, {
+            originalId: original.id,
+            originalUniversalVoucherId: original.universalVoucherId,
+            originalBundleSnapshotJson: original.bundleSnapshotJson,
+            returningLines: returnLines.map((rl) => ({
+                originalLineId: rl.voucherLine.id,
+                productId: rl.voucherLine.productId,
+                kitGroupId: rl.voucherLine.kitGroupId,
+                qty: rl.qty,
+            })),
+        });
+        const returnTotal = round2(returnGoodsNet + returnTaxAmount - clawBack.netClawBackIncl);
+        if (returnTotal <= 0) {
+            return NextResponse.json(
+                {
+                    error:
+                        clawBack.netClawBackIncl > 0.005
+                            ? `Partial return refused: kept bundle items lose ₹${clawBack.netClawBackIncl.toFixed(2)} bundle discount, leaving ₹${returnTotal.toFixed(2)} net refund. Return remaining kit items too.`
+                            : "Return total must be > 0",
+                },
+                { status: 400 },
+            );
+        }
+        const chargesNetExcl = round2(clawBack.charges.reduce((s, c) => s + Number(c.amount), 0));
+        const chargesNetTax = round2(clawBack.charges.reduce((s, c) => s + Number(c.taxAmount ?? 0), 0));
+        const rawRoundOff = round2(returnTotal - (returnGoodsNet + returnTaxAmount + chargesNetExcl + chargesNetTax));
+        const returnRoundOff = Math.abs(rawRoundOff) >= 0.005 && Math.abs(rawRoundOff) <= 0.1 ? rawRoundOff : 0;
 
         // ── Gift-card refund context ──────────────────────────────────────────
         // Until now every return paid out cash or parked a credit, even when the
@@ -261,17 +304,30 @@ export async function POST(req: Request) {
             // cancel) may have landed since the checks above.
             const spineNow = await lockVoucher(tx, original.universalVoucherId ?? -1);
             if (spineNow?.status !== "POSTED") throw new ReturnRefusedError("Only POSTED vouchers can be returned");
-            const returnedNow = await returnedQtyByProduct(tx, original.id);
-            const asked = new Map<number, { line: typeof originalLines[number]; qty: number }>();
+            const returnedNow = await returnedSummaryForSale(tx, original.id);
+            const askedByKey = new Map<string, { line: typeof originalLines[number]; qty: number; sold: number; prev: number }>();
             for (const rl of returnLines) {
-                const { productId } = rl.voucherLine;
-                asked.set(productId, { line: rl.voucherLine, qty: (asked.get(productId)?.qty ?? 0) + rl.qty });
+                const k = lineReturnKey(rl.voucherLine.productId, rl.voucherLine.kitGroupId);
+                const prevEntry = askedByKey.get(k);
+                const soldForKey = originalLines
+                    .filter((l) => lineReturnKey(l.productId, l.kitGroupId) === k)
+                    .reduce((s, l) => s + Number(l.quantity), 0);
+                const prev = returnedNow.byKey.has(k)
+                    ? (returnedNow.byKey.get(k) ?? 0)
+                    : !origHasKits && (origDupCounts.get(rl.voucherLine.productId) ?? 0) === 1
+                      ? (returnedNow.byProduct.get(rl.voucherLine.productId) ?? 0)
+                      : 0;
+                askedByKey.set(k, {
+                    line: rl.voucherLine,
+                    qty: (prevEntry?.qty ?? 0) + rl.qty,
+                    sold: soldForKey,
+                    prev,
+                });
             }
-            for (const [productId, r] of asked) {
-                const sold = originalLines.filter((l) => l.productId === productId).reduce((s, l) => s + Number(l.quantity), 0);
-                const remaining = sold - (returnedNow.get(productId) ?? 0);
+            for (const [, r] of askedByKey) {
+                const remaining = r.sold - r.prev;
                 if (r.qty > remaining) {
-                    throw new ReturnRefusedError(`Return qty ${r.qty} exceeds remaining returnable qty ${remaining} on line "${r.line.description ?? productId}" — it may have just been returned`);
+                    throw new ReturnRefusedError(`Return qty ${r.qty} exceeds remaining returnable qty ${remaining} on line "${r.line.description ?? r.line.productId}" — it may have just been returned`);
                 }
             }
 
@@ -304,15 +360,16 @@ export async function POST(req: Request) {
                     // GROSS of the reversed tier discount — subtotal − taxAmount must
                     // equal the gross goods so the body (Sales Returns) leg reverses
                     // the full gross, with the discount reversal on its own leg.
-                    subtotal:       returnGoodsNet + returnTaxAmount + returnDiscount,
-                    taxAmount:      returnTaxAmount,
+                    subtotal:       round2(returnGoodsNet + returnTaxAmount + returnDiscount),
+                    taxAmount:      round2(returnTaxAmount),
                     discountAmt:    returnDiscount,
+                    roundOff:       returnRoundOff,
                     totalAmount:    returnTotal,
                     // 5D-2: creator lives on the spine.
-                    // G4b: refund tender → settlementJson.
+                    // G4b: refund tender + any bundle claw-back charge → settlementJson.
                     settlementJson: buildSettlementJson(
                         [{ accountId: refundAccountId, amount: returnTotal, method: data.refundMode === "CASH" ? "CASH" : null, reference: null }],
-                        [],
+                        clawBack.charges,
                     ),
                 },
             });
@@ -326,18 +383,23 @@ export async function POST(req: Request) {
                     quantity:    l.qty,
                     rate:        l.rate,
                     taxRate:     l.taxRate,
-                    // Prorated tier discount reversed with the line, so the credit note
+                    // Prorated bundle + tier discount reversed with the line, so the credit note
                     // mirrors the net Sales + net GST the original sale posted.
                     discountAmt: l.discountAmt,
                     discountPct: l.discountPct,
                     taxAmount:   l.taxAmount,
                     amount:      l.amount,
+                    bundleDiscountAmt: l.bundleDisc,
+                    kitGroupId:  l.voucherLine.kitGroupId,
+                    bundleId:    l.voucherLine.bundleId,
+                    bundleName:  l.voucherLine.bundleName,
                 })),
             });
 
             // 2. GL post — SALE_RETURN is purchase-shape (counter Cr).
             // Tender row's accountId gets credited; body legs (Dr Sales
-            // Returns / Dr GST reversal) come from goods + tax.
+            // Returns / Dr GST reversal) come from goods + tax, plus any
+            // bundle claw-back adjustments in `charges`.
             const spec = await saleToSpec(tx, {
                 id:          voucher.id,
                 type:        "SALE_RETURN",   // 5D-11: type on the spine
@@ -352,6 +414,7 @@ export async function POST(req: Request) {
                 roundOff:    voucher.roundOff,
                 totalAmount: voucher.totalAmount,
                 tenders:     [{ accountId: refundAccountId, amount: returnTotal }],
+                charges:     clawBack.charges,
                 sellerStateCode,
                 buyerStateCode: sellerStateCode,
             });   // GL only — stock IN handled below

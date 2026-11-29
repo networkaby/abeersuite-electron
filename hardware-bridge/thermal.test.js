@@ -432,3 +432,50 @@ test("POS: warranty groups print with numbered lines; off by template or with no
     assert.doesNotMatch(off, /Item 1 -/);
     assert.doesNotMatch(off, /1\. Adapater/);
 });
+
+test("POS & voucher bundles: HEADING prints heading + components; SET_ONLY prints 1 collapsed row", async () => {
+    const kitLines = [
+        { name: "HD Camera", qty: 4, unitPrice: 1200, amount: 4800, taxRate: 18, barcode: 1200, kitGroupId: "k1", bundleName: "CCTV Full Set", bundleDiscountAmt: 500 },
+        { name: "8Ch DVR", qty: 1, unitPrice: 5200, amount: 5200, taxRate: 18, barcode: 5200, kitGroupId: "k1", bundleName: "CCTV Full Set", bundleDiscountAmt: 500 },
+        { name: "HDMI Cable", qty: 1, unitPrice: 300, amount: 300, taxRate: 18, barcode: 300 },
+    ];
+    const headingOut = text(await buildPosBuffer({
+        ...posPayload({ bundlePrintMode: "HEADING" }),
+        lines: kitLines,
+        grossAtTag: 10300,
+    }));
+    assert.ok(headingOut.includes("CCTV Full Set"), "HEADING shows bundle title");
+    assert.ok(headingOut.includes("HD Camera"), "HEADING prints component items");
+    assert.ok(headingOut.includes("8Ch DVR"), "HEADING prints second component");
+    assert.ok(headingOut.includes("HDMI Cable"), "loose item still prints");
+
+    const setOnlyOut = text(await buildPosBuffer({
+        ...posPayload({ bundlePrintMode: "SET_ONLY" }),
+        lines: kitLines,
+        grossAtTag: 10300,
+    }));
+    assert.ok(setOnlyOut.includes("CCTV Full Set"), "SET_ONLY shows bundle title");
+    assert.ok(setOnlyOut.includes("10,000.00"), "SET_ONLY sums kit tag amounts cleanly (4*1200 + 5200)");
+    assert.ok(!setOnlyOut.includes("HD Camera"), "SET_ONLY hides individual component lines");
+    assert.ok(!setOnlyOut.includes("8Ch DVR"), "SET_ONLY hides second component line");
+    assert.ok(setOnlyOut.includes("HDMI Cable"), "loose item still prints in SET_ONLY");
+
+    // Also verify buildVoucherBuffer respects bundlePrintMode for tax-invoice / return slips
+    const voucherSetOnly = text(await buildVoucherBuffer({
+        kind: "SALE",
+        template: { ...baseTemplate, kind: "SALE", bundlePrintMode: "SET_ONLY" },
+        sample: {
+            reference: "SV/26-27/0099",
+            date: "2026-11-29",
+            partyName: "Acme Traders",
+            lines: [
+                { description: "HD Camera", quantity: 4, amount: 4200, taxRate: 18, kitGroupId: "k1", bundleName: "CCTV Full Set", bundleDiscountAmt: 400 },
+                { description: "8Ch DVR", quantity: 1, amount: 4800, taxRate: 18, kitGroupId: "k1", bundleName: "CCTV Full Set", bundleDiscountAmt: 400 },
+            ],
+            total: 9000,
+        },
+    }));
+    assert.ok(voucherSetOnly.includes("CCTV Full Set"));
+    assert.ok(voucherSetOnly.includes("9,000.00"));
+    assert.ok(!voucherSetOnly.includes("HD Camera"));
+});

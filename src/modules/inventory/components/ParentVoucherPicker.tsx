@@ -15,16 +15,23 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useValueChange } from "@/shared/hooks/useValueChange";
 import { formatDateCompact } from "@/shared/lib/format/formatDate";
+import type { VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
 
 export type ParentVoucherLine = {
     id:          number;
     productId:   number;
     description: string | null;
+    note?:       string | null;
     quantity:    string | number;
+    returnedQty?: string | number;
     freeQty:     string | number | null;
     rate:        string | number;
     discountPct: string | number;
     discountAmt: string | number;
+    bundleDiscountAmt?: string | number | null;
+    kitGroupId?:  string | null;
+    bundleId?:    number | null;
+    bundleName?:  string | null;
     taxRate:     string | number;
     taxAmount:   string | number;
     amount:      string | number;
@@ -43,6 +50,8 @@ export type ParentVoucherPayload = {
     partyType:  string | null;
     partyPhone: string | null;
     accountId:  number | null;   // party ledger — needed to book the derived voucher's AR/AP tender
+    bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
+    priorClawBackByKit?: Record<string, number>;
     lines:      ParentVoucherLine[];
 };
 

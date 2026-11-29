@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import type { VariantOption } from "@/shared/lib/shop/variants";
 import VariantPicker from "@/modules/external/shop/VariantPicker";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
@@ -58,6 +58,13 @@ export default function ProductPurchasePanel({
             <div className="flex flex-wrap gap-2">
                 {product.stockStatus === "out_of_stock" ? (
                     <Badge variant="destructive">Out of stock</Badge>
+                ) : product.isBundle ? (
+                    <Badge className="bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" variant="outline">
+                        {product.stockStatus === "in_stock" ? "In stock" : "Available on backorder"}
+                    </Badge>
+                ) : null}
+                {product.isBundle ? (
+                    <Badge variant="secondary">Bundle · {product.bundleItems?.length ?? 0} items</Badge>
                 ) : null}
                 {product.badge ? <Badge variant="secondary">{product.badge}</Badge> : null}
                 <Badge variant="outline">{product.category}</Badge>
@@ -72,13 +79,51 @@ export default function ProductPurchasePanel({
                             <span className="text-xl text-muted-foreground line-through tabular-nums">
                                 {formatRupeesFromPaise(product.mrpPaise)}
                             </span>
-                            {discountPct ? (
+                            {product.isBundle && product.bundleSavePaise && product.bundleSavePaise > 0 ? (
+                                <Badge className="bg-emerald-600 text-white hover:bg-emerald-600/90">
+                                    Save {formatRupeesFromPaise(product.bundleSavePaise)}
+                                </Badge>
+                            ) : discountPct ? (
                                 <Badge className="bg-emerald-600 text-white hover:bg-emerald-600/90">{discountPct}% off</Badge>
                             ) : null}
                         </>
                     ) : null}
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">Inclusive of taxes where applicable · shipping at checkout</p>
+
+                {product.isBundle && product.bundleItems && product.bundleItems.length > 0 ? (
+                    <div className="mt-4 rounded-xl border border-border/70 bg-muted/30 p-3.5 space-y-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            What&apos;s included in this kit
+                        </p>
+                        <ul className="space-y-1.5 text-sm">
+                            {product.bundleItems.map((it) => {
+                                const href = !preview && it.slug ? productPath({ id: it.productId, slug: it.slug }) : null;
+                                const shortStock = it.available !== null && it.available < it.qty;
+                                return (
+                                    <li key={it.productId} className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                                        <span className="min-w-0 truncate">
+                                            <span className="font-semibold tabular-nums mr-1.5">{it.qty} ×</span>
+                                            {href ? (
+                                                <Link href={href} className="hover:underline text-foreground">
+                                                    {it.name}
+                                                </Link>
+                                            ) : (
+                                                <span>{it.name}</span>
+                                            )}
+                                        </span>
+                                        <span className="shrink-0 flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                                            <span>{formatRupeesFromPaise(it.pricePaise)}</span>
+                                            {shortStock ? (
+                                                <span className="text-destructive font-medium">Out of stock</span>
+                                            ) : null}
+                                        </span>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                ) : null}
 
                 <div className="mt-6 flex flex-wrap gap-3">
                     <div className="flex items-center rounded-full border border-border bg-background">

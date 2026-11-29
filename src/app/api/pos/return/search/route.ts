@@ -17,6 +17,9 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAuth } from "@/shared/lib/auth/permissions";
 import { handleApiError } from "@/shared/lib/api";
+import { readSettlement } from "@/shared/lib/accountancy/settlement";
+import { lineReturnKey } from "@/modules/accountancy/lib/saleReturnGuard";
+import { BUNDLE_CLAWBACK_CHARGE_KIND } from "@/modules/inventory/lib/bundles";
 
 export async function GET(req: NextRequest) {
     const { response } = await requireAuth();
@@ -50,10 +53,10 @@ export async function GET(req: NextRequest) {
             take:    10,
             include: {
                 universalVoucher: { select: { partyAccountId: true, voucherNo: true, date: true } },   // 5D-4 party + 5D-6 ref + 5D-10 date
-                // SALE_RETURN children of this voucher — for the dialog's "already returned" guard
+                // SALE_RETURN children of this voucher — for the dialog's "already returned" guard & prior claw-backs
                 refReturns: {
                     where:  { universalVoucher: { status: "POSTED" } },
-                    select: { id: true, totalAmount: true, universalVoucherId: true, universalVoucher: { select: { voucherNo: true } } },
+                    select: { id: true, totalAmount: true, universalVoucherId: true, settlementJson: true, universalVoucher: { select: { voucherNo: true } } },
                 },
             },
         });
@@ -67,7 +70,12 @@ export async function GET(req: NextRequest) {
         const uvIds = vouchers.map((v) => v.universalVoucherId).filter((x): x is number => x != null);
         const allLines = await prisma.voucherInventoryLine.findMany({
             where:   { universalVoucherId: { in: uvIds } },
-            select:  { id: true, universalVoucherId: true, productId: true, description: true, quantity: true, rate: true, taxRate: true, taxAmount: true, amount: true, product: { select: { id: true, name: true, sku: true } } },
+            select:  {
+                id: true, universalVoucherId: true, productId: true, description: true,
+                quantity: true, rate: true, taxRate: true, taxAmount: true, amount: true,
+                discountAmt: true, bundleDiscountAmt: true, kitGroupId: true, bundleId: true, bundleName: true,
+                product: { select: { id: true, name: true, sku: true } },
+            },
         });
         const linesByUv = new Map<number, typeof allLines>();
         for (const l of allLines) {
@@ -77,25 +85,54 @@ export async function GET(req: NextRequest) {
         const linesFor = (v: { universalVoucherId: number | null }) =>
             v.universalVoucherId != null ? (linesByUv.get(v.universalVoucherId) ?? []) : [];
 
-        // Already-returned qty per product, across every prior POSTED SALE_RETURN
-        // of each voucher — POS merges same-product cart lines into one line per
-        // sale, so productId unambiguously identifies "the" line within a voucher.
+        // Already-returned qty per `(productId, kitGroupId)`, across every prior POSTED SALE_RETURN
+        // of each voucher — isolates kit component lines from loose standalone lines.
         const returnUvIds = [...new Set(vouchers.flatMap((v) => v.refReturns.map((r) => r.universalVoucherId).filter((id): id is number => id != null)))];
         const returnLines = returnUvIds.length === 0 ? [] : await prisma.voucherInventoryLine.findMany({
             where:  { universalVoucherId: { in: returnUvIds } },
-            select: { universalVoucherId: true, productId: true, quantity: true },
+            select: { universalVoucherId: true, productId: true, kitGroupId: true, quantity: true },
         });
-        const returnedQtyByUv = new Map<number, Map<number, number>>();
+        const returnedByKeyUv = new Map<number, Map<string, number>>();
+        const returnedByProdUv = new Map<number, Map<number, number>>();
         for (const l of returnLines) {
-            const byProduct = returnedQtyByUv.get(l.universalVoucherId) ?? new Map<number, number>();
-            byProduct.set(l.productId, (byProduct.get(l.productId) ?? 0) + Number(l.quantity));
-            returnedQtyByUv.set(l.universalVoucherId, byProduct);
+            const qty = Number(l.quantity);
+            const k = lineReturnKey(l.productId, l.kitGroupId);
+            const byKey = returnedByKeyUv.get(l.universalVoucherId) ?? new Map<string, number>();
+            byKey.set(k, (byKey.get(k) ?? 0) + qty);
+            returnedByKeyUv.set(l.universalVoucherId, byKey);
+
+            const byProd = returnedByProdUv.get(l.universalVoucherId) ?? new Map<number, number>();
+            byProd.set(l.productId, (byProd.get(l.productId) ?? 0) + qty);
+            returnedByProdUv.set(l.universalVoucherId, byProd);
         }
-        const returnedQtyFor = (v: (typeof vouchers)[number], productId: number) =>
-            v.refReturns.reduce((sum, r) => {
-                const byProduct = r.universalVoucherId != null ? returnedQtyByUv.get(r.universalVoucherId) : undefined;
-                return sum + (byProduct?.get(productId) ?? 0);
+        const returnedQtyForLine = (v: (typeof vouchers)[number], line: (typeof allLines)[number]) => {
+            const vLines = linesFor(v);
+            const hasKits = vLines.some((x) => x.kitGroupId != null);
+            const prodCount = vLines.filter((x) => x.productId === line.productId).length;
+            const k = lineReturnKey(line.productId, line.kitGroupId);
+            return v.refReturns.reduce((sum, r) => {
+                if (r.universalVoucherId == null) return sum;
+                const byKey = returnedByKeyUv.get(r.universalVoucherId);
+                if (byKey?.has(k)) return sum + (byKey.get(k) ?? 0);
+                if (!hasKits && prodCount === 1) {
+                    return sum + (returnedByProdUv.get(r.universalVoucherId)?.get(line.productId) ?? 0);
+                }
+                return sum;
             }, 0);
+        };
+        const priorClawBackFor = (v: (typeof vouchers)[number]) => {
+            const out: Record<string, number> = {};
+            for (const r of v.refReturns) {
+                const s = readSettlement(r.settlementJson);
+                for (const ch of s.charges) {
+                    if (ch.chargeKind === BUNDLE_CLAWBACK_CHARGE_KIND && ch.kitGroupId) {
+                        const deltaIncl = -(Number(ch.amount) + Number(ch.taxAmount ?? 0));
+                        out[ch.kitGroupId] = Math.round(((out[ch.kitGroupId] ?? 0) + deltaIncl) * 100) / 100;
+                    }
+                }
+            }
+            return out;
+        };
 
         // Gift card drawn on each sale, net of what has already gone back — the
         // dialog offers "back to card" only when there is something left to return.
@@ -142,16 +179,23 @@ export async function GET(req: NextRequest) {
             totalAmount: v.totalAmount.toString(),
             account:     v.universalVoucher?.partyAccountId != null ? (partyAcctById.get(v.universalVoucher.partyAccountId) ?? null) : null,
             giftCard:    giftCardFor(v),
+            bundleSnapshotJson: v.bundleSnapshotJson ?? null,
+            priorClawBackByKit: priorClawBackFor(v),
             lines:       linesFor(v).map((l) => ({
                 id:            l.id,
                 productId:     l.productId,
                 description:   l.description ?? "",
                 quantity:      l.quantity.toString(),
-                returnedQty:   returnedQtyFor(v, l.productId).toString(),
+                returnedQty:   returnedQtyForLine(v, l).toString(),
                 unitPrice:     l.rate.toString(),
                 taxRate:       l.taxRate?.toString() ?? "0",
                 taxAmount:     l.taxAmount?.toString() ?? "0",
                 amount:        l.amount.toString(),
+                discountAmt:       l.discountAmt?.toString() ?? "0",
+                bundleDiscountAmt: l.bundleDiscountAmt?.toString() ?? "0",
+                kitGroupId:        l.kitGroupId ?? null,
+                bundleId:          l.bundleId ?? null,
+                bundleName:        l.bundleName ?? null,
                 product:       l.product,
             })),
             returns: v.refReturns.map((r) => ({

@@ -6,6 +6,7 @@ import { requireAuth, requireModuleAccess } from "@/shared/lib/auth/permissions"
 import { invProductToAdmin, draftOf, rowProblems } from "@/modules/ecommerce/lib/productAdmin";
 import { nextShopStatus, resolveShopListing, SHOP_STATUSES } from "@/modules/ecommerce/lib/shopListing";
 import { loadVariantAttrGaps } from "@/modules/ecommerce/lib/applyPublished";
+import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
 import { loadShopPublishRules } from "@/shared/lib/shop/publishRules";
 import { prismaUniqueError } from "@/shared/lib/api";
@@ -82,6 +83,7 @@ export async function GET(req: Request) {
         // Variant rule: what each product still lacks that a sibling has, so the
         // list can say "Pending — needs Colour".
         const gaps = await loadVariantAttrGaps(products.filter((p) => p.variantFamilyId != null).map((p) => p.id));
+        const bundleMap = await loadBundleShopMap(prisma, products.map((p) => p.id), bands);
         // The "Set aside" tab (owner, 2026-11-20): ids only — the notes stay off the list.
         // Problems for the Shop status cell (owner, 2026-11-20): only rows in Attention or
         // with a set-aside problem read their notes — the rest of the list never does.
@@ -94,7 +96,7 @@ export async function GET(req: Request) {
             products.map((p) => {
                 const problems = problemsOf.get(p.id) ?? [];
                 return {
-                    ...invProductToAdmin(p, bands), variantAttrGaps: gaps.get(p.id) ?? [],
+                    ...invProductToAdmin(p, bands, bundleMap.get(p.id)), variantAttrGaps: gaps.get(p.id) ?? [],
                     ...(problems.length && { problems }),
                     ...(problems.some((x) => x.aside) && { hasAsideProblems: true }),
                     ...(problems.some((x) => x.level === "note") && { hasStaffNotes: true }),

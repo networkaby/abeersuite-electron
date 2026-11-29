@@ -71,6 +71,21 @@ export type ShopProductPublic = {
   stockStatus: StockStatus;
   /** Whether the customer may add this to cart / order it. */
   orderable: boolean;
+  /** Virtual bundle (group/kit) metadata — present only on bundle products. */
+  isBundle?: boolean;
+  bundleSavePaise?: number;
+  bundleItems?: ShopBundleItemPublic[];
+};
+
+export type ShopBundleItemPublic = {
+  productId: number;
+  name: string;
+  sku: string | null;
+  slug: string | null;
+  qty: number;
+  pricePaise: number;
+  isMandatory: boolean;
+  available: number | null;
 };
 
 export function productPath(p: Pick<ShopProductPublic, "id" | "slug">): string {
@@ -108,6 +123,13 @@ export type ShopProductPublicOptions = {
   avail?: { status: StockStatus; orderable: boolean };
   /** groupId → group + ancestors, from `loadShopGroupIndex()`. */
   groupIndex?: ShopGroupIndex;
+  /** Dynamic virtual bundle price / MRP / component overrides. */
+  bundle?: {
+    pricePaise: number;
+    mrpPaise: number | null;
+    bundleSavePaise: number;
+    bundleItems: ReadonlyArray<ShopBundleItemPublic>;
+  };
 };
 
 /** A product's photos, main one first: `galleryJson`, or the lone `imageUrl` when an
@@ -151,7 +173,7 @@ export function invProductToPublic(
   },
   opts: ShopProductPublicOptions = {},
 ): ShopProductPublic {
-  const { bands, avail, groupIndex } = opts;
+  const { bands, avail, groupIndex, bundle } = opts;
   const group = p.groupId != null ? groupIndex?.get(p.groupId) : undefined;
   const galleryUrls = productGalleryUrls(p.galleryJson, p.imageUrl);
 
@@ -204,6 +226,7 @@ export function invProductToPublic(
     // supplied, else the materialized effectiveSalePricePaise. Exposed under the
     // stable shop field name `pricePaise` so the storefront UI is unchanged.
     pricePaise:
+      bundle?.pricePaise ??
       (bands
         ? barcodeTagPaise(
             p.savedSalePricePaise,
@@ -214,7 +237,7 @@ export function invProductToPublic(
         : null) ??
       p.effectiveSalePricePaise ??
       0,
-    mrpPaise: p.mrpPaise,
+    mrpPaise: bundle ? bundle.mrpPaise : p.mrpPaise,
     badge: p.shopBadge,
     imageUrl: p.imageUrl,
     galleryUrls,
@@ -223,5 +246,21 @@ export function invProductToPublic(
     // resolve it (e.g. the admin shape); storefront APIs pass the resolved value.
     stockStatus: avail?.status ?? "in_stock",
     orderable: avail?.orderable ?? true,
+    ...(bundle
+      ? {
+          isBundle: true,
+          bundleSavePaise: bundle.bundleSavePaise,
+          bundleItems: bundle.bundleItems.map((it) => ({
+            productId: it.productId,
+            name: it.name,
+            sku: it.sku,
+            slug: it.slug,
+            qty: it.qty,
+            pricePaise: it.pricePaise,
+            isMandatory: it.isMandatory,
+            available: it.available,
+          })),
+        }
+      : {}),
   };
 }

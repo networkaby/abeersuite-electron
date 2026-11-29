@@ -3,6 +3,7 @@ import { invProductToPublic, SHOP_PUBLIC_INCLUDE, type ShopProductPublic } from 
 import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
 import { loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { loadShopStockPolicy } from "@/shared/lib/shop/stockPolicy";
+import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { resolveAvailability } from "@/modules/ecommerce/lib/shopStock";
 import { sharedCollections } from "@/shared/lib/shop/productRelations";
 import { ancestorIds, childrenMap, subtreeIds } from "@/shared/lib/tree";
@@ -79,12 +80,14 @@ export async function loadSimilarProducts(
             orderBy: { id: "asc" },
         });
 
+        const bundleMap = rows.length > 0 ? await loadBundleShopMap(prisma, rows.map((r) => r.id), bands) : new Map();
         const mine = new Set(product.collections ?? []);
         const rung = [];
         for (const p of rows) {
-            const avail = resolveAvailability(p.stock, p.allowBackorder, policy, p.reserved);
+            const b = bundleMap.get(p.id);
+            const avail = resolveAvailability(b ? b.stock : p.stock, p.allowBackorder, policy, b ? 0 : p.reserved);
             if (!avail.visible) continue;
-            rung.push(invProductToPublic(p, { bands, avail, groupIndex }));
+            rung.push(invProductToPublic(p, { bands, avail, groupIndex, bundle: b }));
         }
         // Stable: equal scores keep the id order the rail always had.
         if (mine.size > 0) rung.sort((a, b) => sharedCollections(b, mine) - sharedCollections(a, mine));

@@ -418,23 +418,23 @@ export async function buildInvVoucherGlLines(
     // for old callers that don't pass a buyer state yet).
     const buyerStateCode  = (voucher.buyerStateCode  ?? sellerStateCode).trim();
 
-    type TaxLeg = { ledger: LedgerLite; amount: number; label: string };
+    type TaxLeg = { ledger: LedgerLite; amount: number; label: string; sign: 1 | -1 };
     const taxLegs: TaxLeg[] = [];
     let unledgered = 0; // tax amount that couldn't find a ledger — folds into body
 
-    // GST carried by tax-bearing charge rows (POS services: Cr income NET +
-    // this tax on the voucher's tax legs). 0 for every pre-existing caller —
-    // the split below then runs on voucher.taxAmount exactly as before.
+    // GST carried by charge rows (POS services carry positive GST; SALE_RETURN
+    // bundle claw-back adjustments carry signed GST to keep net Output GST accurate).
     const chargesTax = (voucher.charges ?? []).reduce(
-        (s, ch) => s + Math.max(0, toNumber(ch.taxAmount ?? 0)), 0,
+        (s, ch) => s + toNumber(ch.taxAmount ?? 0), 0,
     );
     // Shipping GST rides the same pool (shipping leg posts NET, like a
     // tax-bearing charge). 0 whenever shippingTaxAmt isn't set.
     const totalTax = taxAmount + chargesTax + shippingTax;
+    const taxSign: 1 | -1 = totalTax >= 0 ? 1 : -1;
 
-    if (totalTax > 0) {
+    if (Math.abs(totalTax) >= 0.005) {
         const split = computeGstSplit({
-            taxAmount: totalTax,
+            taxAmount: Math.abs(totalTax),
             sellerStateCode,
             buyerStateCode,
         });
@@ -449,26 +449,26 @@ export async function buildInvVoucherGlLines(
                 ledgers, isOutputTax ? NAMES.GST_OUTPUT_SGST : NAMES.GST_INPUT_SGST,
             );
             if (cgstLedger && cgst > 0) {
-                taxLegs.push({ ledger: cgstLedger, amount: cgst, label: `${isOutputTax ? "Output" : "Input"} CGST` });
+                taxLegs.push({ ledger: cgstLedger, amount: cgst, label: `${isOutputTax ? "Output" : "Input"} CGST`, sign: taxSign });
             } else if (cgst > 0) {
                 unledgered += cgst;
-                notes.push(`no CGST ledger — ${cgst.toFixed(2)} folded into ${bodyLedger.name}`);
+                notes.push(`no CGST ledger — ${(cgst * taxSign).toFixed(2)} folded into ${bodyLedger.name}`);
             }
             if (sgstLedger && sgst > 0) {
-                taxLegs.push({ ledger: sgstLedger, amount: sgst, label: `${isOutputTax ? "Output" : "Input"} SGST` });
+                taxLegs.push({ ledger: sgstLedger, amount: sgst, label: `${isOutputTax ? "Output" : "Input"} SGST`, sign: taxSign });
             } else if (sgst > 0) {
                 unledgered += sgst;
-                notes.push(`no SGST ledger — ${sgst.toFixed(2)} folded into ${bodyLedger.name}`);
+                notes.push(`no SGST ledger — ${(sgst * taxSign).toFixed(2)} folded into ${bodyLedger.name}`);
             }
         } else {
             const igstLedger = pickLedger(
                 ledgers, isOutputTax ? NAMES.GST_OUTPUT_IGST : NAMES.GST_INPUT_IGST,
             );
             if (igstLedger) {
-                taxLegs.push({ ledger: igstLedger, amount: split.igst, label: `${isOutputTax ? "Output" : "Input"} IGST` });
+                taxLegs.push({ ledger: igstLedger, amount: split.igst, label: `${isOutputTax ? "Output" : "Input"} IGST`, sign: taxSign });
             } else {
                 unledgered += split.igst;
-                notes.push(`no IGST ledger — ${split.igst.toFixed(2)} folded into ${bodyLedger.name}`);
+                notes.push(`no IGST ledger — ${(split.igst * taxSign).toFixed(2)} folded into ${bodyLedger.name}`);
             }
         }
     }
@@ -522,7 +522,7 @@ export async function buildInvVoucherGlLines(
     // opposite direction (so it gets subtracted from body when folded).
     let bodyAmount = goodsAmount;
     let rndLineAmt = roundOff;
-    if (unledgered > 0)     { bodyAmount += unledgered; }
+    if (unledgered > 0)     { bodyAmount += unledgered * taxSign; }
     // NET only — shipping's GST is already in the tax pool above.
     if (!shippingLedger)    { bodyAmount += shippingNet; }
     if (!discountLedger)    { bodyAmount -= discountAmt; }
@@ -567,7 +567,7 @@ export async function buildInvVoucherGlLines(
     for (const leg of taxLegs) {
         lines.push({
             accountId:   leg.ledger.id,
-            type:        bodyType, // for SALE: credit GST; for PURCHASE: debit GST
+            type:        leg.sign > 0 ? bodyType : counterType,
             amount:      leg.amount,
             description: leg.label,
             role:        "TAX",

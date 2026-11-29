@@ -4,6 +4,7 @@ import { requirePermission, requireAuth } from "@/shared/lib/auth/permissions";
 import { invBomCreateSchema } from "@/shared/lib/schemas/bomSchemas";
 import { handleApiError, validateRequest } from "@/shared/lib/api";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
+import { assertProductsNotBundles } from "@/modules/inventory/lib/bundlesServer";
 
 // GET /api/inventory/boms?active=1
 //   Returns every BOM (or only active when ?active=1) with its output product
@@ -38,6 +39,11 @@ export async function POST(req: Request) {
         const { data, error } = await validateRequest(req, invBomCreateSchema);
         if (error) return error;
         const b = data;
+        await assertProductsNotBundles(
+            prisma,
+            [b.outputProductId, ...b.lines.map((l) => l.productId)],
+            "manufacturing BOM",
+        );
         const row = await prisma.invBom.create({
             data: {
                 name:            b.name,
