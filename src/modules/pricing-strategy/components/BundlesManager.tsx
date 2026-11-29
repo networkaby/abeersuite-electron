@@ -453,101 +453,112 @@ export function BundlesManager() {
             )}
 
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto">
-                    <DialogHeader>
+                <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-4xl">
+                    <DialogHeader className="border-b px-5 py-3.5 pr-12">
                         <DialogTitle>{form.editingId ? "Edit Bundle" : "New Product Bundle"}</DialogTitle>
                     </DialogHeader>
 
-                    <div className="space-y-4">
-                        <div className="grid gap-3 md:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label>Virtual Bundle Product *</Label>
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                            <div className="md:col-span-6 space-y-1.5 min-w-0">
+                                <Label className="text-xs whitespace-nowrap">Virtual Bundle Product *</Label>
                                 {form.editingId != null ? (
-                                    <Input value={form.productLabel} disabled />
+                                    <Input className="h-9" value={form.productLabel} disabled />
                                 ) : (
-                                    <InvProductCombobox
-                                        value={form.productId}
-                                        onChange={(p) =>
-                                            setForm((prev) => ({
-                                                ...prev,
-                                                productId: p?.id ?? null,
-                                                productLabel: p?.name ?? "",
-                                            }))
-                                        }
-                                        placeholder="Pick existing virtual product or click + to create…"
-                                        allowCreate={true}
-                                    />
+                                    <div className="flex h-9 items-center rounded-md border border-input bg-background px-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/50">
+                                        <InvProductCombobox
+                                            className="w-full"
+                                            value={form.productId}
+                                            onChange={(p) =>
+                                                setForm((prev) => ({
+                                                    ...prev,
+                                                    productId: p?.id ?? null,
+                                                    productLabel: p?.name ?? "",
+                                                }))
+                                            }
+                                            placeholder="Pick existing virtual product or click + to create…"
+                                            allowCreate={true}
+                                            offer="virtual"
+                                        />
+                                    </div>
                                 )}
                                 <p className="text-[11px] text-muted-foreground">
                                     Pick or create a product with no physical stock (it shows on Shop &amp; quick billing search, and clears stock to null).
                                 </p>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2">
-                                <div className="space-y-1.5">
-                                    <Label>Discount Type</Label>
-                                    <Select
-                                        value={form.discountType}
-                                        onValueChange={(v) =>
-                                            setForm((prev) => ({ ...prev, discountType: v as BundleDiscountType }))
-                                        }
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="FIXED">₹ Fixed</SelectItem>
-                                            <SelectItem value="PERCENT">% Percent</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                            <div className="md:col-span-2 space-y-1.5 min-w-0">
+                                <Label className="text-xs whitespace-nowrap">Discount Type</Label>
+                                <Select
+                                    value={form.discountType}
+                                    onValueChange={(v) =>
+                                        setForm((prev) => ({ ...prev, discountType: v as BundleDiscountType }))
+                                    }
+                                >
+                                    <SelectTrigger className="h-9 w-full">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="FIXED">₹ Fixed</SelectItem>
+                                        <SelectItem value="PERCENT">% Percent</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
 
-                                <div className="space-y-1.5">
-                                    <Label>{form.discountType === "PERCENT" ? "Discount %" : "Discount ₹"}</Label>
-                                    <NumericInput
-                                        mode="decimal"
-                                        min={0}
-                                        max={form.discountType === "PERCENT" ? 100 : undefined}
-                                        value={form.discountValueStr}
-                                        onValueChange={(v) => setForm((prev) => ({ ...prev, discountValueStr: v }))}
-                                    />
-                                </div>
+                            <div className="md:col-span-2 space-y-1.5 min-w-0">
+                                <Label className="text-xs whitespace-nowrap">
+                                    {form.discountType === "PERCENT" ? "Discount %" : "Discount ₹"}
+                                </Label>
+                                <NumericInput
+                                    mode="decimal"
+                                    min={0}
+                                    max={form.discountType === "PERCENT" ? 100 : undefined}
+                                    className="h-9"
+                                    value={form.discountValueStr}
+                                    onValueChange={(v) => setForm((prev) => ({ ...prev, discountValueStr: v }))}
+                                />
+                            </div>
 
-                                <div className="space-y-1.5">
-                                    <Label>Min Keep %</Label>
-                                    <NumericInput
-                                        mode="decimal"
-                                        min={0}
-                                        max={100}
-                                        value={form.minKeepPercentStr}
-                                        onValueChange={(v) => setForm((prev) => ({ ...prev, minKeepPercentStr: v }))}
-                                    />
-                                </div>
+                            <div className="md:col-span-2 space-y-1.5 min-w-0">
+                                <Label className="text-xs whitespace-nowrap">Min Keep %</Label>
+                                <NumericInput
+                                    mode="decimal"
+                                    min={0}
+                                    max={100}
+                                    className="h-9"
+                                    value={form.minKeepPercentStr}
+                                    onValueChange={(v) => setForm((prev) => ({ ...prev, minKeepPercentStr: v }))}
+                                />
                             </div>
                         </div>
 
-                        <div className="grid gap-3 md:grid-cols-3 items-center">
-                            <div className="md:col-span-2 space-y-1.5">
-                                <Label>Notes</Label>
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-12 items-end">
+                            <div className="md:col-span-8 space-y-1.5 min-w-0">
+                                <Label className="text-xs">Notes</Label>
                                 <Input
+                                    className="h-9"
                                     value={form.notes}
                                     onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))}
                                     placeholder="Optional internal/pack description…"
                                 />
                             </div>
-                            <div className="flex items-center gap-2 pt-5">
+                            <div className="md:col-span-4 flex h-9 items-center gap-2 rounded-md border border-border/70 bg-muted/20 px-3">
                                 <Switch
                                     id="bundle-active-switch"
                                     checked={form.isActive}
                                     onCheckedChange={(chk) => setForm((prev) => ({ ...prev, isActive: chk }))}
                                 />
-                                <Label htmlFor="bundle-active-switch">Active on billing &amp; Shop</Label>
+                                <Label htmlFor="bundle-active-switch" className="text-xs cursor-pointer">
+                                    Active on billing &amp; Shop
+                                </Label>
                             </div>
                         </div>
 
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <Label>Component Products ({form.lines.filter((l) => l.productId > 0).length})</Label>
+                                <Label className="text-xs">
+                                    Component Products ({form.lines.filter((l) => l.productId > 0).length})
+                                </Label>
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -561,28 +572,32 @@ export function BundlesManager() {
 
                             <div className="rounded-md border divide-y">
                                 {form.lines.map((line, idx) => (
-                                    <div key={line.key} className="p-2.5 grid gap-2 md:grid-cols-12 items-center">
-                                        <div className="md:col-span-5">
-                                            <InvProductCombobox
-                                                value={line.productId || null}
-                                                onChange={(p) => handleComponentPick(line.key, p)}
-                                                placeholder="Search component item…"
-                                                allowCreate={false}
-                                            />
+                                    <div key={line.key} className="p-2.5 grid grid-cols-1 gap-2 md:grid-cols-12 items-center">
+                                        <div className="md:col-span-5 min-w-0">
+                                            <div className="flex h-8 items-center rounded-md border border-input bg-background px-2.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/50">
+                                                <InvProductCombobox
+                                                    className="w-full"
+                                                    value={line.productId || null}
+                                                    onChange={(p) => handleComponentPick(line.key, p)}
+                                                    placeholder="Search component item…"
+                                                    allowCreate={false}
+                                                    offer="stocked"
+                                                />
+                                            </div>
                                         </div>
 
-                                        <div className="md:col-span-2 flex items-center gap-1">
-                                            <span className="text-[11px] text-muted-foreground">Qty</span>
+                                        <div className="md:col-span-2 flex items-center gap-1.5 min-w-0">
+                                            <span className="text-[11px] text-muted-foreground shrink-0">Qty</span>
                                             <NumericInput
                                                 mode="decimal"
                                                 min={0.001}
-                                                className="h-8"
+                                                className="h-8 min-w-0"
                                                 value={line.qtyStr}
                                                 onValueChange={(v) => updateLine(line.key, { qtyStr: v })}
                                             />
                                         </div>
 
-                                        <div className="md:col-span-2 flex items-center gap-1.5">
+                                        <div className="md:col-span-2 flex items-center gap-1.5 min-w-0">
                                             <Switch
                                                 checked={line.isMandatory}
                                                 onCheckedChange={(chk) =>
@@ -592,17 +607,17 @@ export function BundlesManager() {
                                                     })
                                                 }
                                             />
-                                            <span className="text-xs">
+                                            <span className="text-xs whitespace-nowrap">
                                                 {line.isMandatory ? "Mandatory" : "Optional"}
                                             </span>
                                         </div>
 
-                                        <div className="md:col-span-2 flex items-center gap-1">
-                                            <span className="text-[11px] text-muted-foreground">Min</span>
+                                        <div className="md:col-span-2 flex items-center gap-1.5 min-w-0">
+                                            <span className="text-[11px] text-muted-foreground shrink-0">Min</span>
                                             <NumericInput
                                                 mode="decimal"
                                                 min={0}
-                                                className="h-8"
+                                                className="h-8 min-w-0"
                                                 disabled={!line.isMandatory}
                                                 value={line.isMandatory ? line.minQtyStr : "0"}
                                                 onValueChange={(v) => updateLine(line.key, { minQtyStr: v })}
@@ -654,7 +669,7 @@ export function BundlesManager() {
                             </div>
                         </div>
 
-                        <div className="rounded-lg bg-muted/50 p-3 grid gap-2 sm:grid-cols-4 text-sm">
+                        <div className="rounded-lg bg-muted/50 p-3 grid gap-3 sm:grid-cols-4 text-sm">
                             <div>
                                 <div className="text-xs text-muted-foreground">Components Total</div>
                                 <div className="font-semibold">{fmtMoney(livePreview.summary.componentSumIncl)}</div>
@@ -678,7 +693,7 @@ export function BundlesManager() {
                         </div>
                     </div>
 
-                    <DialogFooter>
+                    <DialogFooter className="border-t px-5 py-3">
                         <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
                             Cancel
                         </Button>

@@ -66,10 +66,21 @@ export function useComboboxNav(opts: {
         setHighlighted(0);
     }, [count]);
 
-    // Scroll highlighted item into view.
+    // Scroll highlighted item into view within the dropdown's own scroller
+    // only — never `item.scrollIntoView()`, which walks up ancestor containers
+    // (such as DialogContent) and can scroll them horizontally.
     useEffect(() => {
-        const item = listRef.current?.children[highlighted] as HTMLElement | undefined;
-        item?.scrollIntoView({ block: "nearest" });
+        const list = listRef.current;
+        const item = list?.children[highlighted] as HTMLElement | undefined;
+        const scroller = list && list.scrollHeight > list.clientHeight ? list : list?.parentElement;
+        if (!item || !scroller) return;
+        const itemRect = item.getBoundingClientRect();
+        const scrollerRect = scroller.getBoundingClientRect();
+        if (itemRect.top < scrollerRect.top) {
+            scroller.scrollTop -= scrollerRect.top - itemRect.top;
+        } else if (itemRect.bottom > scrollerRect.bottom) {
+            scroller.scrollTop += itemRect.bottom - scrollerRect.bottom;
+        }
     }, [highlighted]);
 
     const handleKeyDown = useCallback(

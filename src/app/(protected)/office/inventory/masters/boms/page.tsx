@@ -174,9 +174,9 @@ export default function InventoryBomsPage() {
             </div>
 
             <Dialog open={adding || editId != null} onOpenChange={(v) => { if (!v) cancel(); }}>
-                <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+                <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-4xl">
                     <DialogTitle className="sr-only">{adding ? "New recipe" : "Edit recipe"}</DialogTitle>
-                    <div className="flex items-center justify-between gap-3 border-b border-border bg-primary/5 px-4 py-2.5 pr-12">
+                    <div className="flex items-center justify-between gap-3 rounded-t-xl border-b border-border bg-primary/5 px-4 py-2.5 pr-12">
                         <div className="flex items-center gap-2">
                             <span className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-primary">
                                 <Workflow className="size-4" aria-hidden />
@@ -313,7 +313,7 @@ export default function InventoryBomsPage() {
                         </div>
                     </div>
 
-                    <div className="flex justify-end gap-2 border-t border-border bg-muted/30 px-4 py-2.5">
+                    <div className="flex justify-end gap-2 rounded-b-xl border-t border-border bg-muted/30 px-4 py-2.5">
                         <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
                         <Button type="button" size="sm" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save recipe"}</Button>
                     </div>
