@@ -116,7 +116,12 @@ export async function disconnectGoogle(): Promise<void> {
     cachedToken = null;
 }
 
-export class GoogleError extends Error {}
+export class GoogleError extends Error {
+    /** Google's HTTP status, when the error is Google's reply (404 = no such account/listing/review). */
+    constructor(message: string, readonly status?: number) {
+        super(message);
+    }
+}
 
 // One access token per server instance, until a minute before it expires.
 let cachedToken: { token: string; until: number } | null = null;
@@ -145,18 +150,50 @@ async function accessToken(): Promise<string> {
 }
 
 /** Best effort: a failed note must never replace the Google message the user should see. */
-const noteGoogleError = (lastError: string | null) =>
+export const noteGoogleError = (lastError: string | null) =>
     prisma.googleBusinessLink
         .updateMany({ where: { id: GOOGLE_LINK_ID }, data: { lastError } })
         .catch((e) => console.warn("[googleBusiness] could not note lastError:", e));
 
-/** Every v4 call (posts, reviews) goes under this base. */
-export const GOOGLE_V4_API = POSTS_API;
-
 /** The picked listing as v4 names it ("accounts/1/locations/2"), or null before one is picked. */
-export async function googleListingParent(): Promise<string | null> {
+async function googleListingParent(): Promise<string | null> {
     const link = await prisma.googleBusinessLink.findUnique({ where: { id: GOOGLE_LINK_ID }, select: { accountName: true, locationName: true } });
     return link?.accountName && link.locationName ? `${link.accountName}/${link.locationName}` : null;
+}
+
+/**
+ * Ask Google which account the picked listing sits under today, and save it when
+ * it moved. v4 addresses a listing as account + location, and the account part
+ * goes stale on Google's side (2026-12-01: every reviews call said "Requested
+ * entity was not found" until the listing was picked again). The location id
+ * stays. Returns the new parent, or null when nothing changed.
+ */
+async function refreshListingAccount(): Promise<string | null> {
+    const link = await prisma.googleBusinessLink.findUnique({ where: { id: GOOGLE_LINK_ID }, select: { accountName: true, locationName: true } });
+    if (!link?.locationName) return null;
+    const now = (await listGoogleLocations()).find((l) => l.locationName === link.locationName);
+    if (!now || now.accountName === link.accountName) return null;
+    await prisma.googleBusinessLink.updateMany({ where: { id: GOOGLE_LINK_ID }, data: { accountName: now.accountName } });
+    console.info(`[googleBusiness] listing moved from ${link.accountName} to ${now.accountName}`);
+    return `${now.accountName}/${now.locationName}`;
+}
+
+/**
+ * A v4 call on the picked listing — `path` goes after "accounts/…/locations/…"
+ * ("/localPosts", "/reviews?…", "/reviews/{id}/reply"). On Google's 404 the
+ * listing's account is looked up again and the call tried once more.
+ */
+export async function googleListingApi<T>(path: string, init?: RequestInit): Promise<T> {
+    const parent = await googleListingParent();
+    if (!parent) throw new GoogleError("Pick the shop's listing on Campaigns → Channels first.");
+    try {
+        return await googleApi<T>(`${POSTS_API}/${parent}${path}`, init);
+    } catch (e) {
+        if (!(e instanceof GoogleError) || e.status !== 404) throw e;
+        const moved = await refreshListingAccount();
+        if (!moved) throw e;
+        return googleApi<T>(`${POSTS_API}/${moved}${path}`, init);
+    }
 }
 
 export async function googleApi<T>(url: string, init?: RequestInit): Promise<T> {
@@ -168,7 +205,7 @@ export async function googleApi<T>(url: string, init?: RequestInit): Promise<T> 
     if (!res.ok) {
         const msg = body.error?.message || `HTTP ${res.status}`;
         // 429 with quota 0 = the Cloud project is not (yet) allowed this API.
-        throw new GoogleError(res.status === 429 ? `Google says too many requests or no quota: ${msg}` : `Google: ${msg}`);
+        throw new GoogleError(res.status === 429 ? `Google says too many requests or no quota: ${msg}` : `Google: ${msg}`, res.status);
     }
     return body;
 }
@@ -231,9 +268,6 @@ type PostForGoogle = {
 export async function postToGoogle(p: PostForGoogle): Promise<string | null> {
     const block = googleAutoBlock(p);
     if (block) throw new GoogleError(block);
-    const parent = await googleListingParent();
-    if (!parent) throw new GoogleError("Pick the shop's listing on Campaigns → Channels first.");
-
     const shop = COMPANY_DETAILS.sites.shop;
     const body: Record<string, unknown> = {
         languageCode: "en-IN",
@@ -254,7 +288,7 @@ export async function postToGoogle(p: PostForGoogle): Promise<string | null> {
     }
 
     try {
-        const made = await googleApi<{ searchUrl?: string }>(`${POSTS_API}/${parent}/localPosts`, { method: "POST", body: JSON.stringify(body) });
+        const made = await googleListingApi<{ searchUrl?: string }>("/localPosts", { method: "POST", body: JSON.stringify(body) });
         await noteGoogleError(null);
         return made.searchUrl ?? null;
     } catch (e) {

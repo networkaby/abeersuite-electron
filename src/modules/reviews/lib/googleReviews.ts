@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
-import { GOOGLE_V4_API, GoogleError, googleApi, googleListingParent, googleReady } from "@/modules/campaigns/lib/googleBusiness";
+import { GOOGLE_LINK_ID, GoogleError, googleListingApi, googleReady, noteGoogleError } from "@/modules/campaigns/lib/googleBusiness";
 
 /**
  * Google reviews of the shop's listing — copied into Review by the
@@ -27,14 +27,36 @@ type GoogleReview = {
 export type GoogleReviewsResult = { saved: number; skipped?: string };
 
 /**
+ * Google's own id of a review — the last part of its name
+ * ("accounts/A/locations/L/reviews/R" → "R"). The account part of a saved
+ * name can go stale (the listing's account moves), the review id does not,
+ * so every call and every match goes by this.
+ */
+const REFRESH_PROBLEM = "Reviews refresh:";
+
+const reviewIdOf = (name: string) => name.slice(name.lastIndexOf("/") + 1);
+
+/**
  * Pull reviews changed since the newest one we hold, newest first, and save
  * them. A first run takes the last MAX_PAGES × 50. Safe to repeat.
  */
 export async function syncGoogleReviews(): Promise<GoogleReviewsResult> {
-    if (!(await googleReady())) return { saved: 0, skipped: "Google Business Profile not connected" };
-    const parent = await googleListingParent();
-    if (!parent) return { saved: 0, skipped: "No listing picked" };
+    if (!(await googleReady())) return { saved: 0, skipped: "Google Business Profile not connected or no listing picked" };
+    try {
+        const saved = await pullGoogleReviews();
+        // Clears only its own earlier problem — a posting problem stays until a post goes through.
+        await prisma.googleBusinessLink
+            .updateMany({ where: { id: GOOGLE_LINK_ID, lastError: { startsWith: REFRESH_PROBLEM } }, data: { lastError: null } })
+            .catch(() => undefined);
+        return { saved };
+    } catch (e) {
+        // Kept on the link, so the Reviews and Channels pages show it, not only the toast.
+        if (e instanceof GoogleError) await noteGoogleError(`${REFRESH_PROBLEM} ${e.message}`);
+        throw e;
+    }
+}
 
+async function pullGoogleReviews(): Promise<number> {
     const newest = await prisma.review.findFirst({ where: { platform: GOOGLE }, orderBy: { sourceUpdatedAt: "desc" }, select: { sourceUpdatedAt: true } });
     const since = newest?.sourceUpdatedAt.getTime() ?? 0;
 
@@ -42,7 +64,7 @@ export async function syncGoogleReviews(): Promise<GoogleReviewsResult> {
     let pageToken: string | undefined;
     for (let page = 0; page < MAX_PAGES; page++) {
         const q = new URLSearchParams({ pageSize: "50", orderBy: "updateTime desc", ...(pageToken ? { pageToken } : {}) });
-        const res = await googleApi<{ reviews?: GoogleReview[]; nextPageToken?: string }>(`${GOOGLE_V4_API}/${parent}/reviews?${q}`);
+        const res = await googleListingApi<{ reviews?: GoogleReview[]; nextPageToken?: string }>(`/reviews?${q}`);
         const fresh = (res.reviews ?? []).filter((r) => new Date(r.updateTime).getTime() > since);
         for (const r of fresh) {
             const data = {
@@ -56,18 +78,22 @@ export async function syncGoogleReviews(): Promise<GoogleReviewsResult> {
                 repliedAt: r.reviewReply?.updateTime ? new Date(r.reviewReply.updateTime) : null,
             };
             // repliedByName stays: Google does not say who replied, only we know.
-            await prisma.review.upsert({
-                where: { platform_externalId: { platform: GOOGLE, externalId: r.name } },
-                create: { platform: GOOGLE, externalId: r.name, ...data },
-                update: { ...data, ...(data.replyText ? {} : { repliedByName: null }) },
+            // Matched by review id: a row saved under the listing's old account is the
+            // same review, and takes the current name instead of becoming a second row.
+            const held = await prisma.review.findFirst({
+                where: { platform: GOOGLE, externalId: { endsWith: `/reviews/${reviewIdOf(r.name)}` } },
+                select: { id: true },
             });
+            const update = { externalId: r.name, ...data, ...(data.replyText ? {} : { repliedByName: null }) };
+            if (held) await prisma.review.update({ where: { id: held.id }, data: update });
+            else await prisma.review.create({ data: { platform: GOOGLE, ...update } });
             saved++;
         }
         // Sorted newest-changed first: once a page has old ones, the rest are old too.
         if (fresh.length < (res.reviews?.length ?? 0) || !res.nextPageToken) break;
         pageToken = res.nextPageToken;
     }
-    return { saved };
+    return saved;
 }
 
 /** Put (or change) the shop's public reply on a Google review. */
@@ -75,7 +101,7 @@ export async function replyGoogleReview(reviewId: number, comment: string, byNam
     const review = await prisma.review.findUnique({ where: { id: reviewId }, select: { platform: true, externalId: true } });
     if (!review) return null;
     if (review.platform !== GOOGLE) throw new GoogleError("Replying is only wired for Google reviews.");
-    const made = await googleApi<{ comment?: string; updateTime?: string }>(`${GOOGLE_V4_API}/${review.externalId}/reply`, {
+    const made = await googleListingApi<{ comment?: string; updateTime?: string }>(`/reviews/${reviewIdOf(review.externalId)}/reply`, {
         method: "PUT",
         body: JSON.stringify({ comment }),
     });
@@ -97,7 +123,7 @@ export async function deleteGoogleReviewReply(reviewId: number) {
     const review = await prisma.review.findUnique({ where: { id: reviewId }, select: { platform: true, externalId: true } });
     if (!review) return null;
     if (review.platform !== GOOGLE) throw new GoogleError("Replying is only wired for Google reviews.");
-    await googleApi(`${GOOGLE_V4_API}/${review.externalId}/reply`, { method: "DELETE" });
+    await googleListingApi(`/reviews/${reviewIdOf(review.externalId)}/reply`, { method: "DELETE" });
     return prisma.review.update({ where: { id: reviewId }, data: { replyText: null, repliedAt: null, repliedByName: null } });
 }
 
