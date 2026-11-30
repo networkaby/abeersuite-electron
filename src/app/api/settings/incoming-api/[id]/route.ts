@@ -18,7 +18,7 @@ import { INCOMING_APIS, type IncomingId } from "@/modules/incoming/lib/incomingC
 /** The callers that keep settings, and their shape. */
 const SETTINGS: Partial<Record<IncomingId, z.ZodType<Record<string, unknown>>>> = {
     COWORK: z.object({ replyMode: z.enum(["DRAFT", "POST"]) }),
-    SOCIAL_POST: z.object({ postMode: z.enum(["DRAFT", "SCHEDULE"]), postRules: z.string().max(20_000) }),
+    SOCIAL_POST: z.object({ postMode: z.enum(["DRAFT", "SCHEDULE"]) }),
 };
 
 const schema = z.object({

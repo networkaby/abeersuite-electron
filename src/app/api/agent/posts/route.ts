@@ -2,16 +2,17 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { handleApiError } from "@/shared/lib/api";
 import { incomingSettings, requireIncomingKey } from "@/modules/incoming/lib/incomingApi";
-import { socialPostMode, socialPostRules } from "@/modules/incoming/lib/incomingCatalog";
+import { socialPostMode } from "@/modules/incoming/lib/incomingCatalog";
 import { CHANNEL_MEDIA, CHANNEL_SPECS, GOOGLE_BUTTONS, HASHTAG_BEST, GOOGLE_POST_TYPES, POST_CHANNELS, POST_SELECT, newPostSchema } from "@/modules/campaigns/lib/post";
 import { copyProductPhoto, loadPost, withMediaLinks } from "@/modules/campaigns/lib/postServer";
 import { AGENT_NAME, agentStatus, readAgentPost } from "@/modules/campaigns/lib/agentPosts";
 
 /**
  * GET  /api/agent/posts — for Claude (x-api-key = the Claude — Social posts key on
- *      Settings → Incoming API): the post mode and rules set there, every
- *      channel's limits and best photo shape, and the queue (drafts and
- *      scheduled, soonest first, then the last 20 done) so it plans around it.
+ *      Settings → Incoming API): the post mode set there, every channel's
+ *      limits and best photo shape, and the queue (drafts and scheduled,
+ *      soonest first, then the last 20 done) so it plans around it. How to
+ *      write a post lives in the social-post skill, not here.
  * POST /api/agent/posts — make a post. Body as the office editor's:
  *      { caption, channels[], scheduledAt?, link?, googleType?, googleButton?,
  *        variants?: { CHANNEL: { caption?, scheduledAt?, photos? } }, status?,
@@ -31,7 +32,6 @@ export async function GET(req: Request) {
         const mode = socialPostMode(settings);
         return NextResponse.json({
             mode,
-            rules: socialPostRules(settings),
             note:
                 (mode === "DRAFT" ? "Draft mode: your posts wait for staff to schedule." : "Schedule mode: a timed post goes out by itself; send status DRAFT to keep one for staff.") +
                 " Change or delete only your own posts, before any channel has them.",

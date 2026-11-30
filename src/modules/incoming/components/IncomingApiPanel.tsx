@@ -7,7 +7,6 @@ import { Copy, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { extractApiError } from "@/shared/lib/api/extractApiError";
 import { POST_CHANNELS } from "@/modules/campaigns/lib/post";
 import {
@@ -15,9 +14,7 @@ import {
     INCOMING_GROUPS,
     googleReplyMode,
     socialPostMode,
-    socialPostRules,
     type IncomingId,
-    type SocialPostMode,
 } from "@/modules/incoming/lib/incomingCatalog";
 
 type Row = {
@@ -56,18 +53,11 @@ export function IncomingApiPanel() {
     const [busy, setBusy] = useState<string | null>(null);
     const [shownKey, setShownKey] = useState<{ id: IncomingId; key: string } | null>(null);
     const [pasted, setPasted] = useState<Partial<Record<IncomingId, string>>>({});
-    const [postMode, setPostMode] = useState<SocialPostMode>("DRAFT");
-    const [postRules, setPostRules] = useState("");
 
     useEffect(() => {
         axios
             .get<Status>("/api/settings/incoming-api")
-            .then(({ data }) => {
-                setStatus(data);
-                const social = data.rows.find((r) => r.id === "SOCIAL_POST")?.settings ?? {};
-                setPostMode(socialPostMode(social));
-                setPostRules(socialPostRules(social));
-            })
+            .then(({ data }) => setStatus(data))
             .catch((e) => toast.error(extractApiError(e, "Could not load Incoming API")));
     }, []);
 
@@ -289,35 +279,26 @@ export function IncomingApiPanel() {
                                                         ["DRAFT", "Draft — staff check and schedule every post"],
                                                         ["SCHEDULE", "Schedule — its times stand; posts go out by themselves"],
                                                     ] as const
-                                                ).map(([v, label]) => (
-                                                    <Button key={v} size="sm" variant={postMode === v ? "default" : "outline"} onClick={() => setPostMode(v)}>
-                                                        {label}
-                                                    </Button>
-                                                ))}
+                                                ).map(([v, label]) => {
+                                                    const on = socialPostMode(r.settings) === v;
+                                                    return (
+                                                        <Button
+                                                            key={v}
+                                                            size="sm"
+                                                            variant={on ? "default" : "outline"}
+                                                            disabled={busy === r.id}
+                                                            onClick={() => {
+                                                                if (!on) void save(r.id, { settings: { postMode: v } }, v === "SCHEDULE" ? "Claude's posts now go out at their times" : "Claude's posts now wait for staff");
+                                                            }}
+                                                        >
+                                                            {label}
+                                                        </Button>
+                                                    );
+                                                })}
                                             </div>
                                             <p className="mt-1 text-xs text-muted-foreground">
-                                                Draft posts keep the agent&apos;s planned time; open one on Campaigns → Queue and save it to schedule. The agent can change or delete only its own posts, and only before any channel has them.
+                                                Saves as soon as you press it. Draft posts keep the agent&apos;s planned time; open one on Campaigns → Queue and save it to schedule. The agent can change or delete only its own posts, and only before any channel has them.
                                             </p>
-                                            <label className="mt-3 block text-sm font-medium" htmlFor="google-post-rules">
-                                                Post rules (the caller reads these with the queue)
-                                            </label>
-                                            <Textarea
-                                                id="google-post-rules"
-                                                className="mt-1"
-                                                rows={6}
-                                                maxLength={20_000}
-                                                value={postRules}
-                                                onChange={(e) => setPostRules(e.target.value)}
-                                                placeholder="Shop name, tone, how many posts a week, best times, what never to post…"
-                                            />
-                                            <Button
-                                                size="sm"
-                                                className="mt-2"
-                                                disabled={busy === r.id}
-                                                onClick={() => void save(r.id, { settings: { postMode, postRules } }, "Post settings saved")}
-                                            >
-                                                Save post settings
-                                            </Button>
                                         </div>
                                     )}
                                 </section>

@@ -157,4 +157,3 @@ export const googleReplyMode = (s: Record<string, unknown>): GoogleReplyMode => 
 /** Claude's posts: DRAFT waits for staff to check and schedule; SCHEDULE lets its times stand, and the post goes out by itself. Saved on SOCIAL_POST. */
 export type SocialPostMode = "DRAFT" | "SCHEDULE";
 export const socialPostMode = (s: Record<string, unknown>): SocialPostMode => (s.postMode === "SCHEDULE" ? "SCHEDULE" : "DRAFT");
-export const socialPostRules = (s: Record<string, unknown>): string => (typeof s.postRules === "string" ? s.postRules : "");
