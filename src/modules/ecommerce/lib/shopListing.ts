@@ -29,6 +29,8 @@ export type ShopListingInput = {
     variantAttrGaps?: string[];
     /** Must photos still missing (mustPhotoGaps) — fails Product image. */
     mustPhotoGaps?: string[];
+    /** Hidden by staff — fails the shop check like a rule (shopQualification). */
+    hidden?: { by?: string | null; reason?: string | null } | null;
 };
 
 /** Stages staff can choose, for zod. */
@@ -90,6 +92,7 @@ export function resolveShopListing(
             // Always judged on a save: no family → no gaps.
             variantAttrGaps: m.variantAttrGaps ?? [],
             mustPhotoGaps: m.mustPhotoGaps ?? [],
+            hidden: m.hidden ?? null,
         },
         opts.rules ?? DEFAULT_SHOP_PUBLISH_RULES
     );

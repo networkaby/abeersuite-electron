@@ -8,18 +8,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { extractApiError } from "@/shared/lib/api";
 
-// Flag attention (owner, 2026-11-11): park a Draft — or a Published product with a
-// big mistake (2026-11-22) — in the Attention stage; the reason is optional and joins the manual note — work blocked until something is checked by hand. One box for a
-// row, ticked rows and the product page. It leaves by Save as draft / ready.
+// Flag attention (owner, 2026-11-11): park a product — from Start, Draft, Ready,
+// Published or Pending (shopStageMoves.ts) — in the Attention stage; the reason is optional and joins the manual note — work blocked until something is checked by hand. One box for a
+// row, ticked rows and the product page. It leaves by Start / Draft / Ready.
 
 const QUICK_REASONS = ["Photo wrong", "Data mismatch", "Price doubt", "Name / model wrong", "Duplicate product"];
 
-/** Park Draft / Published products in Attention — POST /api/ecommerce/products/attention. */
+/** Park products in Attention — POST /api/ecommerce/products/attention. */
 async function parkInAttention(ids: number[], reason: string): Promise<boolean> {
     try {
         const { data } = await axios.post<{ parked: number; skipped: string[] }>("/api/ecommerce/products/attention", { ids, reason });
         toast.success(`${data.parked} parked in Attention`);
-        if (data.skipped.length) toast.info(`${data.skipped.length} skipped — only Draft and Published products can be flagged (${data.skipped.slice(0, 3).join(", ")}${data.skipped.length > 3 ? ", …" : ""})`);
+        if (data.skipped.length) toast.info(`${data.skipped.length} skipped — New and Attention products cannot be flagged (${data.skipped.slice(0, 3).join(", ")}${data.skipped.length > 3 ? ", …" : ""})`);
         return data.parked > 0;
     } catch (e: unknown) {
         toast.error(extractApiError(e, "Could not park in Attention"));
@@ -56,7 +56,7 @@ export function AttentionDialog({
                 <DialogHeader>
                     <DialogTitle>Flag attention{ids && ids.length > 1 ? ` — ${ids.length} products` : ""}</DialogTitle>
                     <DialogDescription>
-                        It goes off the shop and waits in the Attention tab until someone fixes it and saves it as draft or ready. The reason is optional — it is added to the manual note.
+                        It goes off the shop and waits in the Attention tab until someone fixes it and moves it to Start, Draft or Ready. The reason is optional — it is added to the manual note.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-wrap gap-1.5">

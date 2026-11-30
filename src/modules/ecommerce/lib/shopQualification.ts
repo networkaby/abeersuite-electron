@@ -98,7 +98,15 @@ export type ShopQualifiable = {
      *  mustPhotoGaps). A missing one fails Product image — a published product goes
      *  Pending, off the shop, until it is added (owner, 2026-11-21). */
     mustPhotoGaps?: string[] | null;
+    /** Hidden by staff (owner, 2026-11-30) — not a toggleable rule: always applies,
+     *  so a hidden Published product is Pending and no re-check puts it live. */
+    hidden?: { by?: string | null; reason?: string | null } | null;
 };
+
+/** The Pending line a hidden product shows: "Hidden by Asha — out of stock till Diwali". */
+export function hiddenLabel(h: { by?: string | null; reason?: string | null }): string {
+    return `Hidden${h.by ? ` by ${h.by}` : ""}${h.reason?.trim() ? ` — ${h.reason.trim()}` : ""}`;
+}
 
 export type ShopQualificationResult = {
     qualified: boolean;
@@ -147,7 +155,7 @@ export function storefrontQualifiable(
     raw: Pick<
         ShopQualifiable,
         "groupId" | "brandId" | "stock" | "allowBackorder" | "weightGrams" | "mrpPaise"
-    > & { photoChecklistJson?: unknown },
+    > & { photoChecklistJson?: unknown; shopHiddenAt?: Date | null },
     pub: {
         pricePaise: number;
         imageUrl: string | null;
@@ -175,6 +183,7 @@ export function storefrontQualifiable(
         weightGrams: bundle && bundle.weightGrams !== undefined ? bundle.weightGrams : raw.weightGrams,
         mrpPaise: bundle && bundle.mrpPaise !== undefined ? bundle.mrpPaise : raw.mrpPaise,
         mustPhotoGaps: mustPhotoGaps(readPhotoChecklist(raw.photoChecklistJson)),
+        hidden: raw.shopHiddenAt ? {} : null,
     };
 }
 
@@ -188,7 +197,9 @@ export function shopQualification(
         ok: REQUIREMENT_CHECKS[k](p),
     }));
     // The variant rule names the exact attributes ("Colour"), so staff know what to fill.
-    const missing = checks
+    const missing = [
+        ...(p.hidden ? [hiddenLabel(p.hidden)] : []),
+        ...checks
         .filter((c) => !c.ok)
         .flatMap((c) =>
             c.key === "variantAttrs" && p.variantAttrGaps?.length
@@ -196,7 +207,8 @@ export function shopQualification(
                 : c.key === "image" && p.mustPhotoGaps?.length
                   ? [`${p.mustPhotoGaps.join(", ")} photo`]
                   : [c.label]
-        );
+        ),
+    ];
     return { qualified: missing.length === 0, missing, checks };
 }
 

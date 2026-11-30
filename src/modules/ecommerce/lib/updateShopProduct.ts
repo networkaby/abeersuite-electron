@@ -7,7 +7,9 @@ import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import { handleApiError, prismaUniqueError } from "@/shared/lib/api";
 import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
 import { loadShopPublishRules } from "@/shared/lib/shop/publishRules";
-import { invProductToAdmin, prepHistory, draftOf, type ShopDraft, type ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
+import { invProductToAdmin, prepHistory, draftOf, type ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
+import { stageMoveData } from "@/modules/ecommerce/lib/shopMoves";
+import { NOT_HIDDEN } from "@/modules/ecommerce/lib/shopStageMoves";
 import { nextShopStatus, resolveShopListing, SHOP_STATUSES } from "@/modules/ecommerce/lib/shopListing";
 import type { ShopStatus } from "@/generated/prisma/enums";
 import { loadVariantAttrGaps } from "@/modules/ecommerce/lib/applyPublished";
@@ -66,12 +68,12 @@ export const shopProductPatchSchema = z.object({
     /** Mark ready / Publish / Unpublish (Unpublish sends READY). Left out, the stage stays. */
     shopStatus: z.enum(SHOP_STATUSES).optional(),
     /**
-     * Draft is a stage on the one product row (owner, 2026-11-10). The fields go
-     * on the product either way; "save" moves it to DRAFT (off the shop) and
-     * remembers the stage it came from, "ready" moves it to READY, "discard"
-     * moves it back to that stage — the edits stay. Left out, the stage stays.
+     * Save the fields AND move: "save" → DRAFT (off the shop, remembers the stage
+     * it came from), "ready" → READY — the same write as the stage buttons
+     * (shopMoves.ts). Left out, the stage stays. Staff move with the buttons;
+     * the agents and the old-drafts move use this.
      */
-    draft: z.enum(["save", "ready", "discard"]).optional(),
+    draft: z.enum(["save", "ready"]).optional(),
     allowBackorder: z.boolean().optional(),
     isActive: z.boolean().optional(),
 });
@@ -111,6 +113,7 @@ export async function updateShopProduct(
                 shopDescription: true, shopCategory: true, stock: true, savedSalePricePaise: true, barcodeManualPaise: true,
                 mrpPaise: true, effectiveSalePricePaise: true, slug: true,
                 groupId: true, brandId: true, allowBackorder: true, weightGrams: true, photoChecklistJson: true, shopStatus: true, shopDraftJson: true, shopAttention: true, shopDraftAt: true, shopAttentionAt: true,
+                shopHiddenAt: true, shopHiddenBy: true, shopHiddenReason: true,
             },
         });
         if (!existing) return { response: NextResponse.json({ error: "Not found" }, { status: 404 }) };
@@ -165,34 +168,20 @@ export async function updateShopProduct(
         if (b.heightCm !== undefined) data.heightCm = b.heightCm;
         if (b.allowBackorder !== undefined) data.allowBackorder = b.allowBackorder;
         if (b.isActive !== undefined) data.isActive = b.isActive;
-        // Draft stage: Save as draft remembers where it came from; Save as ready
-        // and Discard leave Draft and drop Claude's notes with it. Attention (a
-        // parked Draft, shopAttention.ts) leaves only by Save as draft — back to
-        // work, the reason kept so it shows — or Save as ready, which clears it.
-        const info = draftOf(existing);
-        // What outlives the work: passed and staff problems, runs, history (owner, 2026-11-25).
-        const keepHistory = (by: string) => {
-            const kept = prepHistory(info, by);
-            return kept ? (kept as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
-        };
-        const inWork = existing.shopStatus === "DRAFT" || existing.shopStatus === "ATTENTION" || existing.shopStatus === "WAITING";
+        // Draft / Ready alongside a field save (the agents, old drafts): the same
+        // write as the stage buttons (shopMoves.ts). Attention leaves only by a move.
         if (existing.shopStatus === "ATTENTION" && b.shopStatus && !b.draft) {
-            return { response: NextResponse.json({ error: "Parked in Attention — Save as draft to work on it, or Save as ready." }, { status: 409 }) };
+            return { response: NextResponse.json({ error: "Parked in Attention — move it to Start, Draft or Ready." }, { status: 409 }) };
         }
         let status: ShopStatus | undefined = b.shopStatus;
-        if (b.draft === "save") {
-            status = "DRAFT";
-            const stageBefore = inWork ? info?.stageBefore : existing.shopStatus;
-            const next: ShopDraft = { ...info, ...(stageBefore && { stageBefore }) };
-            data.shopDraftJson = next as unknown as Prisma.InputJsonValue;
-            data.shopDraftAt = new Date();
-        } else if (b.draft === "ready" || b.draft === "discard") {
-            status = b.draft === "ready" ? "READY" : inWork ? info?.stageBefore ?? "UNPUBLISHED" : existing.shopStatus;
-            data.shopDraftJson = keepHistory(b.draft === "ready" ? "Save as ready" : "Discard draft");
-            data.shopDraftAt = null;
+        if (b.draft) {
+            const move = stageMoveData(existing, b.draft === "save" ? "draft" : "ready", b.draft === "save" ? "Save as draft" : "Save as ready");
+            Object.assign(data, move);
+            status = move.shopStatus as ShopStatus;
         } else if (b.shopStatus && b.shopStatus !== "DRAFT" && existing.shopStatus === "DRAFT") {
-            // Leaving Draft by a stage button (Mark ready / Publish / Unpublish).
-            data.shopDraftJson = keepHistory("stage change");
+            // Leaving Draft by a stage (Mark ready / Publish from an old tab).
+            const kept = prepHistory(draftOf(existing), "stage change");
+            data.shopDraftJson = kept ? (kept as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
             data.shopDraftAt = null;
         }
         const shopStatus = nextShopStatus(existing.shopStatus, { status, listed: b.isListedInShop });
@@ -203,6 +192,9 @@ export async function updateShopProduct(
             data.shopAttentionBy = null;
         }
         data.shopStatus = shopStatus;
+        // Hidden belongs to Published: a product that leaves it is shown again when re-published.
+        const hidden = shopStatus === "PUBLISHED" && existing.shopHiddenAt ? { by: existing.shopHiddenBy, reason: existing.shopHiddenReason } : null;
+        if (!hidden && existing.shopHiddenAt) Object.assign(data, NOT_HIDDEN);
 
         // Resolve listing + slug from the merged (request ∪ existing) state.
         const existingGallery = Array.isArray(existing.galleryJson)
@@ -256,6 +248,7 @@ export async function updateShopProduct(
                 variantAttrGaps: gaps.get(pid),
                 // The checklist sent with this save (a tick / Not applicable) wins over the stored one.
                 mustPhotoGaps: mustPhotoGaps(readPhotoChecklist(b.photoChecklist !== undefined ? b.photoChecklist : existing.photoChecklistJson)),
+                hidden,
             },
             { status: shopStatus, bands, rules }
         );

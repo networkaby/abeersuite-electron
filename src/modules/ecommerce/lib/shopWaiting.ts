@@ -3,6 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { ShopStatus } from "@/generated/prisma/enums";
 import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import { draftOf, readShopDraft, type ShopDraft } from "@/modules/ecommerce/lib/productAdmin";
+import { NOT_HIDDEN } from "@/modules/ecommerce/lib/shopStageMoves";
 
 // Waiting stage (owner, 2026-11-17): staff shortlist products for the AI run
 // (the product-prep skill), or send an Attention product back once fixed — Start
@@ -29,6 +30,7 @@ export async function startAi(ids: number[]): Promise<{ queued: number; publishe
                 data: {
                     shopStatus: "WAITING",
                     isListedInShop: false,
+                    ...NOT_HIDDEN,
                     shopDraftJson: next as unknown as Prisma.InputJsonValue,
                     shopDraftAt: new Date(),
                     shopAttention: null,

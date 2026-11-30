@@ -80,6 +80,7 @@ export async function applyPublished(ids: number[]): Promise<{ published: number
             shopDescription: true, shopCategory: true, stock: true, savedSalePricePaise: true, barcodeManualPaise: true,
             mrpPaise: true, effectiveSalePricePaise: true, slug: true,
             groupId: true, brandId: true, allowBackorder: true, weightGrams: true, photoChecklistJson: true,
+            shopHiddenAt: true, shopHiddenBy: true, shopHiddenReason: true,
         },
     });
 
@@ -106,6 +107,7 @@ export async function applyPublished(ids: number[]): Promise<{ published: number
                 slug: p.slug,
                 variantAttrGaps: gaps.get(p.id),
                 mustPhotoGaps: mustPhotoGaps(readPhotoChecklist(p.photoChecklistJson)),
+                hidden: p.shopHiddenAt ? { by: p.shopHiddenBy, reason: p.shopHiddenReason } : null,
             },
             { status: "PUBLISHED", bands, rules }
         );

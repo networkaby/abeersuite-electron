@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
 import { formatDate, formatDateTime } from "@/shared/lib/format/formatDate";
 import { extractApiError } from "@/shared/lib/api";
+import { SHOP_STATUS_LABEL } from "@/modules/ecommerce/lib/shopStageMoves";
 import { problemText, type ClosedProblem, type PrepProblem, type PrepRun, type StaffNote, type NextAct, type NextStep } from "@/modules/ecommerce/lib/productAdmin";
 
 /** One place for every AI note on a product: the runs, the one open-problem list, the manual note and the history. */
@@ -22,7 +23,8 @@ export type AiNotesBoxProps = {
     } | null;
 };
 
-const STAGE: Record<string, string> = { UNPUBLISHED: "Unpublished", WAITING: "Start", DRAFT: "Draft", ATTENTION: "Attention", READY: "Ready", PUBLISHED: "Published" };
+/** Stage names as staff see them (UNPUBLISHED is New) — one table, shopStageMoves.ts. */
+const STAGE: Record<string, string> = SHOP_STATUS_LABEL;
 
 /** One short history line (owner, 2026-11-20: "simple"): when (date + time, owner 2026-11-30), which part, stage, found / fixed. */
 function runLine(r: PrepRun) {

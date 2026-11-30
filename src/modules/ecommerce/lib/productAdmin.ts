@@ -8,7 +8,7 @@ import type { ProductCopy } from "@/modules/ecommerce/lib/aiProductCopy";
  * 2026-11-10: "only one copy no parallel") — this is never a second copy.
  */
 export type ShopDraft = {
-    /** The stage it was in before Save as draft — Discard draft goes back to it. */
+    /** The stage it was in before Draft / Start / Attention (history; no button returns to it since 2026-11-30). */
     stageBefore?: ShopStatus;
     /** Claude's Verified copy: already written onto the product; kept for its notes and photo advice. */
     aiCopy?: ProductCopy;
@@ -287,6 +287,10 @@ export type ShopProductAdmin = ShopProductPublic & {
     shopAttention: string | null;
     shopAttentionAt: string | null;
     shopAttentionBy: string | null;
+    /** Hidden from the shop by staff — a Published product shows as Pending (null = not hidden). */
+    shopHiddenAt: string | null;
+    shopHiddenBy: string | null;
+    shopHiddenReason: string | null;
     /** Stage-before + Claude's notes — only the product's own page gets it (withShopDraft). */
     shopDraft?: ShopDraft | null;
     /** An open staff note — the list's "Staff notes" filter. List rows only. */
@@ -363,6 +367,9 @@ export function invProductToAdmin(
         shopAttention: p.shopAttention ?? null,
         shopAttentionAt: p.shopAttentionAt?.toISOString() ?? null,
         shopAttentionBy: p.shopAttentionBy ?? null,
+        shopHiddenAt: p.shopHiddenAt?.toISOString() ?? null,
+        shopHiddenBy: p.shopHiddenBy ?? null,
+        shopHiddenReason: p.shopHiddenReason ?? null,
         allowBackorder: p.allowBackorder,
         unitId: p.unitId,
         categoryId: p.categoryId,
@@ -446,8 +453,8 @@ export function nextStep(i: NextInput): NextStep {
             const parked = [...i.runs].reverse().find((r) => r.to === "ATTENTION");
             if (parked?.skill === "staff" && !/^Last run: /m.test(i.attention ?? "")) {
                 return parked.from === "PUBLISHED" || parked.from === "READY"
-                    ? { text: `${fix}Save as ready → Publish`, act: "ready", actLabel: "Save as ready" }
-                    : { text: `${fix}Save as draft → product-recheck part 4`, act: "save", actLabel: "Save as draft" };
+                    ? { text: `${fix}Ready → Publish`, act: "ready", actLabel: "Ready" }
+                    : { text: `${fix}Draft → product-recheck part 4`, act: "save", actLabel: "Draft" };
             }
             // The reason is the stop itself; the run list may miss it (an old stop, a trimmed list).
             const said = /^Last run: Part (\d)\b(?:.*· next: Part (\d))?/m.exec(i.attention ?? "");
@@ -460,7 +467,7 @@ export function nextStep(i: NextInput): NextStep {
             const p = said ? Number(said[1]) : parked ? partNo(parked) : Number(/\(Part ([1-5])\) —/.exec(i.attention ?? "")?.[1] ?? 1);
             return p <= 2
                 ? { text: `${fix}Start → product-prep part ${p || 1} runs again`, act: "start", actLabel: "Start", skill: "product-prep", part: String(p || 1) }
-                : { text: `${fix}Save as draft → product-recheck part 4`, act: "save", actLabel: "Save as draft" };
+                : { text: `${fix}Draft → product-recheck part 4`, act: "save", actLabel: "Draft" };
         }
         case "READY":
             return { text: "Publish", act: "publish", actLabel: "Publish" };

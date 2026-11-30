@@ -153,7 +153,7 @@ export default function AiCopyPanel({
         if (!body.flags?.length) return false;
         setCheckFlags(body.flags);
         setParked(!!body.parked);
-        if (body.parked) { toast.info("Parked in Attention — check the real unit, then Save as draft or Save as ready"); onParked?.(); }
+        if (body.parked) { toast.info("Parked in Attention — check the real unit, then Start, Draft or Ready"); onParked?.(); }
         return true;
     };
     // "Photos only" answer — newer than the draft's own photo advice.

@@ -252,7 +252,7 @@ async function liveState(id: number, run?: RunCtx): Promise<{ state: PrepState |
  */
 const STAGE_WORDS: Record<string, string> = {
     PUBLISHED: "Published (live on the shop) before this check — if the fix is small, publish it again",
-    READY: "Ready before this check — Save as ready again once fixed",
+    READY: "Ready before this check — press Ready again once fixed",
     UNPUBLISHED: "Unpublished before this check",
 };
 async function originLine(id: number): Promise<string> {

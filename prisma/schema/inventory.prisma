@@ -387,6 +387,13 @@ model InvProduct {
   /// When it was flagged, and who (staff name, or "Claude").
   shopAttentionAt         DateTime?
   shopAttentionBy         String?
+  /// Hidden from the shop by staff (owner, 2026-11-30) — one more shop
+  /// condition: a Published product that is hidden fails it, so it drops to
+  /// Pending, and no re-check puts it back live. Unhide clears all three.
+  /// null = not hidden. Reason is optional ("out of stock till Diwali").
+  shopHiddenAt            DateTime?
+  shopHiddenBy            String?
+  shopHiddenReason        String?
   /// Per-product override of the org out-of-stock policy: when true the shop
   /// accepts orders for this product even at zero stock (backorder / procure later).
   allowBackorder          Boolean    @default(false)

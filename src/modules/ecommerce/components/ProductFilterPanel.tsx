@@ -74,10 +74,11 @@ export function ProductFilterPanel({
             {choice("category", "Collection", list("All collections", options.categories), "w-40")}
             {choice("brand", "Brand", list("All brands", options.brands), "w-40")}
             {choice("group", "Group", list("All groups", options.groups), "w-40")}
-            {choice("status", "Shop status", [["all", "Any status"], ["unpublished", "Unpublished"], ["draft", "Draft"], ["ready", "Ready"], ["live", "Published"], ["pending", "Pending"], ["attention", "Attention"]])}
+            {choice("status", "Shop status", [["all", "Any status"], ["unpublished", "New"], ["waiting", "Start"], ["draft", "Draft"], ["ready", "Ready"], ["live", "Published"], ["pending", "Pending"], ["attention", "Attention"]])}
             {choice("stock", "Stock", [["all", "Any stock"], ["in", "In stock"], ["out", "Out of stock"], ["untracked", "Untracked"]])}
             {show("photos") ? <PhotoFilterBox value={value.photos} onChange={(photos) => onChange({ ...value, photos })} /> : null}
             {choice("description", "Description", [["all", "Any"], ["has", "Written"], ["missing", "Missing"]], "w-32")}
+            {choice("hidden", "Hidden", [["all", "Any"], ["yes", "Hidden only"], ["no", "Not hidden"]], "w-32")}
             {choice("active", "Active", [["all", "All"], ["active", "Active only"], ["inactive", "Inactive only"]], "w-32")}
             {activeFilterCount(value, defaults) > 0 ? (
                 <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ ...defaults, query: value.query })} className="gap-1">

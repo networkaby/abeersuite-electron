@@ -3127,6 +3127,9 @@ CREATE TABLE IF NOT EXISTS "InvProduct" (
     "shopAttention" TEXT,
     "shopAttentionAt" TIMESTAMP(3),
     "shopAttentionBy" TEXT,
+    "shopHiddenAt" TIMESTAMP(3),
+    "shopHiddenBy" TEXT,
+    "shopHiddenReason" TEXT,
     "allowBackorder" BOOLEAN NOT NULL DEFAULT false,
     "weightGrams" INTEGER,
     "lengthCm" INTEGER,
@@ -3228,6 +3231,12 @@ ALTER TABLE "InvProduct" ADD COLUMN IF NOT EXISTS "shopAttentionAt" TIMESTAMP(3)
 ALTER TABLE "InvProduct" ALTER COLUMN "shopAttentionAt" DROP NOT NULL;
 ALTER TABLE "InvProduct" ADD COLUMN IF NOT EXISTS "shopAttentionBy" TEXT;
 ALTER TABLE "InvProduct" ALTER COLUMN "shopAttentionBy" DROP NOT NULL;
+ALTER TABLE "InvProduct" ADD COLUMN IF NOT EXISTS "shopHiddenAt" TIMESTAMP(3);
+ALTER TABLE "InvProduct" ALTER COLUMN "shopHiddenAt" DROP NOT NULL;
+ALTER TABLE "InvProduct" ADD COLUMN IF NOT EXISTS "shopHiddenBy" TEXT;
+ALTER TABLE "InvProduct" ALTER COLUMN "shopHiddenBy" DROP NOT NULL;
+ALTER TABLE "InvProduct" ADD COLUMN IF NOT EXISTS "shopHiddenReason" TEXT;
+ALTER TABLE "InvProduct" ALTER COLUMN "shopHiddenReason" DROP NOT NULL;
 ALTER TABLE "InvProduct" ADD COLUMN IF NOT EXISTS "allowBackorder" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "InvProduct" ADD COLUMN IF NOT EXISTS "weightGrams" INTEGER;
 ALTER TABLE "InvProduct" ALTER COLUMN "weightGrams" DROP NOT NULL;

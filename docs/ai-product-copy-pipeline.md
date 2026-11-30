@@ -300,34 +300,39 @@ cost on the server:
 
 | Stage | Work done? | Decided to sell? | In the shop? | Waits for |
 |---|---|---|---|---|
-| Unpublished | No | No | No | Someone to work on it |
-| Draft | Being done (staff, AI, Claude) | No | No | Save as ready |
-| Attention | Stopped — a manual check is needed | No | No | Someone to check it, then Save as draft / ready |
+| New (`UNPUBLISHED`) | No | No | No | Someone to work on it |
+| Draft | Being done (staff, AI, Claude) | No | No | Ready |
+| Attention | Stopped — a manual check is needed | No | No | Someone to check it, then Start / Draft / Ready |
 | Ready | Yes, checked | Not yet, on purpose | No | Your decision (stock arriving, a festival) |
-| Pending | Yes | Yes | No, held back | A publish rule to be met; then live by itself |
+| Pending | Yes | Yes | No, held back | A publish rule to be met (then live by itself), or Unhide |
 | Published | Yes | Yes | Yes | Nothing |
 
 - Pending isn't stored; it's worked out each time from "Published" and the publish rules.
-- **Attention** (owner, 2026-11-11) is a stage: a Draft parked because the work is blocked on a manual check (name and photo clash → verify the unit in the warehouse next working day). Staff park it from Draft with **Flag attention** (row, ticked Draft rows or the product page; anyone who can save the product since 2026-11-14; `POST /api/ecommerce/products/attention`, [`shopAttention.ts`](src/modules/ecommerce/lib/shopAttention.ts)); Claude's review notes park it from any stage. Off the shop. It leaves only by **Save as draft** (back to work, the reason still shown) or **Save as ready** (reason cleared); Mark ready / Publish / bulk actions skip it. Reason, who and when: `shopAttention` / `shopAttentionBy` / `shopAttentionAt`.
+- **Hidden** (owner, 2026-11-30) replaces Unpublish: a condition, not a stage. **Hide** (Published / Pending, reason optional) sets `shopHiddenAt` / `shopHiddenBy` / `shopHiddenReason`; the shop check fails on it like a rule (`shopQualification.ts` `hidden`), so the product drops to Pending and no re-check puts it back live. **Unhide** clears it and re-checks (live, or Pending for whatever else is missing). Any move out of Published clears it. Find them with **Filters → Hidden**; no tab of their own.
+- **Attention** (owner, 2026-11-11) is a stage: a Draft parked because the work is blocked on a manual check (name and photo clash → verify the unit in the warehouse next working day). Staff park it with **Flag** from Start, Draft, Ready, Published or Pending (ticked rows or the product page; `POST /api/ecommerce/products/attention`, [`shopAttention.ts`](src/modules/ecommerce/lib/shopAttention.ts)); Claude's review notes park it from any stage. Off the shop. It leaves by **Start**, **Draft** (back to work, the reason still shown) or **Ready** (reason cleared). Reason, who and when: `shopAttention` / `shopAttentionBy` / `shopAttentionAt`.
 - The shop reads one "live now" flag: Published and the rules met.
 - Every edit goes straight onto the product. There is no second copy, so the list, Cowork and the shop all read the same data.
 
-**Buttons on the product page:**
+**Stage buttons — product page and bulk bar** (owner, 2026-11-30): one table, [`shopStageMoves.ts`](src/modules/ecommerce/lib/shopStageMoves.ts). Moves back on the left, the stage's own place (▢ = **Save** on the product page, a gap on the bulk bar), moves forward on the right, Flag last. The server refuses a move the table does not list and names the skipped products.
 
-| | Buttons |
+| Stage | Buttons |
 |---|---|
-| Unsaved changes | **Save** (stage stays — a Published product changes live) · **Save as draft** (→ Draft, off the shop) · **Save as ready** |
-| Draft | **Save as ready** · **Discard draft** (back to the stage it came from; the edits stay — `shopDraftJson.stageBefore`) |
-| Start | **Remove from Start** (→ **Unpublished**, whatever stage it came from; the edits stay) |
-| Unpublished | Mark ready |
-| Ready | Publish |
-| Published / Pending | Unpublish (→ **Ready**) |
+| New | ▢ · Start · Mark ready |
+| Start | New · ▢ · Draft · Flag |
+| Draft | Start · ▢ · Ready · Flag |
+| Attention | ▢ · Start · Draft · Ready |
+| Ready | Start · Draft · ▢ · Publish · Flag |
+| Published | ▢ · Hide · Flag |
+| Pending | Start · Draft · ▢ · Publish · Hide / Unhide · Flag |
 
+- Every move goes through `POST /api/ecommerce/products/bulk` (`moveProducts`, [`shopMoves.ts`](src/modules/ecommerce/lib/shopMoves.ts)) — one product from the page, many from the bar. Flag keeps its own route (it takes a reason into the manual note).
+- **Save** keeps the stage (a Published product changes live; it reads *Publish changes* there). A move button saves unsaved edits first.
+- **New** (from Start) always lands in New, whatever stage it came from. **Draft** remembers the stage it came from (`shopDraftJson.stageBefore`) and keeps the Attention reason; **Ready** closes the AI's blocking problems (history kept) and clears the reason.
+- List rows carry no move buttons — tick a row and use the bar. The All and Temporary pass tabs show every move; the server applies each to the products it fits.
+- Unpublish and Discard draft are gone. The agents still save fields and move with `draft: "save" | "ready"` on the PATCH — the same write (`stageMoveData`).
 - Photos save onto the product at once, whatever the stage (a Published product's photos change live).
-- Bulk Mark ready / Publish / Unpublish skip products in Draft and name them.
-- `InvProduct.shopDraftJson` now holds only what a Draft carries beside the fields: `stageBefore`, Claude's `aiCopy` (notes, photo advice) and review `notes`. Save as ready / Discard draft clear it.
 
-**Products list tabs:** All · Unpublished · Draft · Ready · Published · Pending.
+**Products list tabs:** All · New · Start · Draft · Ready · Published (Pending inside) · Attention · Temporary pass.
 
 **Moving old draft copies:** `POST /api/ecommerce/products/old-drafts` (product-masters permission) puts every draft copy still open on its product and moves it to Draft. Run once per database after the deploy, then delete the route.
 

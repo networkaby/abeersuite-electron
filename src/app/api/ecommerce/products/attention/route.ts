@@ -10,11 +10,11 @@ import { readShopDraft } from "@/modules/ecommerce/lib/productAdmin";
 
 // POST /api/ecommerce/products/attention { ids, reason } — park products in
 // the Attention stage (owner, 2026-11-11): work blocked until something is
-// checked by hand. Draft, and since 2026-11-22 Published / Pending too (a big
-// mistake found on a live product — it leaves the shop). The rest are named back.
+// checked by hand. From Start, Draft, Ready, Published and Pending — the stages
+// whose buttons list Flag (shopStageMoves.ts, owner 2026-11-30). The rest are named back.
 // The reason is optional and joins the product's manual note as a {…} problem; the move joins
 // the run list as a staff line (owner, 2026-11-22).
-// Leaving Attention is Save as draft / Save as ready on the product (PATCH).
+// Leaving Attention is Start / Draft / Ready (POST /api/ecommerce/products/bulk).
 
 const schema = z.object({
     ids: z.array(z.coerce.number().int().positive()).min(1).max(5000),
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     try {
         const by = await staffName(mod.user.id);
         const before = await stagesNow(data.ids);
-        const out = await parkInAttention(data.ids, { problems: [] }, by, ["DRAFT", "PUBLISHED"]);
+        const out = await parkInAttention(data.ids, { problems: [] }, by, ["WAITING", "DRAFT", "READY", "PUBLISHED"]);
         const after = await stagesNow(data.ids);
         const parked = [...after].filter(([id, s]) => s === "ATTENTION" && before.get(id) !== "ATTENTION").map(([id]) => id);
         // As a {…} item it is one open problem like any other: it has a tick, the AI sees it, staff edit it in the note.

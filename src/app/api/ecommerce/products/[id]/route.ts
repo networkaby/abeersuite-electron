@@ -46,11 +46,11 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         const gate = await requireAnyPermission(PERMISSIONS.PRODUCTS_EDIT, PERMISSIONS.ECOMMERCE_PRODUCT_DEEP_EDIT);
         if (gate.response) return gate.response;
     }
-    // Save / Save as draft / Save as ready / Discard draft — one write path,
+    // Save (and the agents' draft: save / ready) — one write path,
     // shared with the phone app's Photos screen (updateShopProduct.ts).
     const before = await stagesNow([pid]);
     const saved = await updateShopProduct(pid, data);
-    // A stage change (Save as ready, Publish, Unpublish …) joins the run list (owner, 2026-11-22).
+    // A stage change joins the run list (owner, 2026-11-22).
     if (!saved.response) await recordStaffMoves(before, await staffName(mod.user.id));
     return saved.response ?? NextResponse.json(saved.product);
 }

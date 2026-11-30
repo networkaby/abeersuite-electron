@@ -202,7 +202,7 @@ function AiBulkCopy() {
         );
         try {
             // Onto the product, which moves to Draft (off the shop) — staff finish it
-            // with Save as ready on the product page.
+            // with Ready on the product page.
             const { data } = await axios.patch<ShopProductAdmin>(`/api/ecommerce/products/${r.id}`, {
                 draft: "save",
                 shopDescription: draft.shopDescription,
@@ -226,7 +226,7 @@ function AiBulkCopy() {
         const ready = rows.filter((r) => work[r.id]?.draft && !resolved(work[r.id]));
         let ok = 0;
         await runPool(ready, SAVE_POOL, async (r) => { if (await save(r)) ok++; });
-        if (ok) toast.success(`Saved ${ok} product${ok === 1 ? "" : "s"} to draft — finish each with Save as ready`);
+        if (ok) toast.success(`Saved ${ok} product${ok === 1 ? "" : "s"} to draft — finish each with Ready`);
         if (ok < ready.length) toast.error(`${ready.length - ok} could not be saved — see the row`);
     };
 

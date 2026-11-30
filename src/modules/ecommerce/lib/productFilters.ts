@@ -3,7 +3,7 @@
 // Pure / framework-free: runs over the already-loaded admin list, no extra query.
 
 import type { ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
-import { shopQualification, type ShopPublishRules } from "@/modules/ecommerce/lib/shopQualification";
+import { hiddenLabel, shopQualification, type ShopPublishRules } from "@/modules/ecommerce/lib/shopQualification";
 import { flattenTree, subtreeIds, treeLabel, type TreeNodeRow } from "@/shared/lib/tree";
 import { mustPhotoGaps } from "@/modules/ecommerce/lib/photoChecklist";
 
@@ -30,6 +30,8 @@ export function photoRule(v: PhotoFilter): { op: PhotoOp; n: number } | null {
     return /^\d+$/.test(v) ? { op: "ge", n: Number(v) } : null;
 }
 export type DescriptionFilter = "all" | "has" | "missing";
+/** Hidden from the shop by staff (owner, 2026-11-30) — a condition, not a stage: hidden ones sit in Pending. */
+export type HiddenFilter = "all" | "yes" | "no";
 
 export type ProductFilters = {
     query: string;
@@ -44,6 +46,7 @@ export type ProductFilters = {
     active: ActiveFilter;
     photos: PhotoFilter;
     description: DescriptionFilter;
+    hidden: HiddenFilter;
 };
 
 export const EMPTY_PRODUCT_FILTERS: ProductFilters = {
@@ -56,9 +59,11 @@ export const EMPTY_PRODUCT_FILTERS: ProductFilters = {
     active: "all",
     photos: "all",
     description: "all",
+    hidden: "all",
 };
 
-export type ProductStatus = { kind: Exclude<StatusFilter, "all">; missing: string[] };
+/** `hidden` = "Hidden by … — reason" when staff hid it (kept out of `missing`, shown on its own line). */
+export type ProductStatus = { kind: Exclude<StatusFilter, "all">; missing: string[]; hidden?: string };
 
 /**
  * Per-row shop stage: UNPUBLISHED / DRAFT / READY as staff left it; PUBLISHED is Live
@@ -82,9 +87,14 @@ export function productStatus(p: ShopProductAdmin, rules: ShopPublishRules): Pro
             weightGrams: p.weightGrams,
             variantAttrGaps: p.variantAttrGaps ?? [],
             mustPhotoGaps: mustPhotoGaps(p.photoChecklist),
+            hidden: p.shopHiddenAt ? { by: p.shopHiddenBy, reason: p.shopHiddenReason } : null,
         },
         rules
     );
+    if (p.shopStatus === "PUBLISHED" && p.shopHiddenAt) {
+        const hidden = hiddenLabel({ by: p.shopHiddenBy, reason: p.shopHiddenReason });
+        return { kind: "pending", missing: q.missing.filter((m) => m !== hidden), hidden };
+    }
     if (p.shopStatus === "ATTENTION") return { kind: "attention", missing: q.missing };
     if (p.shopStatus === "WAITING") return { kind: "waiting", missing: q.missing };
     if (p.shopStatus === "UNPUBLISHED") return { kind: "unpublished", missing: q.missing };
@@ -145,6 +155,8 @@ function matchesProductFilters(
     }
     if (f.description === "has" && !hasDescription(p)) return false;
     if (f.description === "missing" && hasDescription(p)) return false;
+    if (f.hidden === "yes" && !p.shopHiddenAt) return false;
+    if (f.hidden === "no" && p.shopHiddenAt) return false;
     // A view saved before the stages ("ready" / "needs") filters nothing.
     if (f.status !== "all" && STAGES.includes(f.status)) {
         if (productStatus(p, rules).kind !== f.status) return false;

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { blocks, nextStep, type ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
+import { blocks, nextStep, type NextAct, type ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
 import { productShopUrl, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import ProductGalleryUploader from "@/modules/ecommerce/components/ProductGalleryUploader";
 import ProductVariantsSection from "@/modules/inventory/components/ProductVariantsSection";
@@ -20,6 +20,7 @@ import { PhotoChecklistRows } from "@/modules/ecommerce/components/AiPhotoPicker
 import { isEnough, isKept, mustPhotoGaps, type PhotoChecklist, type PhotoKind } from "@/modules/ecommerce/lib/photoChecklist";
 import ProductCard from "@/modules/external/shop/ProductCard";
 import {
+    hiddenLabel,
     shopQualification,
     DEFAULT_SHOP_PUBLISH_RULES,
     type ShopPublishRules,
@@ -37,12 +38,25 @@ import { useSession } from "next-auth/react";
 import { hasPermissionWithScope } from "@/shared/lib/auth/permissionScope";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { AttentionDialog } from "@/modules/ecommerce/components/AttentionDialog";
+import { HideDialog, StageMoveButtons, postShopMove } from "@/modules/ecommerce/components/StageMoveButtons";
+import { STAGE_LABEL, movesFor, stageKind, type ShopMove, type StageKind } from "@/modules/ecommerce/lib/shopStageMoves";
 
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((u, i) => u === b[i]);
 
 /** "Never seen" for useValueChange, so the form also seeds on its first render. */
 const NOT_SEEN = Symbol("not seen");
+/** One line under the buttons: where the product stands. */
+const STAGE_NOTE: Record<StageKind, string> = {
+    unpublished: "New — not worked on yet. Add photos and weight, then Start.",
+    waiting: "Start — shortlisted for the AI run, not in the shop.",
+    draft: "Draft — being worked on, not in the shop.",
+    attention: "Attention — parked until it is checked, not in the shop. Fixed? Start, Draft or Ready.",
+    ready: "Ready — complete, waiting to be published.",
+    live: "Published — live in the shop.",
+    pending: "Pending — published but off the shop.",
+};
+
 export default function ProductForm({
     initial,
     onSaved,
@@ -101,7 +115,7 @@ export default function ProductForm({
      * a second or two. Only these: the fields being typed in are never touched.
      * Null = as `initial` loaded them.
      */
-    const [liveRow, setLiveRow] = useState<Pick<ShopProductAdmin, "shopStatus" | "shopAttention" | "shopAttentionAt" | "shopAttentionBy" | "shopDraft"> | null>(null);
+    const [liveRow, setLiveRow] = useState<Pick<ShopProductAdmin, "shopStatus" | "isListedInShop" | "shopAttention" | "shopAttentionAt" | "shopAttentionBy" | "shopHiddenAt" | "shopHiddenBy" | "shopHiddenReason" | "shopDraft"> | null>(null);
     const row = liveRow ?? initial;
     const attention = row?.shopAttention ?? null;
     const [flagOpen, setFlagOpen] = useState(false);
@@ -113,21 +127,9 @@ export default function ProductForm({
             (onReload ?? onSaved)?.(res.data);
         } catch { /* the list shows it on the next load */ }
     };
-    /** Start / Remove from Start (owner, 2026-11-17; renamed to Start 2026-11-20) — the same call as the list's buttons. */
-    const [queueing, setQueueing] = useState(false);
-    const sendToAi = async (action: "start" | "remove") => {
-        if (!initial?.id) return;
-        setQueueing(true);
-        try {
-            await axios.post("/api/ecommerce/products/waiting", { ids: [initial.id], action });
-            toast.success(action === "start" ? "Sent to Start — the next AI run picks it up" : "Removed from Start — back to Unpublished");
-            await reloadRow();
-        } catch (e: unknown) {
-            toast.error(extractApiError(e, "Could not update Start"));
-        } finally {
-            setQueueing(false);
-        }
-    };
+    /** A stage move is in flight (Start, Draft, Ready, Publish, Hide …). */
+    const [moving, setMoving] = useState(false);
+    const [hideOpen, setHideOpen] = useState(false);
     // Replicated master lists — one delta request, usually "nothing changed".
     const [masters, setMasters] = useState<Masters | null>(null);
     useEffect(() => { void syncMasters().then((m) => { if (m) setMasters(m); }); }, []);
@@ -275,8 +277,9 @@ export default function ProductForm({
                 if (gallerySeq.current === seq) showServerGallery(data.galleryUrls ?? []);
                 setPhotoChecklist(data.photoChecklist ?? data.shopDraft?.aiCopy?.photoChecklist ?? null);
                 setLiveRow({
-                    shopStatus: data.shopStatus, shopAttention: data.shopAttention, shopAttentionAt: data.shopAttentionAt,
-                    shopAttentionBy: data.shopAttentionBy, shopDraft: data.shopDraft,
+                    shopStatus: data.shopStatus, isListedInShop: data.isListedInShop, shopAttention: data.shopAttention, shopAttentionAt: data.shopAttentionAt,
+                    shopAttentionBy: data.shopAttentionBy, shopHiddenAt: data.shopHiddenAt, shopHiddenBy: data.shopHiddenBy,
+                    shopHiddenReason: data.shopHiddenReason, shopDraft: data.shopDraft,
                 });
             })
             .catch(() => { /* the next signal or a reopen catches up */ });
@@ -468,16 +471,21 @@ export default function ProductForm({
             // From the server, then kept current by the Variants table's edits.
             variantAttrGaps: selfGaps,
             mustPhotoGaps: mustPhotoGaps(photoChecklist),
+            hidden: row?.shopHiddenAt ? { by: row.shopHiddenBy, reason: row.shopHiddenReason } : null,
         },
         rules
     );
     const qualified = qualification.qualified;
-    // Mark ready with a rule unmet is allowed — the toast says what publishing would wait for.
-    const readyNote = qualified ? "" : `Marked ready — still needs ${qualification.missing.join(", ").toLowerCase()}, so publishing would wait as Pending`;
-    // Stage: Unpublished → Draft → Ready → Published / Pending, one copy (owner, 2026-11-10).
+    // Stage: New → Start → Draft → Ready → Published / Pending, one copy (owner, 2026-11-10).
     const shopStatus = row?.shopStatus ?? "UNPUBLISHED";
-    /** The stage as staff see it (WAITING is shown as Start). */
-    const stageName = shopStatus === "WAITING" ? "Start" : shopStatus.charAt(0) + shopStatus.slice(1).toLowerCase();
+    const hidden = !!row?.shopHiddenAt;
+    // Live = in the shop: the saved row says so; unsaved edits do not move the buttons.
+    const kind = stageKind(shopStatus, !hidden && (row?.isListedInShop ?? false));
+    /** The stage as staff see it (WAITING is Start, UNPUBLISHED is New). */
+    const stageName = STAGE_LABEL[kind];
+    /** "Hidden by … — reason" on a hidden product; the other Pending reasons are `needs`. */
+    const hiddenNote = row?.shopHiddenAt ? hiddenLabel({ by: row.shopHiddenBy, reason: row.shopHiddenReason }) : "";
+    const needs = qualification.missing.filter((m) => m !== hiddenNote);
     // Follows the live row (Ready drops the copy); same content keeps the same object, so a reload never replaces a draft made here.
     const aiDraftSig = JSON.stringify(row?.shopDraft?.aiCopy ?? null);
     const aiDraft = useMemo(() => JSON.parse(aiDraftSig) as ProductCopy | null, [aiDraftSig]);
@@ -505,6 +513,9 @@ export default function ProductForm({
         shopAttention: attention,
         shopAttentionAt: initial?.shopAttentionAt ?? null,
         shopAttentionBy: initial?.shopAttentionBy ?? null,
+        shopHiddenAt: row?.shopHiddenAt ?? null,
+        shopHiddenBy: row?.shopHiddenBy ?? null,
+        shopHiddenReason: row?.shopHiddenReason ?? null,
         sku: sku.trim() || "SKU",
         slug: slug.trim() || null,
         name: name.trim() || "Product name",
@@ -560,12 +571,10 @@ export default function ProductForm({
     };
 
     /**
-     * A new product: create. An existing one: no act = Save (stage kept — a
-     * Published product changes live); "save" = Save as draft (off the shop);
-     * "ready" = Save as ready; "discard" = Discard draft (back to the stage it
-     * came from, edits kept); or move the stage — markReady, publish, unpublish.
+     * A new product: create. An existing one: Save — the stage is kept (a
+     * Published product changes live). Stage moves are the buttons (doMove).
      */
-    const submit = async (act?: "save" | "ready" | "discard" | "markReady" | "publish" | "unpublish", quiet = false): Promise<boolean> => {
+    const submit = async (quiet = false): Promise<boolean> => {
 
         if (!name.trim()) { toast.error("Name is required"); return false; }
         if (!sku.trim() && !initial?.id) { toast.error("SKU is required"); return false; }
@@ -602,27 +611,14 @@ export default function ProductForm({
 
         setBusy(true);
         try {
-            const body = act === "save" || act === "ready" ? { ...payload, draft: act }
-                : act === "discard" ? { draft: "discard" }
-                    : act === "markReady" || act === "unpublish" ? { shopStatus: "READY" }
-                        : act === "publish" ? { shopStatus: "PUBLISHED" }
-                            : payload;
             const res = initial?.id
-                ? await axios.patch<ShopProductAdmin>(`/api/ecommerce/products/${initial.id}`, body)
+                ? await axios.patch<ShopProductAdmin>(`/api/ecommerce/products/${initial.id}`, payload)
                 : await axios.post<ShopProductAdmin>(`/api/ecommerce/products`, payload);
             const saved = res.data;
             const live = saved.shopStatus === "PUBLISHED"
                 ? saved.isListedInShop ? "live in the shop" : "pending until Shop readiness is met"
                 : "";
-            if (!quiet) toast.success(
-                act === "save" ? "Saved as draft — off the shop until Save as ready"
-                    : act === "ready" ? readyNote || "Saved as ready — publish when the time is right"
-                        : act === "discard" ? `Draft closed — back to ${saved.shopStatus === "PUBLISHED" ? live || "Published" : saved.shopStatus.toLowerCase()}`
-                            : act === "markReady" ? readyNote || "Marked ready — publish when the time is right"
-                                : act === "publish" ? `Published — ${live}`
-                                    : act === "unpublish" ? "Unpublished — off the shop, kept as Ready"
-                                        : live ? `Saved — ${live}` : `Saved — still ${stageName}`,
-            );
+            if (!quiet) toast.success(live ? `Saved — ${live}` : `Saved — still ${stageName}`);
             onSaved?.(res.data);
             return true;
         } catch (e: unknown) {
@@ -633,16 +629,22 @@ export default function ProductForm({
         }
     };
 
-    /** Owner, 2026-11-21: staff fill the weight / photos, then hand it to the AI from here. */
-    const saveAndStart = async () => {
-        if (await submit(undefined, true)) await sendToAi("start");
+    /**
+     * A stage move (shopStageMoves.ts) — the same call as the list's bulk bar.
+     * Unsaved edits are saved first, so a move never drops them.
+     */
+    const doMove = async (move: ShopMove) => {
+        if (!initial?.id) return;
+        if (dirty && !(await submit(true))) return;
+        if (move === "flag") return setFlagOpen(true);
+        if (move === "hide") return setHideOpen(true);
+        setMoving(true);
+        const r = await postShopMove([initial.id], move);
+        setMoving(false);
+        if (r) await reloadRow();
     };
-    const startButton = (
-        <Button type="button" variant="outline" onClick={() => void sendToAi("start")} disabled={busy || queueing}
-            title="Send it to Start — the next AI run picks it up">
-            Start
-        </Button>
-    );
+    /** The AI notes' suggested step — the same moves as the buttons. */
+    const NEXT_MOVE: Record<NextAct, ShopMove> = { start: "start", save: "draft", ready: "ready", publish: "publish" };
 
     return (
         <div className="grid gap-8 lg:grid-cols-2">
@@ -836,13 +838,13 @@ export default function ProductForm({
                             description: !!description.trim(), runs: row?.shopDraft?.runs ?? [], attention: row?.shopAttention,
                             openProblems: (row?.shopDraft?.problems ?? []).filter(blocks).length, pendingMissing: qualification.missing,
                         }),
-                        acting: busy || queueing,
+                        acting: busy || moving,
                         gallery: galleryUrls,
                         // The gallery autosaves.
                         onPutBack: (url) => setGalleryUrls((g) => (g.includes(url) ? g : [...g, url])),
                         onRestore: (edited, original) => setGalleryUrls((g) => g.map((u) => (u === edited ? original : u))),
                         // Staff may follow the suggestion (owner, 2026-11-22) — the same calls as the buttons below.
-                        onAct: (act) => void (act === "start" ? saveAndStart() : submit(act)),
+                        onAct: (act) => void doMove(NEXT_MOVE[act]),
                     } : null}
                 />
                 <div className="grid gap-2">
@@ -988,130 +990,58 @@ export default function ProductForm({
                 </div>
 
                 {initial?.id ? (
-                    <AttentionDialog
-                        ids={flagOpen ? [initial.id] : null}
-                        onClose={() => setFlagOpen(false)}
-                        onDone={() => void reloadRow()}
-                    />
+                    <>
+                        <AttentionDialog
+                            ids={flagOpen ? [initial.id] : null}
+                            onClose={() => setFlagOpen(false)}
+                            onDone={() => void reloadRow()}
+                        />
+                        <HideDialog ids={hideOpen ? [initial.id] : null} onClose={() => setHideOpen(false)} onDone={() => void reloadRow()} />
+                    </>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">
-                    {/* A plain save keeps the stage, always on the bar (owner, 2026-11-30); greyed
-                        until something changes. On Published / Pending with changes it reads
-                        Publish changes — the shop shows them at once. The other buttons save AND
-                        move the stage. */}
-                    {initial?.id ? (
-                        drafting && shopStatus === "PUBLISHED" ? (
-                            <Button type="button" onClick={() => void submit()} disabled={busy}
-                                title={initial.isListedInShop ? "Save — stays Published; the shop shows the changes at once" : "Save — stays Pending until Shop readiness is met"}>
-                                Publish changes
-                            </Button>
-                        ) : (
-                            <Button type="button" variant={drafting ? "default" : "outline"} onClick={() => void submit()} disabled={busy || !drafting}
-                                title={drafting ? `Save the changes — stays ${stageName}` : "Nothing to save — no changes"}>
-                                {busy ? "Saving…" : "Save"}
-                            </Button>
-                        )
-                    ) : null}
+                    {/* The stage's buttons (shopStageMoves.ts, owner 2026-11-30): moves back on the
+                        left, Save in the stage's own place, moves forward on the right, Flag last —
+                        the same row as the list's bulk bar. Save keeps the stage and is greyed until
+                        something changes; on Published / Pending it reads Publish changes. A move
+                        saves unsaved edits first. */}
                     {!initial?.id ? (
                         <Button type="button" onClick={() => void submit()} disabled={busy}>
                             {busy ? "Saving…" : submitLabel}
                         </Button>
-                    ) : drafting ? (
-                        <>
-                            <Button type="button" variant="outline" onClick={() => void submit("save")} disabled={busy}
-                                title="Save and move to Draft — off the shop until Save as ready">
-                                Save as draft
-                            </Button>
-                            {shopStatus !== "PUBLISHED" && (
-                                <Button type="button" variant="outline" onClick={() => void submit("ready")} disabled={busy}
-                                    title="Save — Ready to publish">
-                                    Save as ready
-                                </Button>
-                            )}
-                            {shopStatus !== "PUBLISHED" && shopStatus !== "WAITING" && (
-                                <Button type="button" variant="outline" onClick={() => void saveAndStart()} disabled={busy || queueing}
-                                    title="Save the changes and send it to Start — the next AI run picks it up">
-                                    Save and start
-                                </Button>
-                            )}
-                        </>
-                    ) : shopStatus === "WAITING" ? (
-                        <Button type="button" variant="outline" onClick={() => void sendToAi("remove")} disabled={busy || queueing}
-                            title="Take it off the Start list — back to Unpublished">
-                            Remove from Start
-                        </Button>
-                    ) : shopStatus === "ATTENTION" ? (
-                        <>
-                            <Button type="button" onClick={() => void sendToAi("start")} disabled={busy || queueing}
-                                title="Fixed — clear the flag and send it to Start">
-                                Start
-                            </Button>
-                            <Button type="button" variant="outline" onClick={() => void submit("save")} disabled={busy}
-                                title="Checked — back to Draft to carry on working">
-                                Save as draft
-                            </Button>
-                            <Button type="button" variant="outline" onClick={() => void submit("ready")} disabled={busy}
-                                title="Checked and complete — Ready to publish">
-                                Save as ready
-                            </Button>
-                        </>
-                    ) : shopStatus === "DRAFT" ? (
-                        <>
-                            <Button type="button" onClick={() => void submit("ready")} disabled={busy}
-                                title="The work is done — Ready to publish">
-                                Save as ready
-                            </Button>
-                            {startButton}
-                            <Button type="button" variant="ghost" onClick={() => void submit("discard")} disabled={busy}
-                                title="Leave Draft — back to the stage it came from; the edits stay">
-                                Discard draft
-                            </Button>
-                        </>
-                    ) : shopStatus === "UNPUBLISHED" ? (
-                        <>
-                            {startButton}
-                            <Button type="button" variant="outline" onClick={() => void submit("markReady")} disabled={busy}
-                                title="The product is complete — Ready to publish">
-                                Mark ready
-                            </Button>
-                        </>
-                    ) : shopStatus === "READY" ? (
-                        <Button type="button" onClick={() => void submit("publish")} disabled={busy}
-                            title={qualified ? "Go live in the shop" : "Publish — waits as Pending until Shop readiness is met"}>
-                            Publish
-                        </Button>
                     ) : (
-                        <Button type="button" variant="outline" onClick={() => void submit("unpublish")} disabled={busy}
-                            title="Take it off the shop — kept as Ready">
-                            Unpublish
-                        </Button>
+                        <StageMoveButtons
+                            slots={movesFor(kind, hidden)}
+                            kind={kind}
+                            disabled={busy || moving}
+                            onMove={(m) => void doMove(m)}
+                            slot={drafting && shopStatus === "PUBLISHED" ? (
+                                <Button type="button" size="sm" onClick={() => void submit()} disabled={busy}
+                                    title={kind === "live" ? "Save — stays Published; the shop shows the changes at once" : "Save — stays Pending until Shop readiness is met"}>
+                                    Publish changes
+                                </Button>
+                            ) : (
+                                <Button type="button" size="sm" variant={drafting ? "default" : "outline"} onClick={() => void submit()} disabled={busy || !drafting}
+                                    title={drafting ? `Save the changes — stays ${stageName}` : "Nothing to save — no changes"}>
+                                    {busy ? "Saving…" : "Save"}
+                                </Button>
+                            )}
+                        />
                     )}
-                    {initial?.id && shopStatus === "DRAFT" && !drafting ? (
-                        <Button type="button" variant="ghost" className="text-orange-700" onClick={() => setFlagOpen(true)} disabled={busy}
-                            title="Work blocked until something is checked by hand — park it in Attention with the reason">
-                            Flag attention
-                        </Button>
-                    ) : null}
                     {onClose && (
-                        <Button type="button" variant="outline" onClick={onClose} disabled={busy}
+                        <Button type="button" size="sm" variant="outline" onClick={onClose} disabled={busy}
                             title="Back to the Products list">
                             Close
                         </Button>
                     )}
                     <span className="text-muted-foreground text-xs">
                         {drafting
-                            ? `Unsaved changes${shopStatus === "PUBLISHED" ? " — Publish changes puts them live; Save as draft takes it off the shop" : ""}.`
-                            : shopStatus === "DRAFT"
-                                ? "Draft — being worked on, not in the shop."
-                            : shopStatus === "ATTENTION"
-                                ? "Attention — parked until it is checked, not in the shop. Fixed? Start sends it to the Start list for the AI."
-                            : shopStatus === "WAITING"
-                                ? "Start — shortlisted for the AI run, not in the shop."
-                            : shopStatus === "READY"
-                                ? `Ready — complete, waiting to be published${qualified ? "" : `; needs ${qualification.missing.join(", ").toLowerCase()}`}.`
-                                : shopStatus === "PUBLISHED"
-                                    ? qualified ? "Published — live in the shop." : `Pending — needs ${qualification.missing.join(", ").toLowerCase()}.`
-                                    : "Unpublished — not worked on yet."}
+                            ? `Unsaved changes${shopStatus === "PUBLISHED" ? " — Publish changes puts them live" : ""}. A stage button saves them first.`
+                            : STAGE_NOTE[kind]}
+                        {!drafting && hiddenNote ? ` ${hiddenNote}.` : ""}
+                        {!drafting && (kind === "ready" || kind === "pending") && needs.length
+                            ? ` ${kind === "ready" ? "Publishing now would wait as Pending — needs" : "Needs"} ${needs.join(", ").toLowerCase()}.`
+                            : ""}
                     </span>
                 </div>
             </div>

@@ -2,17 +2,18 @@ import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import type { ShopStatus } from "@/generated/prisma/enums";
 import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
+import { NOT_HIDDEN } from "@/modules/ecommerce/lib/shopStageMoves";
 import { attentionAgain, attentionText, draftOf, raiseProblems, type PrepProblem, type RaisedProblem, type ShopDraft } from "@/modules/ecommerce/lib/productAdmin";
 
 // Attention stage (owner, 2026-11-11): a Draft blocked on a manual check — name
 // and photo clash, verify the unit in the warehouse — is parked here with the
-// reason until the next working day. Off the shop. It leaves by Save as draft
-// (back to work, reason kept) or Save as ready (reason cleared) — updateShopProduct.
+// reason until the next working day. Off the shop. It leaves by Start, Draft
+// (back to work, reason kept) or Ready (reason cleared) — shopMoves.ts.
 
 /**
  * Park products in Attention. Staff park from Draft only (`from: ["DRAFT"]`);
  * Claude may park from any stage. `raise.problems` join the product's one problem list;
- * the Attention reason is a summary made from that list (owner, 2026-11-25). The stage it came from is remembered for Discard draft.
+ * the Attention reason is a summary made from that list (owner, 2026-11-25). The stage it came from is remembered (stageBefore).
  * Returns how many were parked and the names of those skipped.
  */
 export async function parkInAttention(
@@ -37,6 +38,7 @@ export async function parkInAttention(
                 data: {
                     shopStatus: "ATTENTION",
                     isListedInShop: false,
+                    ...NOT_HIDDEN,
                     shopDraftJson: next as unknown as Prisma.InputJsonValue,
                     shopDraftAt: now,
                     shopAttention: (raise.more ? attentionText(next, raise.more) : r.shopStatus === "ATTENTION" && r.shopAttention ? attentionAgain(r.shopAttention, info, next) : attentionText(next, [])) || null,

@@ -23,7 +23,7 @@ import {
     type ProductStatus,
 } from "@/modules/ecommerce/lib/productFilters";
 import { useShopMasters } from "@/modules/mobile/hooks/useShopMasters";
-import { cachedAdminProducts, fetchAdminProducts, /* handOffAiPick — back with Write with AI */ patchCachedAdminProduct } from "@/modules/ecommerce/lib/productListCache";
+import { cachedAdminProducts, fetchAdminProducts, /* handOffAiPick — back with Write with AI */ } from "@/modules/ecommerce/lib/productListCache";
 import { ProductFilterButton, ProductFilterPanel } from "@/modules/ecommerce/components/ProductFilterPanel";
 import { InvProductDialog } from "@/modules/inventory/components/InvProductDialog";
 import { PaginationBar } from "@/shared/components/PaginationBar";
@@ -53,6 +53,8 @@ import {
 } from "lucide-react";
 import { productPreviewPath, productShopUrl } from "@/shared/lib/shop/productPublic";
 import { AttentionDialog } from "@/modules/ecommerce/components/AttentionDialog";
+import { HideDialog, StageMoveButtons, postShopMove } from "@/modules/ecommerce/components/StageMoveButtons";
+import { ALL_MOVES, MOVE_TARGET, STAGE_MOVES, canMove, movesFor, type MoveSlot, type ShopMove } from "@/modules/ecommerce/lib/shopStageMoves";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { formatDate } from "@/shared/lib/format/formatDate";
 
@@ -67,13 +69,13 @@ const STICKY_HEAD =
 const COL_COUNT = 11;
 const PAGE_SIZE = 25;
 
-/** Stages: Unpublished → Start (waiting) → Draft → Ready → Published (live) / Pending — one stage per product (owner, 2026-11-10).
- *  Attention = a Draft parked until a manual check is done; leaves by Save as draft / ready (owner, 2026-11-11).
+/** Stages: New (UNPUBLISHED) → Start (waiting) → Draft → Ready → Published (live) / Pending — one stage per product (owner, 2026-11-10).
+ *  Attention = a Draft parked until a manual check is done; leaves by Start / Draft / Ready (owner, 2026-11-11; buttons 2026-11-30).
  *  Waiting = shortlisted for the AI run (Start AI); the run moves it to Draft / Attention (owner, 2026-11-17). */
 // "aside" = has a problem staff set aside ("can't fix now", owner 2026-11-20) — beside any stage.
 type TabKey = "all" | ProductStatus["kind"] | "aside";
 const TAB_KEYS: TabKey[] = ["all", "unpublished", "waiting", "draft", "ready", "live", "pending", "attention", "aside"];
-const TAB_LABEL: Record<TabKey, string> = { all: "All", unpublished: "Unpublished", waiting: "Start", draft: "Draft", ready: "Ready", live: "Published", pending: "Pending", attention: "Attention", aside: "Temporary pass" };
+const TAB_LABEL: Record<TabKey, string> = { all: "All", unpublished: "New", waiting: "Start", draft: "Draft", ready: "Ready", live: "Published", pending: "Pending", attention: "Attention", aside: "Temporary pass" };
 // The stage bar (owner, 2026-11-21): main flow drawn as numbered arrows, side tabs apart,
 // and one line under the bar telling staff what to do here and what moves it on.
 // Wording only — how a product moves is unchanged.
@@ -98,32 +100,16 @@ const STAGE_TONE: Partial<Record<TabKey, string>> = {
     attention: "bg-red-600 text-white dark:bg-red-700 dark:text-white", // danger (owner, 2026-11-22)
     aside: "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200",
 };
-/** A move button wears the colour of the stage it sends the product to. */
-// Written out in full so Tailwind sees every class; keep in step with STAGE_TONE.
-const GO_TONE = {
-    unpublished: "bg-stone-200 text-stone-800 hover:bg-stone-300 hover:text-stone-900 dark:bg-stone-700 dark:text-stone-100 dark:hover:bg-stone-600",
-    waiting: "bg-sky-100 text-sky-900 hover:bg-sky-200 hover:text-sky-950 dark:bg-sky-950 dark:text-sky-100 dark:hover:bg-sky-900",
-    ready: "bg-sky-300 text-sky-950 hover:bg-sky-400 hover:text-sky-950 dark:bg-sky-800 dark:text-sky-50 dark:hover:bg-sky-700",
-    live: "bg-green-200 text-green-900 hover:bg-green-300 hover:text-green-950 dark:bg-green-900 dark:text-green-100 dark:hover:bg-green-800",
-    attention: "bg-red-600 text-white hover:bg-red-700 hover:text-white dark:bg-red-700 dark:text-white dark:hover:bg-red-600",
-} as const;
-/** Which tabs show each bulk move. All / Temporary pass hold mixed stages, so they show every move. */
-const BULK_SHOWS: Record<"start" | "ready" | "publish" | "unpublish", TabKey[]> = {
-    start: ["all", "aside", "unpublished", "draft", "ready", "attention"],
-    ready: ["all", "aside", "unpublished", "waiting", "draft", "attention"],
-    publish: ["ready"], // only a verified product goes live (owner, 2026-11-22)
-    unpublish: ["all", "aside", "live", "pending"],
-};
 /** [what to do in this stage, what moves it on] */
 const STAGE_HINT: Partial<Record<TabKey, [string, string]>> = {
     all: ["Every product, any stage.", "Pick a stage to see what to do next."],
     unpublished: ["Stage 0 — add photos and shipping weight.", "Then press Start to move it to stage 1."],
     waiting: ["Stage 1 — has enough info; write the copy and process the photos.", "When done it moves to Draft."],
-    draft: ["Stage 2 — check the text, specs, photos and notes.", "All correct → Save as ready."],
+    draft: ["Stage 2 — check the text, specs, photos and notes.", "All correct → Ready."],
     ready: ["Stage 3 — verified, waiting.", "Press Publish to put it on the shop."],
     live: ["Live on the shop.", "Nothing to do."],
-    pending: ["Published but missing a publish rule — off the shop.", "Fix what it says, then Re-check pending."],
-    attention: ["Parked for a hand check.", "Fix it, then Start, Save as draft or Save as ready."],
+    pending: ["Published but off the shop — a publish rule is missing, or staff hid it.", "Fix what it says (or Unhide), then Re-check pending."],
+    attention: ["Parked for a hand check.", "Fix it, then Start, Draft or Ready."],
     aside: ["Problem set aside for now.", "Comes back when the pass is removed."],
 };
 // Persist the list view (page / filters / scroll) per browser tab so leaving for
@@ -194,9 +180,12 @@ function StageBadge({ status }: { status: ProductStatus }) {
     ) : status.kind === "pending" ? (
         // The reason is written out, not only in a tooltip, so staff can act on it.
         <span className="inline-flex flex-col items-start gap-0.5">
-            <Badge variant="outline" className="gap-1 border-amber-200 bg-amber-50 text-amber-700" title={status.missing.length ? `Needs ${status.missing.join(", ").toLowerCase()}` : "All rules met here — click Re-check pending"}>
+            <Badge variant="outline" className="gap-1 border-amber-200 bg-amber-50 text-amber-700" title={status.hidden ? `${status.hidden} — press Unhide to put it back` : status.missing.length ? `Needs ${status.missing.join(", ").toLowerCase()}` : "All rules met here — click Re-check pending"}>
                 <AlertCircle className="size-3" /> Pending
             </Badge>
+            {status.hidden ? (
+                <span className="max-w-[180px] text-[11px] leading-tight text-amber-700">{status.hidden}</span>
+            ) : null}
             {status.missing.length ? (
                 <span className="max-w-[180px] text-[11px] leading-tight text-amber-700">
                     Needs {status.missing.join(", ")}
@@ -217,7 +206,7 @@ function StageBadge({ status }: { status: ProductStatus }) {
         </Badge>
     ) : (
         <Badge variant="outline" className="gap-1 border-border bg-muted/40 text-muted-foreground">
-            Unpublished
+            New
         </Badge>
     );
 }
@@ -393,109 +382,42 @@ export default function EcommerceProductsPage() {
             return n;
         });
     const clearSelection = () => setSelected(new Set());
-    const runBulk = async (action: "publish" | "unpublish" | "ready") => {
+    // Stage moves from the bulk bar (owner, 2026-11-30) — the same table and route as
+    // the product page (shopStageMoves.ts). New / Start / Draft / Ready move the rows
+    // at once and roll back on failure (AGENTS §7); the rest wait for the server.
+    const [hideIds, setHideIds] = useState<number[] | null>(null);
+    const runMove = async (move: ShopMove) => {
         const ids = [...selected];
-        if (ids.length === 0) return;
-        setBulkBusy(true);
-        try {
-            const { data } = await axios.post<{ published: number; pending: number; unpublished: number; ready?: number; skipped?: { inDraft: number; names: string[]; inAttention?: number; attentionNames?: string[]; inWaiting?: number; waitingNames?: string[] } }>(
-                "/api/ecommerce/products/bulk",
-                { ids, action }
-            );
-            if (action === "ready") {
-                toast.success(`${data.ready ?? 0} marked ready — publish when the time is right`);
-            } else if (action === "publish") {
-                toast.success(
-                    `Published ${data.published}` +
-                    (data.pending ? ` · ${data.pending} pending (live by themselves once their publish rules are met)` : "")
-                );
-            } else {
-                toast.success(`${data.unpublished} unpublished — off the shop, kept as Ready`);
-            }
-            if (data.skipped?.inDraft) {
-                toast.info(`${data.skipped.inDraft} skipped — in Draft (${data.skipped.names.join(", ")}${data.skipped.inDraft > data.skipped.names.length ? ", …" : ""}). Finish it with Save as ready, or Discard draft.`);
-            }
-            if (data.skipped?.inAttention) {
-                const names = data.skipped.attentionNames ?? [];
-                toast.info(`${data.skipped.inAttention} skipped — parked in Attention (${names.join(", ")}${data.skipped.inAttention > names.length ? ", …" : ""}). Check it, then Save as draft or Save as ready.`);
-            }
-            if (data.skipped?.inWaiting) {
-                const names = data.skipped.waitingNames ?? [];
-                toast.info(`${data.skipped.inWaiting} skipped — in Start (${names.join(", ")}${data.skipped.inWaiting > names.length ? ", …" : ""}). Remove it from Start first.`);
-            }
-            clearSelection();
-            load();
-        } catch {
-            toast.error("Bulk update failed");
-        } finally {
-            setBulkBusy(false);
-        }
-    };
-
-    // Start / Remove from Start (owner, 2026-11-17, renamed to Start 2026-11-20) — rows and the bulk bar.
-    const sendToAi = async (ids: number[], action: "start" | "remove") => {
         if (!ids.length) return;
-        // Rows move at once (AGENTS §7): Start always lands in Waiting, so it moves
-        // before the request and rolls back on failure; Remove moves when the server
-        // says where each one goes back to.
-        const move = (stageOf: Map<number, ShopProductAdmin["shopStatus"]>) =>
-            setProducts((prev) => prev.map((p) => {
-                const st = stageOf.get(p.id);
-                return st ? { ...p, shopStatus: st, isListedInShop: false, ...(st === "WAITING" && { shopAttention: null }) } : p;
-            }));
-        const before = products.filter((p) => ids.includes(p.id));
-        if (action === "start") move(new Map(ids.map((id) => [id, "WAITING"])));
+        if (move === "flag") return setFlagIds(ids);
+        if (move === "hide") return setHideIds(ids);
+        const target = MOVE_TARGET[move];
+        const before = products.filter((p) => selected.has(p.id));
+        if (target) {
+            const fits = new Set(before.filter((p) => canMove(statusOf.get(p.id)?.kind ?? productStatus(p, rules).kind, !!p.shopHiddenAt, move)).map((p) => p.id));
+            setProducts((prev) => prev.map((p) => (fits.has(p.id) ? { ...p, shopStatus: target, isListedInShop: false, shopHiddenAt: null } : p)));
+        }
         setBulkBusy(true);
-        try {
-            const { data } = await axios.post<{ queued?: number; published?: string[]; removed?: number; moved?: { id: number; shopStatus: ShopProductAdmin["shopStatus"] }[] }>("/api/ecommerce/products/waiting", { ids, action });
-            if (action === "remove") move(new Map((data.moved ?? []).map((m) => [m.id, m.shopStatus])));
-            if (action === "start") {
-                toast.success(`${data.queued ?? 0} sent to Start — the next AI run picks them up`);
-                if (data.published?.length) toast.info(`Off the shop while in Start: ${data.published.slice(0, 5).join(", ")}${data.published.length > 5 ? ", …" : ""}`);
-            } else {
-                toast.success(`${data.removed ?? 0} removed from Start — back to Unpublished`);
-            }
-            clearSelection();
-            load();
-        } catch (e: unknown) {
+        const r = await postShopMove(ids, move);
+        setBulkBusy(false);
+        if (!r) {
             const back = new Map(before.map((p) => [p.id, p]));
             setProducts((prev) => prev.map((p) => back.get(p.id) ?? p));
-            toast.error(extractApiError(e, "Could not update Start"));
-        } finally {
-            setBulkBusy(false);
+            return;
         }
+        clearSelection();
+        load();
     };
-
-    // One-click publish / unpublish straight from the row.
-    const [publishing, setPublishing] = useState<Set<number>>(new Set());
-    // Unpublish sends READY too — the work on it is finished (owner, 2026-11-07).
-    const moveStage = async (p: ShopProductAdmin, shopStatus: "PUBLISHED" | "READY", unpublish = false) => {
-        setPublishing((s) => new Set(s).add(p.id));
-        try {
-            const { data } = await axios.patch<ShopProductAdmin>(`/api/ecommerce/products/${p.id}`, {
-                shopStatus,
-            });
-            setProducts((prev) => prev.map((x) => (x.id === p.id ? data : x)));
-            patchCachedAdminProduct(data);
-            toast.success(
-                unpublish ? "Unpublished — off the shop, kept as Ready"
-                    : shopStatus === "READY" ? "Marked ready — publish when the time is right"
-                        : data.isListedInShop ? "Published — live in the shop" : "Published — pending until its publish rules are met",
-            );
-        } catch (e: unknown) {
-            const msg =
-                axios.isAxiosError(e) && e.response?.data && typeof e.response.data === "object"
-                    ? (e.response.data as { error?: string }).error
-                    : "Failed";
-            toast.error(msg ?? "Failed");
-        } finally {
-            setPublishing((s) => {
-                const n = new Set(s);
-                n.delete(p.id);
-                return n;
-            });
+    /** The bulk bar's buttons: this tab's stage, or every move on a mixed tab. Pending shows Hide, Unhide or both. */
+    const bulkSlots = useMemo((): MoveSlot[] => {
+        if (tab === "all" || tab === "aside") return ALL_MOVES;
+        const picked = products.filter((p) => selected.has(p.id));
+        const hidden = picked.filter((p) => p.shopHiddenAt).length;
+        if (tab === "pending" && hidden && hidden < picked.length) {
+            return STAGE_MOVES.pending.flatMap((m): MoveSlot[] => (m === "hide" ? ["hide", "unhide"] : [m]));
         }
-    };
+        return movesFor(tab, picked.length > 0 && hidden === picked.length);
+    }, [tab, products, selected]);
 
     const toggleExpand = (id: number) =>
         setExpanded((prev) => {
@@ -650,40 +572,9 @@ export default function EcommerceProductsPage() {
             {selected.size > 0 ? (
                 <div className="border-primary/30 bg-primary/5 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
                     <span className="mr-2 font-medium">{selected.size} selected</span>
-                    {/* Buttons in stage order, each in the colour of the stage it sends to;
-                        only the moves that make sense from this tab (owner, 2026-11-22). */}
-                    {tab === "waiting" ? (
-                        <Button size="sm" variant="ghost" className={GO_TONE.unpublished} disabled={bulkBusy} onClick={() => void sendToAi([...selected], "remove")}>
-                            Remove from Start
-                        </Button>
-                    ) : BULK_SHOWS.start.includes(tab) ? (
-                        <Button size="sm" variant="ghost" className={GO_TONE.waiting} disabled={bulkBusy} title="Shortlist for the AI run — off the shop until it is done" onClick={() => void sendToAi([...selected], "start")}>
-                            <Hourglass className="size-4" /> Start
-                        </Button>
-                    ) : null}
-                    {/* Blank slot = this stage's own place: back moves on its left, forward on its right. */}
-                    {["waiting", "draft", "ready", "attention"].includes(tab) ? <span aria-hidden className="w-6" /> : null}
-                    {BULK_SHOWS.ready.includes(tab) ? (
-                        <Button size="sm" variant="ghost" className={GO_TONE.ready} disabled={bulkBusy} onClick={() => void runBulk("ready")}>
-                            Mark ready
-                        </Button>
-                    ) : null}
-                    {BULK_SHOWS.publish.includes(tab) ? (
-                        <Button size="sm" variant="ghost" className={GO_TONE.live} disabled={bulkBusy} onClick={() => void runBulk("publish")}>
-                            Publish
-                        </Button>
-                    ) : null}
-                    {BULK_SHOWS.unpublish.includes(tab) ? (
-                        <Button size="sm" variant="ghost" className={GO_TONE.ready} disabled={bulkBusy} title="Off the shop — kept as Ready" onClick={() => void runBulk("unpublish")}>
-                            Unpublish
-                        </Button>
-                    ) : null}
-                    {["live", "pending"].includes(tab) ? <span aria-hidden className="w-6" /> : null}
-                    {["draft", "live", "pending"].includes(tab) ? (
-                        <Button size="sm" variant="ghost" className={GO_TONE.attention} disabled={bulkBusy} onClick={() => setFlagIds([...selected])}>
-                            <AlertTriangle className="size-4" /> Flag attention
-                        </Button>
-                    ) : null}
+                    {/* One row per stage from shopStageMoves.ts — the same buttons as the product page,
+                        a gap where its Save sits (owner, 2026-11-30). */}
+                    <StageMoveButtons slots={bulkSlots} kind={tab === "all" || tab === "aside" ? undefined : tab} disabled={bulkBusy} onMove={(m) => void runMove(m)} />
                     {/* Hidden until its skill matches the Claude.ai product skill (owner, 2026-11-22).
                     <Button size="sm" variant="outline" asChild>
                         <Link href="/office/ecommerce/products/ai" onClick={() => handOffAiPick([...selected])}>
@@ -703,6 +594,7 @@ export default function EcommerceProductsPage() {
 
             {/* Scrollable table — fills remaining height, header pinned */}
             <AttentionDialog ids={flagIds} onClose={() => setFlagIds(null)} onDone={() => { clearSelection(); load(); }} />
+            <HideDialog ids={hideIds} onClose={() => setHideIds(null)} onDone={() => { clearSelection(); load(); }} />
 
             <div ref={scrollRef} onScroll={persistScroll} className={SCROLL_FRAME} onContextMenu={onContainerContextMenu}>
                 <LinkContextMenu menu={linkMenu} onClose={closeLinkMenu} />
@@ -794,73 +686,7 @@ export default function EcommerceProductsPage() {
                                         </TableCell>
                                         <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                             <div className="flex items-center justify-end gap-1.5">
-                                                {status.kind === "attention" ? (
-                                                    <>
-                                                        <Button size="sm" variant="outline" asChild title="Check it, then Save as draft or Save as ready">
-                                                            <Link href={`/office/ecommerce/products/${p.id}`}>Open</Link>
-                                                        </Button>
-                                                        <Button size="sm" variant="ghost" className={GO_TONE.waiting} disabled={bulkBusy} title="Fixed — clear the flag and send it to Start" onClick={() => void sendToAi([p.id], "start")}>
-                                                            <Hourglass className="size-3.5" />
-                                                            Start
-                                                        </Button>
-                                                    </>
-                                                ) : status.kind === "waiting" ? (
-                                                    <Button size="sm" variant="ghost" className={GO_TONE.unpublished} disabled={bulkBusy} title="Take it off the Start list — back to Unpublished" onClick={() => void sendToAi([p.id], "remove")}>
-                                                        Remove
-                                                    </Button>
-                                                ) : status.kind === "draft" ? (
-                                                    <>
-                                                        <Button size="sm" variant="outline" asChild>
-                                                            <Link href={`/office/ecommerce/products/${p.id}`}>Open draft</Link>
-                                                        </Button>
-                                                        <Button size="sm" variant="ghost" className={GO_TONE.attention} title="Work blocked — park it in Attention with the reason" onClick={() => setFlagIds([p.id])}>
-                                                            <AlertTriangle className="size-3.5" />
-                                                            Flag
-                                                        </Button>
-                                                    </>
-                                                ) : status.kind === "unpublished" ? (
-                                                    <>
-                                                        <Button size="sm" variant="ghost" className={GO_TONE.waiting} disabled={bulkBusy} title="Shortlist for the AI run" onClick={() => void sendToAi([p.id], "start")}>
-                                                            <Hourglass className="size-3.5" />
-                                                            Start
-                                                        </Button>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            className={GO_TONE.ready}
-                                                            disabled={publishing.has(p.id)}
-                                                            onClick={() => void moveStage(p, "READY")}
-                                                        >
-                                                            {publishing.has(p.id) ? "…" : "Mark ready"}
-                                                        </Button>
-                                                    </>
-                                                ) : status.kind === "ready" ? (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        className={GO_TONE.live}
-                                                        disabled={publishing.has(p.id)}
-                                                        onClick={() => void moveStage(p, "PUBLISHED")}
-                                                    >
-                                                        {publishing.has(p.id) ? "…" : "Publish"}
-                                                    </Button>
-                                                ) : status.kind === "live" || status.kind === "pending" ? (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        className={GO_TONE.ready}
-                                                        disabled={publishing.has(p.id)}
-                                                        onClick={() => void moveStage(p, "READY", true)}
-                                                    >
-                                                        {publishing.has(p.id) ? "…" : "Unpublish"}
-                                                    </Button>
-                                                ) : null}
-                                                {status.kind === "live" || status.kind === "pending" ? (
-                                                    <Button size="sm" variant="ghost" className={GO_TONE.attention} title="Big mistake — take it off the shop and park it in Attention" onClick={() => setFlagIds([p.id])}>
-                                                        <AlertTriangle className="size-3.5" />
-                                                        Flag
-                                                    </Button>
-                                                ) : null}
+                                                {/* Stage moves live on the bulk bar and the product page only (owner, 2026-11-30). */}
                                                 {/* Works whatever the publish state — draft, ready or live. */}
                                                 <Button variant="ghost" size="sm" asChild title="Full-page preview">
                                                     <a
@@ -916,7 +742,7 @@ export default function EcommerceProductsPage() {
                                                                         : "Pending — all rules are met on this screen; click Re-check pending to update it"
                                                                     : status.kind === "ready"
                                                                             ? `Ready — complete, waiting to be published${status.missing.length ? `; publishing now would wait as Pending (needs ${status.missing.join(", ").toLowerCase()})` : ""}.`
-                                                                        : "Unpublished — not worked on yet. Mark ready when it is complete."
+                                                                        : "New — not worked on yet. Mark ready when it is complete."
                                                         }
                                                     />
                                                     <div className="sm:col-span-2 lg:col-span-4">
@@ -1004,7 +830,7 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
 /** A short stage line above set-aside problems on a product that is not in Attention. */
 const STAGE_LINE: Partial<Record<ProductStatus["kind"], string>> = {
     live: "Published — live on the storefront", ready: "Ready — waiting to be published", draft: "Draft — being worked on, not in the shop",
-    pending: "Pending — waits for a publish rule", unpublished: "Unpublished", waiting: "Start — shortlisted for the AI run",
+    pending: "Pending — waits for a publish rule", unpublished: "New — not worked on yet", waiting: "Start — shortlisted for the AI run",
 };
 
 /** Attention, expanded: who parked it, the problems (numbered, coloured), then the small print. */
@@ -1022,7 +848,7 @@ function AttentionDetail({ p }: { p: ShopProductAdmin }) {
                     {rest.map((l) => <span key={l}>{l.replace(/\.\.$/, ".")}</span>)}
                 </span>
             )}
-            <span className="text-[11px] text-muted-foreground">Off the shop — fix it, then Save as draft or Save as ready.</span>
+            <span className="text-[11px] text-muted-foreground">Off the shop — fix it, then Start, Draft or Ready.</span>
         </span>
     );
 }

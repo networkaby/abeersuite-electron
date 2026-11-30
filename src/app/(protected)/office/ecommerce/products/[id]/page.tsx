@@ -18,7 +18,7 @@ import { DEFAULT_SHOP_PUBLISH_RULES, type ShopPublishRules } from "@/modules/eco
 
 /** The same stage names and colours as the products list. */
 const STAGE_LOOK: Record<ProductStatus["kind"], { label: string; tone: string }> = {
-    unpublished: { label: "Unpublished", tone: "border-border bg-muted/40 text-muted-foreground" },
+    unpublished: { label: "New", tone: "border-border bg-muted/40 text-muted-foreground" },
     waiting: { label: "Start", tone: "border-indigo-200 bg-indigo-50 text-indigo-700" },
     draft: { label: "Draft", tone: "border-sky-200 bg-sky-50 text-sky-700" },
     ready: { label: "Ready", tone: "border-violet-200 bg-violet-50 text-violet-700" },
