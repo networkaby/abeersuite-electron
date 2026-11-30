@@ -6,7 +6,7 @@ import { requireAuth, requireModuleAccess } from "@/shared/lib/auth/permissions"
 import { validateRequest, handleApiError, deltaSlice, deltaResponse, pageResponse } from "@/shared/lib/api";
 import { createTaskSchema } from "@/shared/lib/schemas/taskSchema";
 import { buildTaskActor } from "@/modules/administration/lib/taskActor";
-import { runTaskRecurrences } from "@/modules/administration/lib/runTaskRecurrences";
+import { runTaskRecurrencesQuietly } from "@/modules/administration/lib/runTaskRecurrences";
 import { ADMIN_TASKS_PIPELINE_ID as ADMIN_PIPELINE_ID } from "@/modules/administration/lib/adminPipeline";
 import { parseSince } from "@/shared/lib/prisma/counterMode";
 import { sourceCounterId } from "@/shared/lib/counter/sourceCounter";
@@ -78,7 +78,7 @@ export async function GET(req: Request) {
         // Materialise any recurring tasks that have fallen due. The repo has no
         // cron — the board read IS the trigger (same compute-on-read pattern as
         // the Work Inbox snooze). Best-effort: never 500 the board.
-        await runTaskRecurrences().catch(() => { });
+        await runTaskRecurrencesQuietly("task board");
 
         // ── Sync mode (Task board's Dexie-cached delta — see useTicketsDelta) ──
         if (searchParams.get("sync")) {

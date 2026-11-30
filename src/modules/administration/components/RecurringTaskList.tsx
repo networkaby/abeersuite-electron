@@ -91,9 +91,11 @@ export default function RecurringTaskList({
     const generateNow = async () => {
         setRunning(true);
         try {
-            const res = await axios.post<{ generated: number }>("/api/admin-task-recurrences/run");
+            const res = await axios.post<{ generated: number; failed?: string[] }>("/api/admin-task-recurrences/run");
             const n = res.data.generated;
-            toast.success(n === 0 ? "Nothing due right now" : `${n} task(s) created`);
+            const failed = res.data.failed ?? [];
+            if (failed.length > 0) toast.error(`Could not create: ${failed.join(", ")}`);
+            if (n > 0 || failed.length === 0) toast.success(n === 0 ? "Nothing due right now" : `${n} task(s) created`);
             load();
         } catch (err) {
             toast.error(extractApiError(err, "Failed to generate tasks"));

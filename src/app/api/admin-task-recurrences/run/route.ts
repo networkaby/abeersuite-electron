@@ -5,14 +5,15 @@ import { runTaskRecurrences } from "@/modules/administration/lib/runTaskRecurren
 
 // POST /api/admin-task-recurrences/run
 // Admin-triggered sweep ("Generate now" on the Recurring Tasks page). The same
-// sweep also runs on every board read, so this is a convenience, not the only
-// path. Same shape as the gift-card breakage sweep.
+// sweep also runs from /api/cron/communications every 30 min and on every board
+// read, so this is a convenience, not the only path. `failed` names any recurring
+// task that could not be created, so the button says so instead of "Nothing due".
 export async function POST() {
     const { response } = await requireModuleAccess("administration");
     if (response) return response;
     try {
-        const { generated } = await runTaskRecurrences();
-        return NextResponse.json({ ok: true, generated });
+        const { generated, failed } = await runTaskRecurrences();
+        return NextResponse.json({ ok: true, generated, failed });
     } catch (e) {
         return handleApiError(e, "Failed to generate tasks");
     }

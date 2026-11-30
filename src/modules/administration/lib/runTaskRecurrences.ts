@@ -4,11 +4,11 @@ import { addInterval } from "@/shared/lib/format/addInterval";
 
 // ── Recurring-task generator ──────────────────────────────────────────────────
 // Materialises due occurrences of every active TaskRecurrence as ordinary task
-// Tickets. Called on READ (the Administration board GET) and from the "Generate
-// now" button — the repo has no cron, and its established substitute is the
-// compute-on-read pattern (Ticket.wakeAt in the Work Inbox, CRM reconnect
-// candidates). Nothing here is time-critical: a task materialised late still
-// carries its CORRECT dueAt, so it shows correctly overdue.
+// Tickets. The guaranteed trigger is /api/cron/communications (every 30 min,
+// 08:00–20:00 IST, office side) — staff may never open the Administration pages.
+// It also runs on READ (the board GET, the Recurring page GET) and from the
+// "Generate now" button, as a bonus. Nothing here is time-critical: a task
+// materialised late still carries its CORRECT dueAt, so it shows correctly overdue.
 
 /** Safety valve for a mistyped anchor (e.g. year 1990). The cursor makes the run
  *  resumable, so a capped run loses nothing — the next sweep continues. */
@@ -79,7 +79,7 @@ export function buildOccurrenceTitle(
  * Best-effort by contract: callers wrap it in `.catch()` so a generation failure
  * can never break the board.
  */
-export async function runTaskRecurrences(): Promise<{ generated: number }> {
+export async function runTaskRecurrences(): Promise<{ generated: number; failed: string[] }> {
     const now = new Date();
 
     const due = await prisma.taskRecurrence.findMany({
@@ -91,7 +91,7 @@ export async function runTaskRecurrences(): Promise<{ generated: number }> {
             amountPaise: true, accountId: true, createdBy: true,
         },
     });
-    if (due.length === 0) return { generated: 0 };
+    if (due.length === 0) return { generated: 0, failed: [] };
 
     // Entry-point stage per pipeline, resolved ONCE for the whole sweep.
     const entryByPipeline = new Map<string, string | null>();
@@ -105,11 +105,16 @@ export async function runTaskRecurrences(): Promise<{ generated: number }> {
     }
 
     let generated = 0;
+    const failed: string[] = [];
     for (const r of due) {
         const statusId = entryByPipeline.get(r.pipelineId);
-        // A pipeline with no entry-point stage cannot receive tickets. Skip it
-        // silently — the board must still render.
-        if (!statusId) continue;
+        // A pipeline with no entry-point stage cannot receive tickets. Say so —
+        // a silent skip here is exactly how "the EMI task never came" goes unseen.
+        if (!statusId) {
+            console.warn(`[runTaskRecurrences] "${r.title}" (#${r.id}) skipped: pipeline ${r.pipelineId} has no entry-point stage`);
+            failed.push(r.title);
+            continue;
+        }
 
         let cursor = r.lastOccurrenceNo;
         for (let made = 0; made < MAX_CATCHUP_PER_RUN; made++) {
@@ -127,12 +132,26 @@ export async function runTaskRecurrences(): Promise<{ generated: number }> {
                 // winner is creating the rest.
                 if (e instanceof OccurrenceTaken) break;
                 if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") break;
-                throw e;
+                // A real failure on one recurrence must not stop the others; log it
+                // by name so it can be found, and move on.
+                console.error(`[runTaskRecurrences] "${r.title}" (#${r.id}) occurrence ${n} failed:`, e);
+                failed.push(r.title);
+                break;
             }
         }
     }
 
-    return { generated };
+    return { generated, failed };
+}
+
+/** For the on-open callers (board, Recurring page): the sweep must never break the
+ *  page, but its failure must reach the server log instead of vanishing. The cron
+ *  (/api/cron/communications) is the guaranteed trigger; this is the bonus one. */
+export function runTaskRecurrencesQuietly(where: string): Promise<void> {
+    return runTaskRecurrences().then(
+        () => undefined,
+        (e) => { console.error(`[runTaskRecurrences] sweep failed (${where}):`, e); },
+    );
 }
 
 /** Claim occurrence `n` and create its Ticket, atomically. */

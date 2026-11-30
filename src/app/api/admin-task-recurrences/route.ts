@@ -4,7 +4,7 @@ import { requireAuth, requireModuleAccess } from "@/shared/lib/auth/permissions"
 import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { createTaskRecurrenceSchema } from "@/shared/lib/schemas/taskRecurrenceSchema";
 import { buildTaskActor } from "@/modules/administration/lib/taskActor";
-import { runTaskRecurrences, nextDueAt } from "@/modules/administration/lib/runTaskRecurrences";
+import { runTaskRecurrencesQuietly, nextDueAt } from "@/modules/administration/lib/runTaskRecurrences";
 /** Recurring tasks ride the same Administration pipeline as one-off tasks. */
 import { ADMIN_TASKS_PIPELINE_ID as ADMIN_PIPELINE_ID } from "@/modules/administration/lib/adminPipeline";
 import { ASSIGNED_POSITION_SELECT } from "@/shared/lib/api/ticketSelects";
@@ -68,7 +68,7 @@ export async function GET() {
     try {
         // Sweep first so the list shows a truthful progress + next-due.
         // Best-effort: generation must never 500 the page.
-        await runTaskRecurrences().catch(() => { });
+        await runTaskRecurrencesQuietly("recurring list");
         const rows = await prisma.taskRecurrence.findMany({
             orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
             select: RECURRENCE_SELECT,
@@ -108,7 +108,7 @@ export async function POST(req: Request) {
 
         // Materialise anything already due (e.g. a back-dated first instalment)
         // so the board reflects the new recurrence immediately.
-        await runTaskRecurrences().catch(() => { });
+        await runTaskRecurrencesQuietly("recurring create");
 
         return NextResponse.json(flattenRecurrence(created), { status: 201 });
     } catch (e) {

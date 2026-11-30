@@ -4,7 +4,7 @@ import { requireAuth, requireModuleAccess, requirePermission } from "@/shared/li
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { updateTaskRecurrenceSchema } from "@/shared/lib/schemas/taskRecurrenceSchema";
-import { runTaskRecurrences } from "@/modules/administration/lib/runTaskRecurrences";
+import { runTaskRecurrencesQuietly } from "@/modules/administration/lib/runTaskRecurrences";
 import { RECURRENCE_SELECT, flattenRecurrence } from "../route";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -90,7 +90,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
         // Resuming a paused (or reopened) recurrence should catch up straight away.
         if ((data.isActive === true && !existing.isActive) || (existing.endedAt !== null && !reached)) {
-            await runTaskRecurrences().catch(() => { });
+            await runTaskRecurrencesQuietly("recurring edit");
         }
 
         return NextResponse.json(flattenRecurrence(updated));
