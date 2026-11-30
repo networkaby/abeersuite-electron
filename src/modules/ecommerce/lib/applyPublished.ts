@@ -70,9 +70,9 @@ export async function applyPublished(ids: number[]): Promise<{ published: number
         loadBarcodeBands(db),
         loadShopPublishRules(db),
         loadVariantAttrGaps(ids, db),
+        // Reads the same barcode bands itself, alongside the GST rate.
         loadBundleShopMap(db, ids),
     ]);
-    const bundleMapWithBands = bundleMap.size > 0 ? await loadBundleShopMap(db, Array.from(bundleMap.keys()), bands) : bundleMap;
     const products = await db.invProduct.findMany({
         where: { id: { in: ids } },
         select: {
@@ -88,7 +88,7 @@ export async function applyPublished(ids: number[]): Promise<{ published: number
     const pending: number[] = [];
 
     for (const p of products) {
-        const b = bundleMapWithBands.get(p.id);
+        const b = bundleMap.get(p.id);
         const gallery = Array.isArray(p.galleryJson)
             ? (p.galleryJson as unknown[]).filter((x): x is string => typeof x === "string")
             : [];

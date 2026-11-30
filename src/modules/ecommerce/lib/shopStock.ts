@@ -58,3 +58,17 @@ export function resolveAvailability(
     }
     return { visible: true, orderable: false, status: "out_of_stock" }; // NOTIFY
 }
+
+/**
+ * A product's shop availability. A bundle's set count (already net of every
+ * component's holds) stands in for the bundle product's own stock.
+ */
+export function resolveProductAvailability(
+    p: { stock: number | null | undefined; reserved?: number | null; allowBackorder: boolean },
+    policy: ShopOutOfStockPolicy,
+    bundle?: { stock: number } | null,
+): ShopAvailability {
+    return bundle
+        ? resolveAvailability(bundle.stock, p.allowBackorder, policy, 0)
+        : resolveAvailability(p.stock, p.allowBackorder, policy, p.reserved ?? 0);
+}

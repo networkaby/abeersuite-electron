@@ -26,7 +26,7 @@
 // Replaces the legacy three-table flow (Invoice negative credit-note +
 // manual JE + parallel InvVoucher) — see Layer 2c of the plan.
 
-import { lineReturnKey, returnedSummaryForSale } from "@/modules/accountancy/lib/saleReturnGuard";
+import { lineReturnKey, returnedForSaleLine, returnedSummaryForSale } from "@/modules/accountancy/lib/saleReturnGuard";
 import { computeSaleReturnClawBacks } from "@/modules/inventory/lib/bundlesServer";
 import { round2 } from "@/modules/inventory/lib/bundles";
 import { lockVoucher } from "@/modules/accountancy/lib/voucherLifecycle";
@@ -114,20 +114,6 @@ export async function POST(req: Request) {
 
         // ── Already-returned qty per line `(productId, kitGroupId)` ───────────
         const priorSummary = await returnedSummaryForSale(db, original.id);
-        const origHasKits = originalLines.some((l) => l.kitGroupId != null);
-        const origDupCounts = new Map<number, number>();
-        for (const ol of originalLines) origDupCounts.set(ol.productId, (origDupCounts.get(ol.productId) ?? 0) + 1);
-        const returnedForOrigLine = (
-            summary: Awaited<ReturnType<typeof returnedSummaryForSale>>,
-            ol: (typeof originalLines)[number],
-        ) => {
-            const k = lineReturnKey(ol.productId, ol.kitGroupId);
-            if (summary.byKey.has(k)) return summary.byKey.get(k) ?? 0;
-            if (!origHasKits && (origDupCounts.get(ol.productId) ?? 0) === 1) {
-                return summary.byProduct.get(ol.productId) ?? 0;
-            }
-            return 0;
-        };
 
         // ── Validate return lines ─────────────────────────────────────────────
         const lineMap = new Map(originalLines.map((l) => [l.id, l]));
@@ -135,7 +121,7 @@ export async function POST(req: Request) {
         for (const rl of data.lines) {
             const orig = lineMap.get(rl.invoiceLineId);
             if (!orig) return NextResponse.json({ error: `Line ${rl.invoiceLineId} not found on this voucher` }, { status: 400 });
-            const alreadyReturned = returnedForOrigLine(priorSummary, orig);
+            const alreadyReturned = returnedForSaleLine(priorSummary, orig, originalLines);
             const remaining = Number(orig.quantity) - alreadyReturned;
             if (rl.qty > remaining) {
                 return NextResponse.json({ error: `Return qty ${rl.qty} exceeds remaining returnable qty ${remaining} on line "${orig.description ?? orig.productId}" (${alreadyReturned} already returned)` }, { status: 400 });
@@ -312,11 +298,7 @@ export async function POST(req: Request) {
                 const soldForKey = originalLines
                     .filter((l) => lineReturnKey(l.productId, l.kitGroupId) === k)
                     .reduce((s, l) => s + Number(l.quantity), 0);
-                const prev = returnedNow.byKey.has(k)
-                    ? (returnedNow.byKey.get(k) ?? 0)
-                    : !origHasKits && (origDupCounts.get(rl.voucherLine.productId) ?? 0) === 1
-                      ? (returnedNow.byProduct.get(rl.voucherLine.productId) ?? 0)
-                      : 0;
+                const prev = returnedForSaleLine(returnedNow, rl.voucherLine, originalLines);
                 askedByKey.set(k, {
                     line: rl.voucherLine,
                     qty: (prevEntry?.qty ?? 0) + rl.qty,

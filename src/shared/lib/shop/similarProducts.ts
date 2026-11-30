@@ -4,7 +4,7 @@ import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
 import { loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { loadShopStockPolicy } from "@/shared/lib/shop/stockPolicy";
 import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
-import { resolveAvailability } from "@/modules/ecommerce/lib/shopStock";
+import { resolveProductAvailability } from "@/modules/ecommerce/lib/shopStock";
 import { sharedCollections } from "@/shared/lib/shop/productRelations";
 import { ancestorIds, childrenMap, subtreeIds } from "@/shared/lib/tree";
 
@@ -85,7 +85,7 @@ export async function loadSimilarProducts(
         const rung = [];
         for (const p of rows) {
             const b = bundleMap.get(p.id);
-            const avail = resolveAvailability(b ? b.stock : p.stock, p.allowBackorder, policy, b ? 0 : p.reserved);
+            const avail = resolveProductAvailability(p, policy, b);
             if (!avail.visible) continue;
             rung.push(invProductToPublic(p, { bands, avail, groupIndex, bundle: b }));
         }

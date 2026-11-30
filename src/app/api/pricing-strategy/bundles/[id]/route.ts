@@ -5,15 +5,14 @@ import { requireAuth, requireModuleAccess } from "@/shared/lib/auth/permissions"
 import { handleApiError, parseIdParam, validateRequest } from "@/shared/lib/api";
 import { bundleUpdateSchema } from "@/shared/lib/schemas/bundleSchemas";
 import { STOREFRONT_PRODUCTS_TAG } from "@/shared/lib/shop/storefrontProducts";
-import { computeBundlePricing } from "@/modules/inventory/lib/bundles";
 import {
     assertEligibleBundleHostProduct,
     assertValidBundleLines,
     BUNDLE_WITH_LINES_INCLUDE,
     BundleGuardError,
-    getOrgDefaultGstRate,
-    toBundleDefinitionDTO,
-    loadBundleBands,
+    bundleLineCreateData,
+    toBundleResponse,
+    VIRTUAL_BUNDLE_PRODUCT_DATA,
 } from "@/modules/inventory/lib/bundlesServer";
 
 type Params = { params: Promise<{ id: string }> };
@@ -26,14 +25,9 @@ export async function GET(_req: Request, { params }: Params) {
         const { id, error } = await parseIdParam(params);
         if (error) return error;
 
-        const [orgGst, row] = await Promise.all([
-            getOrgDefaultGstRate(prisma),
-            prisma.invBundle.findUnique({ where: { id }, include: BUNDLE_WITH_LINES_INCLUDE }),
-        ]);
+        const row = await prisma.invBundle.findUnique({ where: { id }, include: BUNDLE_WITH_LINES_INCLUDE });
         if (!row) return NextResponse.json({ error: "Bundle not found" }, { status: 404 });
-
-        const dto = toBundleDefinitionDTO(row, orgGst, await loadBundleBands(prisma));
-        return NextResponse.json({ ...dto, summary: computeBundlePricing(dto) });
+        return NextResponse.json(await toBundleResponse(prisma, row));
     } catch (e) {
         return handleApiError(e, "Failed to load bundle");
     }
@@ -69,21 +63,13 @@ export async function PATCH(req: Request, { params }: Params) {
             // Keep bundle product stock cleared as null (virtual product).
             await tx.invProduct.update({
                 where: { id: nextProductId },
-                data: {
-                    stock: null,
-                    reserved: 0,
-                    openingStock: null,
-                    openingRate: null,
-                    openingValue: null,
-                    openingBranchId: null,
-                },
+                data: VIRTUAL_BUNDLE_PRODUCT_DATA,
             });
 
             if (data.lines) {
                 await tx.invBundleLine.deleteMany({ where: { bundleId: id } });
             }
 
-            const orgGst = await getOrgDefaultGstRate(tx);
             const row = await tx.invBundle.update({
                 where: { id },
                 data: {
@@ -93,32 +79,16 @@ export async function PATCH(req: Request, { params }: Params) {
                     ...(data.minKeepPercent !== undefined ? { minKeepPercent: data.minKeepPercent } : {}),
                     ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
                     ...(data.notes !== undefined ? { notes: data.notes } : {}),
-                    ...(data.lines
-                        ? {
-                            lines: {
-                                create: data.lines.map((l, idx) => ({
-                                    productId: l.productId,
-                                    qty: l.qty,
-                                    isMandatory: l.isMandatory,
-                                    minQty: l.isMandatory ? l.minQty : 0,
-                                    sortOrder: l.sortOrder ?? idx,
-                                })),
-                            },
-                        }
-                        : {}),
+                    ...(data.lines ? { lines: { create: bundleLineCreateData(data.lines) } } : {}),
                 },
                 include: BUNDLE_WITH_LINES_INCLUDE,
             });
-            const dto = toBundleDefinitionDTO(row, orgGst, await loadBundleBands(tx));
-            return { ...dto, summary: computeBundlePricing(dto) };
+            return toBundleResponse(tx, row);
         });
 
         revalidateTag(STOREFRONT_PRODUCTS_TAG, { expire: 0 });
         return NextResponse.json(updated);
     } catch (e) {
-        if (e instanceof BundleGuardError) {
-            return NextResponse.json({ error: e.message }, { status: e.statusCode });
-        }
         return handleApiError(e, "Failed to update bundle");
     }
 }

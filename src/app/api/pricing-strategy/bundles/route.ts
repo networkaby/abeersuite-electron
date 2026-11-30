@@ -10,11 +10,10 @@ import {
     assertEligibleBundleHostProduct,
     assertValidBundleLines,
     BUNDLE_WITH_LINES_INCLUDE,
-    BundleGuardError,
-    getOrgDefaultGstRate,
+    bundleLineCreateData,
     loadBundleDefinitionsByProductId,
-    toBundleDefinitionDTO,
-    loadBundleBands,
+    toBundleResponse,
+    VIRTUAL_BUNDLE_PRODUCT_DATA,
 } from "@/modules/inventory/lib/bundlesServer";
 
 export async function GET(req: Request) {
@@ -60,17 +59,9 @@ export async function POST(req: Request) {
             // Virtual bundle products never hold physical stock or opening balance.
             await tx.invProduct.update({
                 where: { id: data.productId },
-                data: {
-                    stock: null,
-                    reserved: 0,
-                    openingStock: null,
-                    openingRate: null,
-                    openingValue: null,
-                    openingBranchId: null,
-                },
+                data: VIRTUAL_BUNDLE_PRODUCT_DATA,
             });
 
-            const orgGst = await getOrgDefaultGstRate(tx);
             const row = await tx.invBundle.create({
                 data: {
                     productId: data.productId,
@@ -79,28 +70,16 @@ export async function POST(req: Request) {
                     minKeepPercent: data.minKeepPercent,
                     isActive: data.isActive,
                     notes: data.notes,
-                    lines: {
-                        create: data.lines.map((l, idx) => ({
-                            productId: l.productId,
-                            qty: l.qty,
-                            isMandatory: l.isMandatory,
-                            minQty: l.isMandatory ? l.minQty : 0,
-                            sortOrder: l.sortOrder ?? idx,
-                        })),
-                    },
+                    lines: { create: bundleLineCreateData(data.lines) },
                 },
                 include: BUNDLE_WITH_LINES_INCLUDE,
             });
-            const dto = toBundleDefinitionDTO(row, orgGst, await loadBundleBands(tx));
-            return { ...dto, summary: computeBundlePricing(dto) };
+            return toBundleResponse(tx, row);
         });
 
         revalidateTag(STOREFRONT_PRODUCTS_TAG, { expire: 0 });
         return NextResponse.json(created, { status: 201 });
     } catch (e) {
-        if (e instanceof BundleGuardError) {
-            return NextResponse.json({ error: e.message }, { status: e.statusCode });
-        }
         return handleApiError(e, "Failed to create bundle");
     }
 }

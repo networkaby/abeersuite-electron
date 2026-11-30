@@ -7,7 +7,7 @@ import { loadShopPublishRules } from "@/shared/lib/shop/publishRules";
 import { loadShopStockPolicy } from "@/shared/lib/shop/stockPolicy";
 import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { shopQualification, storefrontQualifiable } from "@/modules/ecommerce/lib/shopQualification";
-import { resolveAvailability } from "@/modules/ecommerce/lib/shopStock";
+import { resolveProductAvailability } from "@/modules/ecommerce/lib/shopStock";
 
 /**
  * Every product a customer may see — the one list behind the home page, /shop,
@@ -41,12 +41,7 @@ export async function loadStorefrontProducts(
     return rows
         .map((p) => {
             const b = bundleMap.get(p.id);
-            const avail = resolveAvailability(
-                b ? b.stock : p.stock,
-                p.allowBackorder,
-                policy,
-                b ? 0 : p.reserved,
-            );
+            const avail = resolveProductAvailability(p, policy, b);
             return { p, b, avail };
         })
         .filter(({ avail }) => avail.visible)

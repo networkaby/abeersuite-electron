@@ -73,6 +73,23 @@ export async function returnedSummaryForSale(
     return { byKey, byProduct, priorClawBackByKit };
 }
 
+/**
+ * Quantity already returned against one sale line. Matched on `(productId, kitGroupId)`;
+ * a legacy return with no set tag counts only when the sale has no sets and the item
+ * sits on one line — otherwise it cannot be told which line it belonged to.
+ */
+export function returnedForSaleLine(
+    summary: PriorReturnSummary,
+    line: { productId: number; kitGroupId?: string | null },
+    saleLines: ReadonlyArray<{ productId: number; kitGroupId?: string | null }>,
+): number {
+    const k = lineReturnKey(line.productId, line.kitGroupId);
+    if (summary.byKey.has(k)) return summary.byKey.get(k) ?? 0;
+    const onlyLine = saleLines.filter((l) => l.productId === line.productId).length === 1;
+    if (onlyLine && !saleLines.some((l) => l.kitGroupId != null)) return summary.byProduct.get(line.productId) ?? 0;
+    return 0;
+}
+
 /** Quantity already returned against a sale, per product. */
 export async function returnedQtyByProduct(db: Prisma.TransactionClient, originalId: number): Promise<Map<number, number>> {
     const returns = await db.voucherDetail.findMany({

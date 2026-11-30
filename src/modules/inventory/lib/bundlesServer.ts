@@ -21,7 +21,7 @@ import {
 } from "./bundles";
 import type { ChargeInput } from "@/shared/lib/accountancy/settlement";
 import { resolveSalesReturnLedger } from "@/modules/accountancy/lib/postInvVoucher";
-import { lineReturnKey, returnedSummaryForSale } from "@/modules/accountancy/lib/saleReturnGuard";
+import { lineReturnKey, returnedForSaleLine, returnedSummaryForSale } from "@/modules/accountancy/lib/saleReturnGuard";
 import { barcodeTagPaise, normalizeBarcodeBands, type BarcodeBand } from "@/shared/lib/pricing/barcodePrice";
 import { chargeableUnitGrams, type Dims } from "@/modules/delivery/lib/chargeableWeight";
 export { BundleGuardError };
@@ -97,33 +97,40 @@ export function bundleComponentPaise(
         ?? 0;
 }
 
-export function toBundleDefinitionDTO(
-    raw: RawBundleWithLines,
-    orgDefaultGstRate = 0,
-    bands?: BarcodeBand[],
-): BundleDefinitionDTO {
-    const lines: BundleLineSpec[] = raw.lines.map((l) => {
-        const comp = l.product;
-        const unitPriceIncl = bundleComponentPaise(comp, bands) / 100;
-        return {
-            productId: l.productId,
-            name: comp.name,
-            sku: comp.sku,
-            unit: comp.unit?.code ?? "PCS",
-            qty: Number(l.qty),
-            isMandatory: l.isMandatory,
-            minQty: Number(l.minQty),
-            sortOrder: l.sortOrder,
-            unitPriceIncl,
-            taxRate: resolveComponentTaxRate(comp, orgDefaultGstRate),
-            stock: comp.stock,
-            reserved: comp.reserved,
-            weightKg: comp.weightGrams != null ? comp.weightGrams / 1000 : null,
-            lengthCm: comp.lengthCm,
-            breadthCm: comp.breadthCm,
-            heightCm: comp.heightCm,
-        };
-    });
+/** Bundle prices are worked out with the org's default GST and barcode bands — one settings read. */
+export interface BundlePriceContext {
+    orgGst: number;
+    bands: BarcodeBand[];
+}
+
+/** One bundle component as a priced spec line — the one shape every bundle reader uses. */
+function toBundleLineSpec(
+    l: RawBundleWithLines["lines"][number],
+    ctx: BundlePriceContext,
+): BundleLineSpec {
+    const c = l.product;
+    return {
+        productId: l.productId,
+        name: c.name,
+        sku: c.sku,
+        unit: c.unit?.code ?? "PCS",
+        qty: Number(l.qty),
+        isMandatory: l.isMandatory,
+        minQty: Number(l.minQty),
+        sortOrder: l.sortOrder,
+        unitPriceIncl: bundleComponentPaise(c, ctx.bands) / 100,
+        taxRate: resolveComponentTaxRate(c, ctx.orgGst),
+        stock: c.stock,
+        reserved: c.reserved,
+        weightKg: c.weightGrams != null ? c.weightGrams / 1000 : null,
+        lengthCm: c.lengthCm,
+        breadthCm: c.breadthCm,
+        heightCm: c.heightCm,
+    };
+}
+
+export function toBundleDefinitionDTO(raw: RawBundleWithLines, ctx: BundlePriceContext): BundleDefinitionDTO {
+    const lines = raw.lines.map((l) => toBundleLineSpec(l, ctx));
 
     return {
         id: raw.id,
@@ -139,21 +146,50 @@ export function toBundleDefinitionDTO(
     };
 }
 
-/** Barcode bands through the caller's own client (same rule as loadBarcodeBands). */
-export async function loadBundleBands(
+/** The org's default GST rate and barcode bands, in one read of the settings row. */
+export async function loadBundlePriceContext(
     db: Pick<Prisma.TransactionClient, "orgDefaults">,
-): Promise<BarcodeBand[]> {
-    const od = await db.orgDefaults.findUnique({ where: { id: 1 }, select: { barcodeBandsJson: true } });
-    return normalizeBarcodeBands(od?.barcodeBandsJson);
+): Promise<BundlePriceContext> {
+    const od = await db.orgDefaults.findUnique({
+        where: { id: 1 },
+        select: { barcodeBandsJson: true, defaultGstRate: { select: { rate: true } } },
+    });
+    return {
+        orgGst: od?.defaultGstRate?.rate != null ? Number(od.defaultGstRate.rate) : 0,
+        bands: normalizeBarcodeBands(od?.barcodeBandsJson),
+    };
 }
 
-export async function getOrgDefaultGstRate(
+/** A bundle's product is virtual: it never holds stock, a hold or an opening balance. */
+export const VIRTUAL_BUNDLE_PRODUCT_DATA = {
+    stock: null,
+    reserved: 0,
+    openingStock: null,
+    openingRate: null,
+    openingValue: null,
+    openingBranchId: null,
+} satisfies Prisma.InvProductUncheckedUpdateInput;
+
+/** Bundle lines as saved: an optional item keeps no minimum, the order defaults to the list order. */
+export function bundleLineCreateData(
+    lines: ReadonlyArray<{ productId: number; qty: number; isMandatory: boolean; minQty: number; sortOrder?: number | null }>,
+): Prisma.InvBundleLineUncheckedCreateWithoutBundleInput[] {
+    return lines.map((l, idx) => ({
+        productId: l.productId,
+        qty: l.qty,
+        isMandatory: l.isMandatory,
+        minQty: l.isMandatory ? l.minQty : 0,
+        sortOrder: l.sortOrder ?? idx,
+    }));
+}
+
+/** A bundle row as the Bundles screen reads it: the definition plus its price summary. */
+export async function toBundleResponse(
     db: Pick<Prisma.TransactionClient, "orgDefaults">,
-): Promise<number> {
-    const defaults = await db.orgDefaults.findFirst({
-        select: { defaultGstRate: { select: { rate: true } } },
-    });
-    return defaults?.defaultGstRate?.rate != null ? Number(defaults.defaultGstRate.rate) : 0;
+    row: RawBundleWithLines,
+) {
+    const dto = toBundleDefinitionDTO(row, await loadBundlePriceContext(db));
+    return { ...dto, summary: computeBundlePricing(dto) };
 }
 
 /**
@@ -168,9 +204,8 @@ export async function loadBundleDefinitionsByProductId(
     const productIds = options?.productIds;
     if (productIds && productIds.length === 0) return new Map();
 
-    const [orgDefaultGst, bands, rows] = await Promise.all([
-        getOrgDefaultGstRate(db),
-        loadBundleBands(db),
+    const [ctx, rows] = await Promise.all([
+        loadBundlePriceContext(db),
         db.invBundle.findMany({
             where: {
                 ...(activeOnly ? { isActive: true, product: { isActive: true } } : {}),
@@ -182,7 +217,7 @@ export async function loadBundleDefinitionsByProductId(
 
     const map = new Map<number, BundleDefinitionDTO>();
     for (const r of rows) {
-        map.set(r.productId, toBundleDefinitionDTO(r, orgDefaultGst, bands));
+        map.set(r.productId, toBundleDefinitionDTO(r, ctx));
     }
     return map;
 }
@@ -356,14 +391,6 @@ export interface ResolvedBundleLinesResult<T extends BundleAwareInputLine> {
 }
 
 /**
- * Validate and authoritatively compute per-line bundle discounts and snapshot
- * metadata for Sale / POS / Quote / Order vouchers:
- *   - Blocks any un-exploded virtual bundle product sitting directly on a line
- *   - Groups exploded lines by `kitGroupId` and evaluates each kit's live rule
- *   - Valid kits keep their tag + proportionally split pre-tax `bundleDiscountAmt`
- *   - Broken kits lose their bundle tag + get ₹0 bundle discount (ordinary items)
- */
-/**
  * Sets in one kit, from the lines themselves: the most any component line
  * covers (`floor(qty / qtyPerSet)`, at least 1). Taking the max means removing
  * or reducing one line never shrinks the set count — the rule then judges it.
@@ -383,6 +410,14 @@ export function deriveKitSetCount(
     return sets;
 }
 
+/**
+ * Validate and authoritatively compute per-line bundle discounts and snapshot
+ * metadata for Sale / POS / Quote / Order vouchers:
+ *   - Blocks any un-exploded virtual bundle product sitting directly on a line
+ *   - Groups exploded lines by `kitGroupId` and evaluates each kit's live rule
+ *   - Valid kits keep their tag + proportionally split pre-tax `bundleDiscountAmt`
+ *   - Broken kits lose their bundle tag + get ₹0 bundle discount (ordinary items)
+ */
 export async function resolveAndValidateBundleLines<T extends BundleAwareInputLine>(
     db: Pick<Prisma.TransactionClient, "invBundle" | "orgDefaults">,
     rawLines: readonly T[],
@@ -442,16 +477,15 @@ export async function resolveAndValidateBundleLines<T extends BundleAwareInputLi
     );
     const dbBundlesById = new Map<number, BundleDefinitionDTO>();
     if (missingBundleIds.length > 0) {
-        const [orgGst, bands, rows] = await Promise.all([
-            getOrgDefaultGstRate(db),
-            loadBundleBands(db),
+        const [ctx, rows] = await Promise.all([
+            loadBundlePriceContext(db),
             db.invBundle.findMany({
                 where: { id: { in: missingBundleIds } },
                 include: BUNDLE_WITH_LINES_INCLUDE,
             }),
         ]);
         for (const r of rows) {
-            dbBundlesById.set(r.id, toBundleDefinitionDTO(r, orgGst, bands));
+            dbBundlesById.set(r.id, toBundleDefinitionDTO(r, ctx));
         }
     }
 
@@ -502,7 +536,6 @@ export async function resolveAndValidateBundleLines<T extends BundleAwareInputLi
             continue;
         }
 
-        const resolvedLinesForSnap: VoucherBundleSnapshotKit["lines"] = snap.lines.map((sl) => ({ ...sl }));
         indices.forEach((idx, pos) => {
             const discountExcl = round2(evalRes.perLine[pos]?.discountExcl ?? 0);
             perLineResult[idx].kitGroupId = kg;
@@ -511,10 +544,7 @@ export async function resolveAndValidateBundleLines<T extends BundleAwareInputLi
             perLineResult[idx].bundleDiscountAmt = discountExcl;
         });
 
-        cleanKits.push({
-            ...snap,
-            lines: resolvedLinesForSnap,
-        });
+        cleanKits.push(snap);
     }
 
     return {
@@ -576,8 +606,9 @@ export function bundleChargeableGrams(
  * for a batch of candidate product IDs in a single indexed query.
  */
 export async function loadBundleShopMap(
-    db: Pick<Prisma.TransactionClient, "invBundle"> & Partial<Pick<Prisma.TransactionClient, "orgDefaults">>,
+    db: Pick<Prisma.TransactionClient, "invBundle" | "orgDefaults">,
     productIds: number[],
+    /** The caller's bands when it already has them; otherwise the ones read with the GST rate. */
     bands?: BarcodeBand[],
     options?: { includeInactive?: boolean },
 ): Promise<Map<number, ShopBundleOverride>> {
@@ -585,8 +616,8 @@ export async function loadBundleShopMap(
     if (uniqueIds.length === 0) return new Map();
 
     const includeInactive = options?.includeInactive ?? false;
-    const [orgDefaultGst, rows] = await Promise.all([
-        db.orgDefaults ? getOrgDefaultGstRate(db as Pick<Prisma.TransactionClient, "orgDefaults">) : Promise.resolve(0),
+    const [read, rows] = await Promise.all([
+        loadBundlePriceContext(db),
         db.invBundle.findMany({
             where: {
                 productId: { in: uniqueIds },
@@ -596,65 +627,34 @@ export async function loadBundleShopMap(
         }),
     ]);
 
+    const ctx: BundlePriceContext = { orgGst: read.orgGst, bands: bands ?? read.bands };
     const map = new Map<number, ShopBundleOverride>();
     for (const r of rows) {
         let componentMrpSumPaise = 0;
         let totalActualGrams = 0;
-        const specLines: BundleLineSpec[] = [];
-        const items: ShopBundleItem[] = [];
-
-        for (const l of r.lines) {
+        const specLines = r.lines.map((l) => toBundleLineSpec(l, ctx));
+        const items: ShopBundleItem[] = r.lines.map((l, i) => {
             const c = l.product;
-            const qty = Number(l.qty);
-            const compPricePaise = bundleComponentPaise(c, bands);
-            const compMrpPaise = c.mrpPaise ?? compPricePaise;
-            componentMrpSumPaise += Math.round(compMrpPaise * qty);
-            if (c.weightGrams != null && c.weightGrams > 0) {
-                totalActualGrams += c.weightGrams * qty;
-            }
-            const dims: Dims = {
-                weightGrams: c.weightGrams,
-                lengthCm: c.lengthCm,
-                breadthCm: c.breadthCm,
-                heightCm: c.heightCm,
-            };
-            const available = c.stock == null ? null : Math.max(0, c.stock - (c.reserved ?? 0));
-            const taxRate = resolveComponentTaxRate(c, orgDefaultGst);
-
-            specLines.push({
-                productId: c.id,
-                name: c.name,
-                sku: c.sku,
-                unit: c.unit?.code ?? "PCS",
-                qty,
-                isMandatory: l.isMandatory,
-                minQty: Number(l.minQty),
-                sortOrder: l.sortOrder,
-                unitPriceIncl: compPricePaise / 100,
-                taxRate,
-                stock: c.stock,
-                reserved: c.reserved,
-                weightKg: c.weightGrams != null ? c.weightGrams / 1000 : null,
-                lengthCm: c.lengthCm,
-                breadthCm: c.breadthCm,
-                heightCm: c.heightCm,
-            });
-            items.push({
+            const spec = specLines[i];
+            const compPricePaise = bundleComponentPaise(c, ctx.bands);
+            componentMrpSumPaise += Math.round((c.mrpPaise ?? compPricePaise) * spec.qty);
+            if (c.weightGrams != null && c.weightGrams > 0) totalActualGrams += c.weightGrams * spec.qty;
+            return {
                 productId: c.id,
                 name: c.name,
                 sku: c.sku,
                 slug: c.slug,
-                qty,
+                qty: spec.qty,
                 unit: c.unit?.code ?? "PCS",
                 pricePaise: compPricePaise,
                 isMandatory: l.isMandatory,
-                minQty: Number(l.minQty),
-                available,
+                minQty: spec.minQty,
+                available: c.stock == null ? null : Math.max(0, c.stock - (c.reserved ?? 0)),
                 allowBackorder: c.allowBackorder,
-                taxRate,
-                dims,
-            });
-        }
+                taxRate: resolveComponentTaxRate(c, ctx.orgGst),
+                dims: { weightGrams: c.weightGrams, lengthCm: c.lengthCm, breadthCm: c.breadthCm, heightCm: c.heightCm },
+            };
+        });
 
         const pricing = computeBundlePricing(
             {
@@ -767,19 +767,6 @@ export async function computeSaleReturnClawBacks(
         }
     }
 
-    const dupCounts = new Map<number, number>();
-    for (const ol of originalLines) {
-        dupCounts.set(ol.productId, (dupCounts.get(ol.productId) ?? 0) + 1);
-    }
-    const alreadyReturnedFor = (ol: (typeof originalLines)[number]) => {
-        const k = lineReturnKey(ol.productId, ol.kitGroupId);
-        if (priorSummary.byKey.has(k)) return priorSummary.byKey.get(k) ?? 0;
-        if ((dupCounts.get(ol.productId) ?? 0) === 1 && !originalLines.some((x) => x.kitGroupId != null)) {
-            return priorSummary.byProduct.get(ol.productId) ?? 0;
-        }
-        return 0;
-    };
-
     const touchedResults: ReturnClawBackResult[] = [];
     for (const kitSnap of snapDoc.kits) {
         const kitLines = originalLines.filter((ol) => ol.kitGroupId === kitSnap.kitGroupId);
@@ -794,7 +781,7 @@ export async function computeSaleReturnClawBacks(
                 0;
             if (returningNow > 0) anyReturningInKit = true;
             const soldQty = Number(ol.quantity) || 0;
-            const alreadyRet = alreadyReturnedFor(ol);
+            const alreadyRet = returnedForSaleLine(priorSummary, ol, originalLines);
             const keptAfterQty = Math.max(0, round2(soldQty - alreadyRet - returningNow));
             return {
                 productId: ol.productId,
