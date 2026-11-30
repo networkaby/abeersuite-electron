@@ -63,3 +63,27 @@ test("amount typed solves the rate: ₹236 for 2 at 18% -> ₹100 each", () => {
     assert.equal(l.taxAmount, "36.00");
     assert.equal(withLineAmount(line({ quantity: "2", taxRate: "18" }), "236", true).rate, "118");
 });
+
+// ── Staff discount on top of a bundle discount (owner, 2026-11-30) ──────────
+import { lineDiscountWithBundle } from "@/modules/inventory/lib/voucherMath";
+
+test("bundle line: 5% comes off what the ₹1,000 bundle discount leaves", () => {
+    const l = withDiscountPct(line({ quantity: "1", rate: "4000", taxRate: "18", bundleDiscountAmt: 1000 }), "5", false);
+    assert.equal(l.discountPct, "5");
+    assert.equal(l.discountAmt, "1150.00");
+    const server = lineDiscountWithBundle({ quantity: 1, rate: 4000, discountPct: 5, bundleDiscountAmt: 1000 });
+    assert.equal(server, 1150);
+});
+
+test("bundle line: ₹ typed in the box is the whole discount, % is the extra over the bundle", () => {
+    const l = withDiscountAmt(line({ quantity: "1", rate: "4000", taxRate: "18", bundleDiscountAmt: 1000 }), "1300", false);
+    assert.equal(l.discountPct, "10.00");
+    // The screen sends the extra (₹300) as the line's own discount.
+    assert.equal(lineDiscountWithBundle({ quantity: 1, rate: 4000, discountAmt: 300, discountPct: 10, bundleDiscountAmt: 1000 }), 1300);
+});
+
+test("no bundle: the shared rule takes what calcLineTotals takes", () => {
+    const viaRule = lineDiscountWithBundle({ quantity: 3, rate: 249.99, discountPct: 7 });
+    const viaCalc = calcLineTotals({ quantity: 3, rate: 249.99, discountPct: 7, discountAmt: 0, taxRate: 18 }).discountAmt;
+    assert.equal(viaRule, viaCalc);
+});

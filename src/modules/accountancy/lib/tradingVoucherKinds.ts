@@ -143,19 +143,25 @@ export function withTaxFromRate(l: LineState, rateInclTax: boolean): LineState {
     return { ...l, taxAmount: newTaxAmt > 0 ? newTaxAmt.toFixed(2) : "" };
 }
 
-/** Discount % typed → discount ₹ and tax follow. */
+/**
+ * Discount % typed → discount ₹ and tax follow. On a bundle line the ₹ box holds
+ * the whole discount: the bundle's, plus the % of what is left after it.
+ */
 export function withDiscountPct(l: LineState, pct: string, rateInclTax: boolean): LineState {
     const gross = (parseFloat(l.quantity) || 0) * exclusiveRate(l, rateInclTax);
+    const bundle = l.bundleDiscountAmt ?? 0;
     const p = parseFloat(pct) || 0;
-    const amt = gross * (p / 100);
+    const amt = bundle + Math.max(0, gross - bundle) * (p / 100);
     return withTaxFromRate({ ...l, discountPct: pct, discountAmt: amt > 0 ? amt.toFixed(2) : "" }, rateInclTax);
 }
 
-/** Discount ₹ typed → discount % and tax follow. */
+/** Discount ₹ typed → discount % and tax follow (on a bundle line, the % of the extra over the bundle discount). */
 export function withDiscountAmt(l: LineState, amt: string, rateInclTax: boolean): LineState {
     const gross = (parseFloat(l.quantity) || 0) * exclusiveRate(l, rateInclTax);
+    const bundle = l.bundleDiscountAmt ?? 0;
     const a = parseFloat(amt) || 0;
-    const pct = gross > 0 ? (a / gross) * 100 : 0;
+    const base = Math.max(0, gross - bundle);
+    const pct = base > 0 ? (Math.max(0, a - bundle) / base) * 100 : 0;
     return withTaxFromRate({ ...l, discountAmt: amt, discountPct: pct > 0 ? pct.toFixed(2) : "" }, rateInclTax);
 }
 
@@ -232,14 +238,18 @@ export function recomputeTradingBundleLines(
             const l = next[lineIdx];
             const prevBundleDisc = l.bundleDiscountAmt ?? 0;
             const curDisc = parseFloat(l.discountAmt) || 0;
-            const manualExtra = Math.max(0, round2(curDisc - prevBundleDisc));
             const nextBundleDisc = evalRes.isValid ? round2(evalRes.perLine[pos]?.discountExcl ?? 0) : 0;
+            // Staff's own % stays a % of what the bundle leaves; a bare ₹ extra stays as typed.
+            const ownPct = parseFloat(l.discountPct) || 0;
+            const gross = (parseFloat(l.quantity) || 0) * exclusiveRate(l, rateInclTax);
+            const manualExtra = ownPct > 0
+                ? round2(Math.max(0, gross - nextBundleDisc) * (ownPct / 100))
+                : Math.max(0, round2(curDisc - prevBundleDisc));
             const nextTotalDisc = round2(manualExtra + nextBundleDisc);
             next[lineIdx] = withTaxFromRate(
                 {
                     ...l,
                     bundleDiscountAmt: nextBundleDisc,
-                    discountPct: nextBundleDisc > 0 ? "" : l.discountPct,
                     discountAmt: nextTotalDisc > 0 ? String(nextTotalDisc) : "",
                 },
                 rateInclTax,

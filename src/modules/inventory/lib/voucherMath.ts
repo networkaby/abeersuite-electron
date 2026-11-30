@@ -43,6 +43,26 @@ export function calcLineTotals(l: VoucherLineInput): {
     return { discountAmt: discAmt, taxAmount, amount };
 }
 
+/**
+ * A line's whole pre-tax discount when it may sit in a bundle (owner, 2026-11-30):
+ * the bundle discount comes off first, then staff's own discount on top — a ₹
+ * amount as typed, else the % of what is left after the bundle discount.
+ * With no bundle discount this is exactly what calcLineTotals would take.
+ */
+export function lineDiscountWithBundle(l: {
+    quantity: number;
+    rate: number;
+    discountPct?: number | null;
+    discountAmt?: number | null;
+    bundleDiscountAmt?: number | null;
+}): number {
+    const bundle = Number(l.bundleDiscountAmt) || 0;
+    const own = Number(l.discountAmt) || 0;
+    const afterBundle = Math.max(0, l.quantity * l.rate - bundle);
+    const extra = own > 0 ? own : round2(afterBundle * ((Number(l.discountPct) || 0) / 100));
+    return round2(bundle + extra);
+}
+
 /** The exact pre-tax rate a saved line was totalled from.
  *
  * The rate column keeps 2 decimals, but a line typed at a GST-inclusive price

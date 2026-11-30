@@ -496,7 +496,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                         freeQty: fmtNum(l.freeQty ?? null),
                         rate: l.rate != null ? String(typeof l.rate === "string" ? parseFloat(l.rate) : l.rate) : "",
                         mrpRupees: "",
-                        discountPct: kitDisc > 0 ? "" : fmtNum(l.discountPct),
+                        discountPct: fmtNum(l.discountPct),
                         discountAmt: fmtNum(nonBundleDisc),
                         bundleDiscountAmt: kitDisc,
                         kitGroupId: l.kitGroupId ?? null,

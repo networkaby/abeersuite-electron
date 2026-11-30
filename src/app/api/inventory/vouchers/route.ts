@@ -7,6 +7,7 @@ import { requireAuth, userCanPostVoucher, userCanActOnVoucher } from "@/shared/l
 import { VOUCHER_MATRIX } from "@/shared/lib/auth/voucherMatrix";
 import { posKindForVoucherType } from "@/shared/lib/auth/posVoucherMatrix";
 import { calcLineTotals, calcVoucherTotals } from "@/modules/inventory/lib/stock";
+import { lineDiscountWithBundle } from "@/modules/inventory/lib/voucherMath";
 import { round2 } from "@/shared/lib/format";
 import { InvVoucherType, Prisma, type InvVoucherDeliveryMode } from "@/generated/prisma/client";
 import { buildPartyJson, readPartyName, readPartyPhone, readPartyAddress } from "@/shared/lib/accountancy/partySnapshot";
@@ -515,13 +516,12 @@ export async function POST(req: NextRequest) {
         if (isManufacturingJournal) {
             return { ...l, rate, discountAmt: 0, bundleDiscountAmt: 0, taxAmount: 0, amount: l.quantity * rate };
         }
-        const manualOrTierDisc = l.discountAmt ?? 0;
         const bundleDiscountAmt = l.bundleDiscountAmt ?? 0;
         const { discountAmt: baseDisc, taxAmount, amount } = calcLineTotals({
             quantity:    l.quantity,
             rate,
-            discountPct: bundleDiscountAmt > 0 ? 0 : (l.discountPct ?? 0),
-            discountAmt: manualOrTierDisc > 0 ? manualOrTierDisc + bundleDiscountAmt : bundleDiscountAmt,
+            discountPct: 0,
+            discountAmt: lineDiscountWithBundle({ ...l, rate, bundleDiscountAmt }),
             taxRate:     l.taxRate ?? 0,
         });
         return { ...l, rate, discountAmt: baseDisc, bundleDiscountAmt, taxAmount, amount };

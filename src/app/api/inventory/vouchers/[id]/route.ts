@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { after } from "next/server";
 import { requireAuth, userCanActOnVoucher } from "@/shared/lib/auth/permissions";
 import { calcLineTotals, calcVoucherTotals } from "@/modules/inventory/lib/stock";
+import { lineDiscountWithBundle } from "@/modules/inventory/lib/voucherMath";
 import { round2 } from "@/shared/lib/format";
 import { recomputePricesForProducts } from "@/modules/pricing-strategy/lib/recomputePrices";
 import { reapplyTradingVoucherInPlace } from "@/modules/accountancy/lib/reapplyTradingVoucher";
@@ -479,13 +480,12 @@ export async function PATCH(req: Request, { params }: Params) {
             if (isManufacturingJournal) {
                 return { ...l, rate, mrpPaise, savedSalePricePaise, discountAmt: 0, bundleDiscountAmt: 0, taxAmount: 0, amount: l.quantity * rate };
             }
-            const manualOrTier = l.discountAmt ?? 0;
             const bundleDiscountAmt = l.bundleDiscountAmt ?? 0;
             const { discountAmt: lineDiscountAmt, taxAmount, amount } = calcLineTotals({
                 quantity:    l.quantity,
                 rate,
-                discountPct: bundleDiscountAmt > 0 ? 0 : (l.discountPct ?? 0),
-                discountAmt: manualOrTier > 0 ? manualOrTier + bundleDiscountAmt : bundleDiscountAmt,
+                discountPct: 0,
+                discountAmt: lineDiscountWithBundle({ ...l, rate, bundleDiscountAmt }),
                 taxRate:     l.taxRate ?? 0,
             });
             return { ...l, rate, mrpPaise, savedSalePricePaise, discountAmt: lineDiscountAmt, bundleDiscountAmt, taxAmount, amount };
