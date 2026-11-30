@@ -153,7 +153,6 @@ export const INCOMING_APIS: Record<IncomingId, IncomingDef> = {
 /** Review reply mode: DRAFT waits for staff; POST goes live (except 1–2 stars). Saved on COWORK. */
 export type GoogleReplyMode = "DRAFT" | "POST";
 export const googleReplyMode = (s: Record<string, unknown>): GoogleReplyMode => (s.replyMode === "POST" ? "POST" : "DRAFT");
-export const googleRules = (s: Record<string, unknown>): string => (typeof s.rules === "string" ? s.rules : "");
 
 /** Claude's posts: DRAFT waits for staff to check and schedule; SCHEDULE lets its times stand, and the post goes out by itself. Saved on SOCIAL_POST. */
 export type SocialPostMode = "DRAFT" | "SCHEDULE";

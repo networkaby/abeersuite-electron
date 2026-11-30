@@ -14,10 +14,8 @@ import {
     INCOMING_APIS,
     INCOMING_GROUPS,
     googleReplyMode,
-    googleRules,
     socialPostMode,
     socialPostRules,
-    type GoogleReplyMode,
     type IncomingId,
     type SocialPostMode,
 } from "@/modules/incoming/lib/incomingCatalog";
@@ -58,8 +56,6 @@ export function IncomingApiPanel() {
     const [busy, setBusy] = useState<string | null>(null);
     const [shownKey, setShownKey] = useState<{ id: IncomingId; key: string } | null>(null);
     const [pasted, setPasted] = useState<Partial<Record<IncomingId, string>>>({});
-    const [mode, setMode] = useState<GoogleReplyMode>("DRAFT");
-    const [rules, setRules] = useState("");
     const [postMode, setPostMode] = useState<SocialPostMode>("DRAFT");
     const [postRules, setPostRules] = useState("");
 
@@ -68,9 +64,6 @@ export function IncomingApiPanel() {
             .get<Status>("/api/settings/incoming-api")
             .then(({ data }) => {
                 setStatus(data);
-                const google = data.rows.find((r) => r.id === "COWORK")?.settings ?? {};
-                setMode(googleReplyMode(google));
-                setRules(googleRules(google));
                 const social = data.rows.find((r) => r.id === "SOCIAL_POST")?.settings ?? {};
                 setPostMode(socialPostMode(social));
                 setPostRules(socialPostRules(social));
@@ -253,33 +246,24 @@ export function IncomingApiPanel() {
                                                         ["DRAFT", "Draft — staff check every reply on CRM → Reviews"],
                                                         ["POST", "Post — goes live on Google at once"],
                                                     ] as const
-                                                ).map(([v, label]) => (
-                                                    <Button key={v} size="sm" variant={mode === v ? "default" : "outline"} onClick={() => setMode(v)}>
-                                                        {label}
-                                                    </Button>
-                                                ))}
+                                                ).map(([v, label]) => {
+                                                    const on = googleReplyMode(r.settings) === v;
+                                                    return (
+                                                        <Button
+                                                            key={v}
+                                                            size="sm"
+                                                            variant={on ? "default" : "outline"}
+                                                            disabled={busy === r.id}
+                                                            onClick={() => {
+                                                                if (!on) void save(r.id, { settings: { replyMode: v } }, v === "POST" ? "Replies now go live on Google" : "Replies now wait for staff");
+                                                            }}
+                                                        >
+                                                            {label}
+                                                        </Button>
+                                                    );
+                                                })}
                                             </div>
-                                            <p className="mt-1 text-xs text-muted-foreground">1–2 star reviews are always kept as a draft, whatever this says.</p>
-                                            <label className="mt-3 block text-sm font-medium" htmlFor="google-rules">
-                                                Reply rules (the caller reads these with the reviews)
-                                            </label>
-                                            <Textarea
-                                                id="google-rules"
-                                                className="mt-1"
-                                                rows={8}
-                                                maxLength={20_000}
-                                                value={rules}
-                                                onChange={(e) => setRules(e.target.value)}
-                                                placeholder="Shop name: Network Service, Abhayapuri. How to address people, tone, length, sign-off…"
-                                            />
-                                            <Button
-                                                size="sm"
-                                                className="mt-2"
-                                                disabled={busy === r.id}
-                                                onClick={() => void save(r.id, { settings: { replyMode: mode, rules } }, "Review reply settings saved")}
-                                            >
-                                                Save reply settings
-                                            </Button>
+                                            <p className="mt-1 text-xs text-muted-foreground">Saves as soon as you press it. 1–2 star reviews are always kept as a draft, whatever this says.</p>
                                         </div>
                                     )}
 

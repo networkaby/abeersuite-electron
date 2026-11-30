@@ -3,12 +3,12 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { handleApiError } from "@/shared/lib/api";
 import { incomingSettings, requireIncomingKey } from "@/modules/incoming/lib/incomingApi";
-import { googleReplyMode, googleRules } from "@/modules/incoming/lib/incomingCatalog";
+import { googleReplyMode } from "@/modules/incoming/lib/incomingCatalog";
 
-// GET /api/agent/reviews?replied=no|yes|all&limit=50 — for the Google Business API caller
-// (x-api-key = the Google Business API key on Settings → Incoming API). Our saved copy of the
-// shop's reviews, newest first, plus the reply rules and mode set on that page.
-// Default: only reviews with no reply yet.
+// GET /api/agent/reviews?replied=no|yes|all&limit=50 — for the /review-reply skill
+// (x-api-key = the "Claude — Google review replies" key, COWORK, on Settings → Incoming API).
+// Our saved copy of the shop's reviews, newest first, plus the reply mode set on that page.
+// How to write a reply lives in the skill, not here. Default: only reviews with no reply yet.
 
 export async function GET(req: Request) {
     if (!(await requireIncomingKey(req, "COWORK"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -31,7 +31,6 @@ export async function GET(req: Request) {
         ]);
         return NextResponse.json({
             replyMode: googleReplyMode(settings),
-            rules: googleRules(settings),
             note: "1–2 star reviews are always saved as a draft for staff, whatever the mode.",
             reviews: rows,
         });
