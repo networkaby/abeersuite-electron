@@ -196,7 +196,12 @@ export function IncomingApiPanel() {
                                         )}
                                         <Input
                                             type="password"
-                                            autoComplete="off"
+                                            // "new-password", not "off": Chrome ignores "off" on a password box and
+                                            // fills in the saved sign-in password, which Save pasted would then store.
+                                            autoComplete="new-password"
+                                            name={`incoming-secret-${r.id}`}
+                                            data-1p-ignore
+                                            data-lpignore="true"
                                             className="h-8 w-56"
                                             placeholder={def.canGenerate ? "…or paste your own" : "Paste the secret"}
                                             value={pasted[r.id] ?? ""}
