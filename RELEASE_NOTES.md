@@ -1,13 +1,11 @@
-# v1.18.1
+# v1.18.2
 
-A small update for the product screen, the online shop and the customer app. Nothing changes in billing or sync, so counters may install it whenever convenient.
+Every counter must install this update. It adds a small database change to products (for the new Hide button), so a counter's sync pauses until it is updated. Please let the counters update first; the office site switches over after that.
 
 ## Products
-- A product can now be saved without changing its stage. The Save button is always on the bar and stays greyed until something is changed; after saving, the message says which stage the product is still in.
-- Save as draft, Save as ready and Save as start are still there for when the stage should move. A published product keeps Publish changes.
-
-## Online shop
-- On a product page, wide photos (like soundbars) are no longer cut at the sides. The main photo stays square, and the small photos beside it scroll within its height.
-
-## Customer app
-- The cart, search and wishlist screens always show current prices and stock, and the shop site can be updated safely while a database change is waiting.
+- The stage buttons are now the same everywhere: on the product page and on the bulk bar of the products list, in the same order, each in the colour of the stage it moves the product to.
+- **Hide** replaces Unpublish. A hidden product goes off the shop and stays off until someone presses Unhide, even if it is otherwise ready. Hide asks for a reason and remembers who hid it and when. Filters → Hidden lists them.
+- "Unpublished" is now shown as **New**.
+- Remove from Start always sends the product back to New.
+- Each row in the products list shows the SKU, and the expanded row shows a barcode that can be scanned straight from the screen. Preview and Edit are back on every row.
+- The AI notes box shows the time of each note.
