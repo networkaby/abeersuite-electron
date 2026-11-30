@@ -16,7 +16,7 @@ import {
     type PostVariants,
     variantEmpty,
 } from "@/modules/campaigns/lib/post";
-import { loadPost, postMediaKey } from "@/modules/campaigns/lib/postServer";
+import { droppedKeys, forgetPostFiles, loadPost, postMediaKey } from "@/modules/campaigns/lib/postServer";
 
 /**
  * One photo, shaped for each channel (owner, 2026-10-29): from a post's main
@@ -153,6 +153,7 @@ async function saveFit(postId: number, post: FitPost, extras: PostPhoto[], picks
     for (const [c, keys] of Object.entries(picks)) setChannelPhotos(variants, c, keys.length === 1 && keys[0] === post.mediaKey ? null : keys);
     const kept = withoutOrphans(extras, variants, post.mediaKey);
     await prisma.post.update({ where: { id: postId }, data: { extraMedia: kept, variants } });
+    forgetPostFiles(droppedKeys(extras, kept));
     return loadPost(postId);
 }
 
@@ -221,8 +222,10 @@ export async function giveChannelPhoto(postId: number, channel: string, key: str
     const variants = { ...((row.variants ?? {}) as PostVariants) };
     const had = variants[channel]?.photos ?? [];
     setChannelPhotos(variants, channel, key === row.mediaKey && !add ? null : add ? [...had, key].slice(-spec.photosMax) : [key]);
-    const extras = withoutOrphans((Array.isArray(row.extraMedia) ? row.extraMedia : []) as PostPhoto[], variants, row.mediaKey);
+    const before = (Array.isArray(row.extraMedia) ? row.extraMedia : []) as PostPhoto[];
+    const extras = withoutOrphans(before, variants, row.mediaKey);
     await prisma.post.update({ where: { id: postId }, data: { variants, extraMedia: extras } });
+    forgetPostFiles(droppedKeys(before, extras));
 }
 
 /**

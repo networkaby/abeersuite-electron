@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { prismaAuthoritative as prisma, prisma as prismaRouted } from "@/shared/lib/prisma/prismaClient";
 import { handleApiError, parseIdParam, validateRequest } from "@/shared/lib/api";
 import { postSchema } from "@/modules/campaigns/lib/post";
-import { loadPost } from "@/modules/campaigns/lib/postServer";
+import { forgetPostFolder, loadPost } from "@/modules/campaigns/lib/postServer";
 import { requirePostsPage } from "@/modules/campaigns/lib/campaignAccess";
 
 /**
@@ -75,6 +75,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     try {
         const { count } = await prisma.post.deleteMany({ where: { id } });
         if (count === 0) return notFound();
+        forgetPostFolder(id);
         return new NextResponse(null, { status: 204 });
     } catch (e) {
         return handleApiError(e, "Failed to delete the post");

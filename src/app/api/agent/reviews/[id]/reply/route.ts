@@ -13,7 +13,7 @@ import { replyGoogleReview, saveReviewDraft } from "@/modules/reviews/lib/google
 // otherwise it is kept as a draft for staff on CRM → Reviews.
 // Answer: { result: "posted" | "draft", reason? }.
 
-const AGENT_NAME = "Cowork";
+const AGENT_NAME = "Claude";
 const schema = z.object({ text: z.string().trim().min(1).max(4096), mode: z.enum(["draft", "post"]).optional() });
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {

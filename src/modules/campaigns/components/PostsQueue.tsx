@@ -38,10 +38,14 @@ const startOfDay = (now: number) => {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 };
 
-/** Queue = has a time and still something to share; Drafts = no time; Sent = done. */
+/**
+ * By status, never by time: Queue = Scheduled (goes out by itself or waits to be
+ * shared); Drafts = every draft, a planned time or not (Claude's drafts carry one);
+ * Sent = done. A Scheduled post always has a time (post.ts normalises it).
+ */
 function tabOf(p: PostRow): Tab {
     if (p.status === "DONE") return "sent";
-    return p.scheduledAt ? "queue" : "drafts";
+    return p.status === "DRAFT" ? "drafts" : "queue";
 }
 
 function ChannelChips({ post }: { post: PostRow }) {
@@ -222,6 +226,7 @@ export default function PostsQueue() {
                             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-emerald-200" />Posted</span>
                             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-200" />Time passed, still to share</span>
                             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-violet-200" />Coming</span>
+                            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-muted-foreground" />Draft — waits for staff</span>
                             <span><span className="mr-1 inline-block h-0.5 w-3 bg-red-500 align-middle" />Now</span>
                         </div>
                     </>
@@ -238,11 +243,12 @@ export default function PostsQueue() {
                             <div className="divide-y rounded-xl border">
                                 {ps.map((p) => {
                                     const t = postTime(p);
-                                    const late = p.status !== "DONE" && t && t.getTime() <= now;
+                                    const draft = p.status === "DRAFT";
+                                    const late = p.status === "SCHEDULED" && t && t.getTime() <= now;
                                     return (
                                         <Link key={p.id} href={`/office/campaigns/posts/${p.id}`} className="flex items-start gap-4 px-4 py-3 hover:bg-muted/50">
                                             <div className={`w-16 shrink-0 pt-0.5 text-xs ${late ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
-                                                {t ? timeLabel(t) : "—"}
+                                                {t ? (draft ? `plan ${timeLabel(t)}` : timeLabel(t)) : "—"}
                                             </div>
                                             {p.mediaUrl && !p.mediaType?.startsWith("video/") ? (
                                                 // eslint-disable-next-line @next/next/no-img-element -- a signed private R2 link

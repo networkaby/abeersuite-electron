@@ -58,6 +58,8 @@ export function presignR2(args: {
     signedAt?: Date;
     /** GET only: let the browser keep the file this long (private cache). */
     cacheSeconds?: number;
+    /** More signed query parameters (listing: list-type, prefix, continuation-token). */
+    query?: Record<string, string>;
 }): string {
     const accessKey = process.env.R2_ACCESS_KEY_ID;
     const secret = process.env.R2_SECRET_ACCESS_KEY;
@@ -67,7 +69,8 @@ export function presignR2(args: {
     const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     const day = amzDate.slice(0, 8);
     const scope = `${day}/${REGION}/${SERVICE}/aws4_request`;
-    const path = `/${enc(args.bucket)}/${enc(args.key, true)}`;
+    // An empty key = the bucket itself (a listing).
+    const path = args.key ? `/${enc(args.bucket)}/${enc(args.key, true)}` : `/${enc(args.bucket)}`;
 
     const signedHeaders = args.contentType ? "content-type;host" : "host";
     const q: Record<string, string> = {
@@ -79,6 +82,7 @@ export function presignR2(args: {
     };
     if (args.cacheSeconds) q["response-cache-control"] = `private, max-age=${args.cacheSeconds}`;
     if (args.downloadName) q["response-content-disposition"] = `attachment; filename="${args.downloadName.replace(/"/g, "")}"`;
+    Object.assign(q, args.query);
     const query = Object.keys(q).sort().map((k) => `${enc(k)}=${enc(q[k])}`).join("&");
 
     const headers = args.contentType ? `content-type:${args.contentType}\nhost:${host()}\n` : `host:${host()}\n`;
@@ -103,6 +107,23 @@ export async function getR2Text(bucket: string, key: string): Promise<string | n
     if (!res.ok) throw new Error(`R2 read failed (${res.status}): ${(await res.text().catch(() => "")).slice(0, 200)}`);
     return res.text();
 }
+
+/** Every key under `prefix` (e.g. "posts/14/"), all pages of the listing. */
+export async function listR2Keys(bucket: string, prefix: string): Promise<string[]> {
+    const keys: string[] = [];
+    let token: string | null = null;
+    do {
+        const query: Record<string, string> = { "list-type": "2", prefix, ...(token ? { "continuation-token": token } : {}) };
+        const res = await fetch(presignR2({ bucket, key: "", method: "GET", expiresSec: 300, query }), { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) throw new Error(`R2 list failed (${res.status}): ${(await res.text().catch(() => "")).slice(0, 200)}`);
+        const xml = await res.text();
+        for (const m of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) keys.push(unXml(m[1]));
+        token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? unXml(/<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] ?? "") || null : null;
+    } while (token);
+    return keys;
+}
+
+const unXml = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
 /** Server-side delete of one object. A missing object counts as deleted. */
 export async function deleteR2(bucket: string, key: string): Promise<void> {

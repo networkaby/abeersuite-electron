@@ -1,11 +1,11 @@
 import "server-only";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 // Posts read the server, not a counter's local copy: a post saved a moment ago is not there yet
 // ("Post not found" on its photo upload), so it went out text-only. Only the screen's own
 // GET reads the local copy (loadPost(id, prismaRouted)) and refreshes when the copy has it.
 import { prismaAuthoritative as prisma } from "@/shared/lib/prisma/prismaClient";
 import { mediaLink } from "@/modules/message/lib/customerMessages";
-import { isR2Configured, messagesBucket, putR2 } from "@/shared/lib/storage/r2";
+import { deleteR2, isR2Configured, listR2Keys, messagesBucket, putR2 } from "@/shared/lib/storage/r2";
 import { buildUrl, isCloudinaryUrl } from "@/shared/lib/cloudinaryImage";
 import { productGalleryUrls } from "@/shared/lib/shop/productPublic";
 import { POST_SELECT, channelPost, variantOf, checkPostMedia, pendingChannels, postPhotos, type PostPhoto, type PostVariants } from "@/modules/campaigns/lib/post";
@@ -21,6 +21,53 @@ export const postMediaPrefix = (postId: number) => `posts/${postId}/`;
 export function postMediaKey(postId: number, fileName: string): string {
     const safe = fileName.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80) || "file";
     return `${postMediaPrefix(postId)}${Date.now().toString(36)}-${safe}`;
+}
+
+/** Deletes the keys one by one; a file R2 refuses is logged and left, never an error. */
+async function deleteFiles(keys: string[]): Promise<void> {
+    for (const key of keys) {
+        try {
+            await deleteR2(messagesBucket(), key);
+        } catch (e) {
+            console.error("[posts] file delete failed", key, e);
+        }
+    }
+}
+
+/**
+ * Files a post stopped listing (a photo removed, a Fit copy replaced) are deleted
+ * from R2 after the answer is sent, so the screen never waits for it. Only keys
+ * in a post's own folder — no two posts share a file.
+ */
+export function forgetPostFiles(keys: Iterable<string | null | undefined>): void {
+    const list = [...new Set(keys)].filter((k): k is string => !!k && k.startsWith("posts/"));
+    if (!list.length || !isR2Configured()) return;
+    after(() => deleteFiles(list));
+}
+
+/** The keys `before` held that `kept` no longer does. */
+export const droppedKeys = (before: { key: string }[], kept: { key: string }[]): string[] => {
+    const still = new Set(kept.map((f) => f.key));
+    return before.map((f) => f.key).filter((k) => !still.has(k));
+};
+
+/** Whether the post (as loadPost gives it) still shows `key` — as a photo, or on a channel. */
+export function postUsesFile(post: { photoLinks: Record<string, unknown>; variants: unknown } | null, key: string): boolean {
+    if (!post) return false;
+    if (key in post.photoLinks) return true;
+    return Object.values((post.variants ?? {}) as PostVariants).some((v) => v?.photos?.includes(key));
+}
+
+/** A post deleted: its whole folder goes, leftovers of earlier edits included. */
+export function forgetPostFolder(postId: number): void {
+    if (!isR2Configured()) return;
+    after(async () => {
+        try {
+            await deleteFiles(await listR2Keys(messagesBucket(), postMediaPrefix(postId)));
+        } catch (e) {
+            console.error("[posts] folder delete failed", postId, e);
+        }
+    });
 }
 
 /** Adds the view and download links a post's files need on screen — the main one, and every photo by key. */

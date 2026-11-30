@@ -27,15 +27,17 @@ export function postTime(p: PostRow): Date | null {
     return p.status === "DONE" && first ? new Date(first.sharedAt) : null;
 }
 
-type Tone = "done" | "missed" | "upcoming";
+type Tone = "done" | "missed" | "upcoming" | "draft";
 const TONE: Record<Tone, string> = {
     done: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200",
     missed: "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200",
     upcoming: "bg-violet-100 text-violet-900 dark:bg-violet-500/15 dark:text-violet-200",
+    // A draft's time is only a plan: nothing goes out until staff schedule it.
+    draft: "border border-dashed border-muted-foreground bg-background text-muted-foreground",
 };
 
 const toneOf = (p: PostRow, channels: string[], at: Date, now: number): Tone =>
-    channels.every((c) => !pendingChannels(p).includes(c)) ? "done" : at.getTime() <= now ? "missed" : "upcoming";
+    p.status === "DRAFT" ? "draft" : channels.every((c) => !pendingChannels(p).includes(c)) ? "done" : at.getTime() <= now ? "missed" : "upcoming";
 
 /**
  * Where a post sits on the grid: one place per time — channels sharing a time
@@ -60,7 +62,8 @@ const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" 
 /**
  * One week as a time table (owner, 2026-10-23: "the time table for past and
  * future"): days across, hours down. Each post sits in the hour it is (or was)
- * meant for — green done, amber time passed and still to share, violet coming.
+ * meant for — green done, amber time passed and still to share, violet coming,
+ * dashed outline a draft (its time is only a plan).
  * Past slots are shaded, a line marks now, and an empty future slot starts a
  * new post at that time. Posts before or after the shown hours sit in the
  * first / last row.
@@ -124,6 +127,7 @@ export default function PostsCalendar({ posts, start, now }: { posts: PostRow[];
                                                     title={post.caption}
                                                 >
                                                     <span className="block truncate font-medium">
+                                                        {post.status === "DRAFT" && "Draft · "}
                                                         {at.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })} · {post.caption}
                                                     </span>
                                                     <span className="flex flex-wrap gap-x-1.5">

@@ -12,9 +12,9 @@ import { socialPostMode, type SocialPostMode } from "@/modules/incoming/lib/inco
  * agent can only change its own — and only until any channel has them.
  */
 
-// Kept as is: posts made before the key split carry this name, and the agent
-// may still change its own drafts among them.
-export const AGENT_NAME = "Cowork agent";
+// Shown on Campaigns → Queue as who made the post. Renamed from "Cowork agent"
+// 2026-12-01; live had no posts under the old name, so ownership needs no alias.
+export const AGENT_NAME = "Claude";
 
 export const agentPostMode = async (): Promise<SocialPostMode> => socialPostMode(await incomingSettings("SOCIAL_POST"));
 

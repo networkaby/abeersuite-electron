@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prismaAuthoritative as prisma } from "@/shared/lib/prisma/prismaClient";
 import { handleApiError, parseIdParam, validateRequest } from "@/shared/lib/api";
 import { checkPostMedia, variantEmpty, type PostPhoto, type PostVariants } from "@/modules/campaigns/lib/post";
-import { loadPost, postMediaPrefix, postMediaResponse } from "@/modules/campaigns/lib/postServer";
+import { forgetPostFiles, loadPost, postMediaPrefix, postMediaResponse, postUsesFile } from "@/modules/campaigns/lib/postServer";
 import { EXTRA_MEDIA_MAX as EXTRA_MAX, giveChannelPhoto, originalsOf } from "@/modules/campaigns/lib/postPhotoFit";
 import { requirePostsPage } from "@/modules/campaigns/lib/campaignAccess";
 
@@ -149,14 +149,19 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
             const row = await prisma.post.findUnique({ where: { id }, select: { extraMedia: true } });
             if (!row) return notFound();
             await prisma.post.update({ where: { id }, data: { extraMedia: (row.extraMedia as PostPhoto[]).filter((f) => f.key !== key) } });
-            return NextResponse.json(await loadPost(id));
+            const left = await loadPost(id);
+            if (!postUsesFile(left, key)) forgetPostFiles([key]);
+            return NextResponse.json(left);
         }
-        const { count } = await prisma.post.updateMany({
+        const main = await prisma.post.findUnique({ where: { id }, select: { mediaKey: true } });
+        if (!main) return notFound();
+        await prisma.post.update({
             where: { id },
             data: { mediaKey: null, mediaType: null, mediaName: null, mediaSize: null },
         });
-        if (count === 0) return notFound();
-        return NextResponse.json(await loadPost(id));
+        const left = await loadPost(id);
+        if (main.mediaKey && !postUsesFile(left, main.mediaKey)) forgetPostFiles([main.mediaKey]);
+        return NextResponse.json(left);
     } catch (e) {
         return handleApiError(e, "Failed to remove the file");
     }

@@ -3,7 +3,7 @@ import { requireIncomingKey } from "@/modules/incoming/lib/incomingApi";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { handleApiError, parseIdParam } from "@/shared/lib/api";
 import { postSchema } from "@/modules/campaigns/lib/post";
-import { loadPost } from "@/modules/campaigns/lib/postServer";
+import { forgetPostFolder, loadPost } from "@/modules/campaigns/lib/postServer";
 import { agentPostMode, agentStatus, ownOpenPost, readAgentPost } from "@/modules/campaigns/lib/agentPosts";
 
 /**
@@ -37,6 +37,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     if (own.error) return own.error;
     try {
         await prisma.post.delete({ where: { id } });
+        forgetPostFolder(id);
         return new NextResponse(null, { status: 204 });
     } catch (e) {
         return handleApiError(e, "Failed to delete the post");
