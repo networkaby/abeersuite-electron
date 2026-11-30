@@ -7,13 +7,13 @@ import { loadPost } from "@/modules/campaigns/lib/postServer";
 import { agentPostMode, agentStatus, ownOpenPost, readAgentPost } from "@/modules/campaigns/lib/agentPosts";
 
 /**
- * PATCH  /api/agent/posts/:id — the Google Business API caller rewrites one of its own posts
+ * PATCH  /api/agent/posts/:id — Claude (Social posts key) rewrites one of its own posts
  *        (the whole post, as POST ../ takes it), until any channel has it.
  * DELETE /api/agent/posts/:id — removes one of its own posts, on the same rule.
  */
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-    if (!(await requireIncomingKey(req, "COWORK"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    if (!(await requireIncomingKey(req, "SOCIAL_POST"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     const { id, error: idError } = await parseIdParam(params);
     if (idError) return idError;
     const own = await ownOpenPost(id);
@@ -30,7 +30,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 }
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
-    if (!(await requireIncomingKey(req, "COWORK"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    if (!(await requireIncomingKey(req, "SOCIAL_POST"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     const { id, error: idError } = await parseIdParam(params);
     if (idError) return idError;
     const own = await ownOpenPost(id);

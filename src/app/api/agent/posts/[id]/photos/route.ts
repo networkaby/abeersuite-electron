@@ -8,7 +8,7 @@ import { PhotoFitError, attachPostPhoto, fitPostPhoto, giveChannelPhoto } from "
 import { ownOpenPost } from "@/modules/campaigns/lib/agentPosts";
 
 /**
- * POST /api/agent/posts/:id/photos — the Google Business API caller adds a photo (or MP4) to
+ * POST /api/agent/posts/:id/photos — Claude (Social posts key) adds a photo (or MP4) to
  * one of its own posts. Either multipart form-data (`file`, plus the fields
  * below as text) or JSON with `url` — an https link the server reads once.
  *   channel  give it to that channel only (its copy's photos, in order)
@@ -53,7 +53,7 @@ async function readBody(req: Request): Promise<{ file: { bytes: ArrayBuffer; typ
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-    if (!(await requireIncomingKey(req, "COWORK"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    if (!(await requireIncomingKey(req, "SOCIAL_POST"))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     const { id, error: idError } = await parseIdParam(params);
     if (idError) return idError;
     const own = await ownOpenPost(id);
