@@ -13,8 +13,7 @@ import type { PostVoucherInput } from "@/modules/accountancy/lib/postInvVoucher"
 import * as Sentry from "@sentry/nextjs";
 import { handleApiError } from "@/shared/lib/api";
 import type { VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
-import { BUNDLE_CLAWBACK_CHARGE_KIND } from "@/modules/inventory/lib/bundles";
-import { assertProductsNotBundles, computeSaleReturnClawBacks, resolveAndValidateBundleLines } from "@/modules/inventory/lib/bundlesServer";
+import { resolveAndValidateBundleLines, resolveSaleReturnBundleLines } from "@/modules/inventory/lib/bundlesServer";
 import { lineReturnKey, returnedSummaryForSale } from "@/modules/accountancy/lib/saleReturnGuard";
 import { GlBuildError, tenderCoverageComplaint, tenderPaisaDrift } from "@/modules/accountancy/lib/postInvVoucher";
 import { Prisma } from "@/generated/prisma/client";
@@ -447,43 +446,13 @@ export async function PATCH(req: Request, { params }: Params) {
     if (lines) {
         let bundleRes: Awaited<ReturnType<typeof resolveAndValidateBundleLines<typeof lines[number]>>>;
         if (voucherType === "SALE_RETURN") {
+            // Bundle fields come from the original sale line, never the screen.
             try {
-                await assertProductsNotBundles(prisma, lines.map((l) => l.productId), "sale return lines");
+                const ret = await resolveSaleReturnBundleLines(prisma, lines, existing.refVoucherId, effectiveCharges, id);
+                bundleRes = { lines: ret.lines, snapshotDoc: null };
+                effectiveCharges = ret.charges;
             } catch (e) {
                 return handleApiError(e, "Failed bundle validation");
-            }
-            bundleRes = {
-                lines: lines.map((l) => ({
-                    ...l,
-                    kitGroupId: l.kitGroupId ?? null,
-                    bundleId: l.bundleId ?? null,
-                    bundleName: l.bundleName ?? null,
-                    bundleDiscountAmt: Number(l.bundleDiscountAmt ?? 0) || 0,
-                })),
-                snapshotDoc: null,
-            };
-            if (existing.refVoucherId != null) {
-                const origVoucher = await prisma.voucherDetail.findUnique({
-                    where: { id: existing.refVoucherId },
-                    select: { id: true, universalVoucherId: true, bundleSnapshotJson: true },
-                });
-                if (origVoucher?.bundleSnapshotJson) {
-                    const claw = await computeSaleReturnClawBacks(prisma, {
-                        originalId: origVoucher.id,
-                        originalUniversalVoucherId: origVoucher.universalVoucherId,
-                        originalBundleSnapshotJson: origVoucher.bundleSnapshotJson,
-                        returningLines: bundleRes.lines.map((l) => ({
-                            productId: l.productId,
-                            kitGroupId: l.kitGroupId,
-                            qty: l.quantity,
-                        })),
-                        excludeReturnVoucherId: id,
-                    });
-                    effectiveCharges = [
-                        ...effectiveCharges.filter((c) => c.chargeKind !== BUNDLE_CLAWBACK_CHARGE_KIND),
-                        ...claw.charges,
-                    ];
-                }
             }
         } else {
             try {

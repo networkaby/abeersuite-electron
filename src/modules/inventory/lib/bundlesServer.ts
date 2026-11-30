@@ -847,3 +847,61 @@ export async function computeSaleReturnClawBacks(
         charges,
     };
 }
+
+/**
+ * Office SALE_RETURN lines, with every bundle field taken from the original
+ * sale line — never from the screen (the POS return does the same). Each line
+ * keeps its sale's set tag and its share of the sale line's bundle discount
+ * (split by quantity); the claw-back charges replace any the screen sent.
+ * A return with no sale behind it carries no bundle fields at all.
+ */
+export async function resolveSaleReturnBundleLines<T extends BundleAwareInputLine>(
+    db: Pick<Prisma.TransactionClient, "invBundle" | "voucherDetail" | "voucherInventoryLine" | "$queryRaw">,
+    rawLines: readonly T[],
+    refVoucherId: number | null | undefined,
+    charges: readonly ChargeInput[],
+    excludeReturnVoucherId?: number,
+): Promise<{ lines: ResolvedBundleLinesResult<T>["lines"]; charges: ChargeInput[] }> {
+    await assertProductsNotBundles(db, rawLines.map((l) => l.productId), "sale return lines");
+    const plain = (l: T) => ({ ...l, kitGroupId: null, bundleId: null, bundleName: null, bundleDiscountAmt: 0 });
+    const otherCharges = charges.filter((c) => c.chargeKind !== BUNDLE_CLAWBACK_CHARGE_KIND);
+
+    const orig = refVoucherId == null ? null : await db.voucherDetail.findUnique({
+        where: { id: refVoucherId },
+        select: { id: true, universalVoucherId: true, bundleSnapshotJson: true },
+    });
+    if (!orig?.bundleSnapshotJson || orig.universalVoucherId == null) {
+        return { lines: rawLines.map(plain), charges: otherCharges };
+    }
+
+    const origLines = await db.voucherInventoryLine.findMany({
+        where: { universalVoucherId: orig.universalVoucherId },
+        select: { productId: true, quantity: true, kitGroupId: true, bundleId: true, bundleName: true, bundleDiscountAmt: true },
+    });
+    const lines = rawLines.map((l) => {
+        const same = origLines.filter((o) => o.productId === l.productId);
+        // The screen's set tag only picks between two sale lines of the same item.
+        const o = same.find((x) => x.kitGroupId != null && x.kitGroupId === l.kitGroupId)
+            ?? (same.length === 1 ? same[0] : same.find((x) => x.kitGroupId == null));
+        if (!o?.kitGroupId) return plain(l);
+        const soldQty = Number(o.quantity) || 0;
+        const qty = Math.min(Number(l.quantity) || 0, soldQty);
+        const disc = Number(o.bundleDiscountAmt) || 0;
+        return {
+            ...l,
+            kitGroupId: o.kitGroupId,
+            bundleId: o.bundleId,
+            bundleName: o.bundleName,
+            bundleDiscountAmt: soldQty > 0 ? round2((disc * qty) / soldQty) : 0,
+        };
+    });
+
+    const claw = await computeSaleReturnClawBacks(db, {
+        originalId: orig.id,
+        originalUniversalVoucherId: orig.universalVoucherId,
+        originalBundleSnapshotJson: orig.bundleSnapshotJson,
+        returningLines: lines.map((l) => ({ productId: l.productId, kitGroupId: l.kitGroupId, qty: l.quantity })),
+        excludeReturnVoucherId,
+    });
+    return { lines, charges: [...otherCharges, ...claw.charges] };
+}
