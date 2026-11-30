@@ -67,7 +67,7 @@ const SCROLL_FRAME =
 const STICKY_HEAD =
     "sticky top-0 z-20 bg-muted/60 backdrop-blur [&_th]:bg-transparent [&_th]:shadow-[inset_0_-1px_0_var(--border)]";
 
-const COL_COUNT = 11;
+const COL_COUNT = 12;
 const PAGE_SIZE = 25;
 
 /** Stages: New (UNPUBLISHED) → Start (waiting) → Draft → Ready → Published (live) / Pending — one stage per product (owner, 2026-11-10).
@@ -619,6 +619,7 @@ export default function EcommerceProductsPage() {
                             <TableHead className="w-20 text-right">Stock</TableHead>
                             <TableHead className="w-20 text-right">Photos</TableHead>
                             <TableHead className="w-24 text-right">SKU</TableHead>
+                            <TableHead className="w-24" />
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -662,16 +663,7 @@ export default function EcommerceProductsPage() {
                                             >
                                                 {p.name}
                                             </Link>
-                                            {/* Scannable from the screen with the counter scanner or the staff app
-                                                (owner, 2026-11-30); white card so dark mode reads too. */}
-                                            <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                                                {scanCodeOf(p) ? (
-                                                    <span className="inline-block max-w-full overflow-hidden rounded border bg-white px-0.5" title="Scan to find this product">
-                                                        <BarcodeSvg value={scanCodeOf(p)!} height={22} fontSize={9} margin={1} />
-                                                    </span>
-                                                ) : null}
-                                                {!p.isActive ? "inactive" : null}
-                                            </div>
+                                            {!p.isActive ? <div className="text-muted-foreground text-xs">inactive</div> : null}
                                         </TableCell>
                                         <TableCell className="text-muted-foreground max-w-32 truncate text-sm">
                                             {p.brandName ?? "—"}
@@ -691,17 +683,36 @@ export default function EcommerceProductsPage() {
                                         <TableCell className={`text-right text-sm tabular-nums ${productPhotoCount(p) === 0 ? "text-destructive/70" : ""}`}>
                                             {productPhotoCount(p)}
                                         </TableCell>
-                                        {/* SKU in place of the row buttons (owner, 2026-11-30): moves are on the bulk bar,
-                                            Edit / Preview in the expanded row. */}
+                                        {/* SKU, then Preview / Edit (owner, 2026-11-30); stage moves are on the bulk bar. */}
                                         <TableCell className="text-right font-mono text-base font-semibold tabular-nums">
                                             {p.sku}
+                                        </TableCell>
+                                        <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                                            <div className="flex items-center justify-end gap-1">
+                                                {/* Works whatever the publish state — draft, ready or live. */}
+                                                <Button variant="ghost" size="sm" asChild title="Full-page preview">
+                                                    <a href={productPreviewPath(p)} target="_blank" rel="noopener noreferrer">
+                                                        <ExternalLink className="size-4" />
+                                                        <span className="sr-only">Preview {p.name}</span>
+                                                    </a>
+                                                </Button>
+                                                <Button variant="ghost" size="sm" asChild>
+                                                    <Link href={`/office/ecommerce/products/${p.id}`}>Edit</Link>
+                                                </Button>
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                     {isOpen ? (
                                         <TableRow className="hover:bg-transparent">
                                             <TableCell colSpan={COL_COUNT} className="bg-muted/20 whitespace-normal">
                                                 <div className="grid gap-4 px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                                                    <Detail label="SKU" value={<span className="font-mono">{p.sku}</span>} />
+                                                    {/* Scannable from the screen with the counter scanner or the staff app (owner,
+                                                        2026-11-30); white card so dark mode reads too. The SKU is in the row. */}
+                                                    <Detail label="Barcode" value={scanCodeOf(p) ? (
+                                                        <span className="inline-block max-w-full overflow-hidden rounded border bg-white px-0.5" title="Scan to find this product">
+                                                            <BarcodeSvg value={scanCodeOf(p)!} height={28} fontSize={10} margin={1} />
+                                                        </span>
+                                                    ) : "—"} />
                                                                                                         <Detail label="Brand" value={p.brandName ?? "—"} />
                                                     <Detail label="Group (shop category)" value={p.groupName ?? "—"} />
                                                     <Detail
