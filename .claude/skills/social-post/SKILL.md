@@ -43,8 +43,8 @@ disagree, this file wins. What the owner says in the chat beats both.
 ## Setup (ask once if missing)
 
 - `ABEERSUITE_URL` = `https://office.networkservice.in` — the office site (no trailing `/`).
-- `SOCIAL_POST_API_KEY` = `<paste the Claude — Social posts key here>` — from
-  Settings → Incoming API → **Social media & Google → Claude — Social posts** → Make key.
+- `SOCIAL_POST_API_KEY` = `4fjoQLKrXksR0g7jL4wx_DZKoyrE8e1t` — the **Claude — Social posts** key
+  (Settings → Incoming API → Social media & Google; made 2026-12-01, ends …8e1t).
 
 Set both before the first call. Never print the key back. `401` on any call →
 wrong key, or the card is switched off — stop and tell the owner. (The review
