@@ -20,6 +20,36 @@ const STYLE_ONLY_PROPS = new Set(["active"]);
 const forwardToDom = (prop: string, target: unknown) =>
     typeof target !== "string" || !STYLE_ONLY_PROPS.has(prop);
 
+/** Cloudinary's per-image upload limit (free plan) — stay under it. */
+const UPLOAD_LIMIT_BYTES = 10 * 1024 * 1024;
+
+const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
+    new Promise<Blob | null>((res) => canvas.toBlob(res, type, quality));
+
+/**
+ * An edit must never cost quality: the stored copy is lossless PNG (transparency
+ * kept), and customers still get a light file because delivery is f_auto/q_auto.
+ * Only a photo whose PNG would break the upload limit falls back to JPEG at 100%,
+ * on white so a cut-out background does not turn black.
+ */
+async function canvasToLosslessFile(canvas: HTMLCanvasElement): Promise<File> {
+    const png = await toBlob(canvas, "image/png");
+    if (!png) throw new Error("empty canvas");
+    if (png.size <= UPLOAD_LIMIT_BYTES) return new File([png], "edited.png", { type: "image/png" });
+
+    const flat = document.createElement("canvas");
+    flat.width = canvas.width;
+    flat.height = canvas.height;
+    const ctx = flat.getContext("2d");
+    if (!ctx) throw new Error("no 2d context");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, flat.width, flat.height);
+    ctx.drawImage(canvas, 0, 0);
+    const jpg = await toBlob(flat, "image/jpeg", 1);
+    if (!jpg) throw new Error("empty canvas");
+    return new File([jpg], "edited.jpg", { type: "image/jpeg" });
+}
+
 /**
  * Full photo editor (Filerobot, MIT, runs in the browser): free crop, rotate,
  * flip, light and colour, filters, text / shapes / blur, resize.
@@ -47,9 +77,7 @@ export default function PhotoEditorDialog({
         }
         setSaving(true);
         try {
-            const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.92));
-            if (!blob) throw new Error("empty canvas");
-            const file = new File([blob], "edited.jpg", { type: "image/jpeg" });
+            const file = await canvasToLosslessFile(canvas);
             const uploaded = await uploadImageToCloudinary(file, "/api/upload-signature", "shop/products");
             onSave(isAiSkipped(url) ? setAiSkipped(uploaded, true) : uploaded);
             toast.success("Edited photo saved");
@@ -85,8 +113,8 @@ export default function PhotoEditorDialog({
                     defaultTabId="Adjust"
                     defaultToolId="Crop"
                     Crop={{ ratio: "custom" }}
-                    defaultSavedImageType="jpeg"
-                    defaultSavedImageQuality={0.92}
+                    defaultSavedImageType="png"
+                    defaultSavedImageQuality={1}
                     savingPixelRatio={1}
                     previewPixelRatio={typeof window === "undefined" ? 1 : window.devicePixelRatio}
                     showBackButton={false}
