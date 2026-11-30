@@ -4,14 +4,10 @@
 // Run with `pnpm test:unit`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import Module from "node:module";
 import type { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 
-// `server-only` exists only inside a Next build; outside one it is an empty module.
-const loader = Module as unknown as { _load: (request: string, ...rest: unknown[]) => unknown };
-const load = loader._load;
-loader._load = (request, ...rest) => (request === "server-only" ? {} : load(request, ...rest));
+// `server-only` resolves to an empty module through the test:unit --import hook.
 const code = async () => ({
     ...(await import("@/modules/accountancy/lib/balance")),
     ...(await import("@/modules/accountancy/lib/transactionEngine")),
