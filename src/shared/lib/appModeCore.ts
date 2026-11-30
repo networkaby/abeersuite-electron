@@ -126,8 +126,11 @@ export const OFFICE_ONLY_APP_PATHS = ["(protected)", "staff", "receipt", "shippi
 /** Top-level `src/app` entries that only exist to serve the public storefront/portal.
  *  Excluded (renamed out, not deleted) for the duration of `next build` whenever the
  *  desktop build has no public routes — mirrors the original counter-build.ts, which
- *  already excluded exactly this set unconditionally. */
-export const PUBLIC_ONLY_APP_DIRS = ["(external)"];
+ *  already excluded exactly this set unconditionally. `m-shop-app` is the customer
+ *  phone app: its APIs (`/api/shop`) are stripped too, and its pages prerender from the
+ *  DB — on a schema release live lacks the new table until counters update, so they
+ *  must never build into the desktop app. */
+export const PUBLIC_ONLY_APP_DIRS = ["(external)", "m-shop-app"];
 export const PUBLIC_ONLY_APP_FILES = ["robots.ts", "sitemap.ts"];
 export const PUBLIC_ONLY_API_SEGMENTS = new Set(["shop", "portal", "legal"]);
 
