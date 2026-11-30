@@ -125,7 +125,7 @@ curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" -H "content-type: applicat
 
 - **Stories** (`FACEBOOK_STORY`, `INSTAGRAM_STORY`) show no words — never give them a caption; they need a photo or video.
 - **Reels** need one upright MP4 (step 4). `variants.INSTAGRAM_REEL.coverMs` = the moment (ms) for its cover picture.
-- **Carousel** = Instagram / Facebook feed with 2–10 photos: add each with `extra` (step 4). Facebook takes several photos **or** one video, not both.
+- **Carousel** = Instagram / Facebook feed with 2–10 photos: after `fit`, add each more photo with `channel` = `INSTAGRAM` (or `FACEBOOK`) and `extra` (step 4) — a photo added with `extra` alone is only stored, no channel uses it. Facebook takes several photos **or** one video, not both.
 - **Google**: `googleType` `UPDATE` | `OFFER` | `EVENT`; `googleButton` `SHOP` | `ORDER` | `CALL` | `LEARN_MORE` | `BOOK` | `null`. No phone number in the Google text (Google may refuse it — use `CALL`).
 - **WhatsApp Status without photo**: a text status; `variants.WA_STATUS.background` one of `#0b8a5f #1f6feb #7c3aed #d9480f #c2255c #343a40`.
 - `hashtags` show on Instagram feed / reel and Facebook feed / reel only. Best counts: IG 3–8, IG reel 3–5, FB 1–3, FB reel 2–4. A channel's own set: `variants.<CHANNEL>.hashtags` (`""` = none there).
@@ -146,9 +146,9 @@ the main photo to each ticked channel's shape.
 curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" -H "content-type: application/json" \
   "$ABEERSUITE_URL/api/agent/posts/<id>/photos" -d '{"url":"https://…/photo.jpg","fit":true}'
 
-# more photos for a carousel / album (in order)
+# more photos for one channel's carousel / album (in order, after the main photo's fit)
 curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" \
-  -F file=@photo2.jpg -F extra=true "$ABEERSUITE_URL/api/agent/posts/<id>/photos"
+  -F file=@photo2.jpg -F channel=INSTAGRAM -F extra=true "$ABEERSUITE_URL/api/agent/posts/<id>/photos"
 
 # a reel or story video for one channel only
 curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" \

@@ -58,7 +58,11 @@ const linkOf = (key: string) => {
     return url;
 };
 
-/** One container: a photo or video, with Instagram's own params for its kind; waits for a video. */
+/**
+ * One container: a photo or video, with Instagram's own params for its kind.
+ * Waits until Instagram has it ready — a photo usually is at the first look,
+ * a video takes a while.
+ */
 async function container(igUserId: string, token: string, item: Item, params: Record<string, string>) {
     const url = linkOf(item.key);
     const video = item.type.startsWith("video/");
@@ -66,7 +70,7 @@ async function container(igUserId: string, token: string, item: Item, params: Re
         method: "POST",
         params: { ...(video ? { video_url: url } : { image_url: url }), ...params, access_token: token },
     });
-    if (video) await waitUntilProcessed(box.id, token);
+    await waitUntilProcessed(box.id, token, video ? "video" : "photo");
     return box.id;
 }
 
@@ -112,6 +116,9 @@ export async function postToInstagram(p: PostForInstagram): Promise<string | nul
             method: "POST",
             params: { media_type: "CAROUSEL", children: children.join(","), caption, access_token: token },
         });
+        // Publishing a carousel before Instagram has built it fails with
+        // "Media ID is not available" (seen 2026-12-01, every time).
+        await waitUntilProcessed(parent.id, token, "carousel");
         return publish(igUserId, token, parent.id);
     });
 }
@@ -164,15 +171,21 @@ export async function postReelToInstagram(p: PostForInstagram): Promise<string |
     );
 }
 
-async function waitUntilProcessed(containerId: string, token: string) {
+/** Polls the container until Instagram says FINISHED — no publish works before that. */
+async function waitUntilProcessed(containerId: string, token: string, what: "photo" | "video" | "carousel") {
     const until = Date.now() + VIDEO_WAIT_MS;
     while (Date.now() < until) {
         const { status_code } = await graph<{ status_code?: string }>(`/${containerId}`, { params: { fields: "status_code", access_token: token } });
         if (status_code === "FINISHED") return;
-        if (status_code === "ERROR" || status_code === "EXPIRED") throw new FacebookError("Instagram could not process the video — check it is an MP4 under 90 seconds, or share by hand.");
-        await sleep(4000);
+        if (status_code === "ERROR" || status_code === "EXPIRED")
+            throw new FacebookError(
+                what === "video"
+                    ? "Instagram could not process the video — check it is an MP4 under 90 seconds, or share by hand."
+                    : `Instagram could not process the ${what} — check the photos are JPG, or share by hand.`,
+            );
+        await sleep(what === "video" ? 4000 : 1500);
     }
-    throw new FacebookError("Instagram is still processing the video — try again in a minute.");
+    throw new FacebookError(`Instagram is still processing the ${what} — try again in a minute.`);
 }
 
 type Copy = ReturnType<typeof asChannelCopy<Parameters<typeof asChannelCopy>[0]>>;
