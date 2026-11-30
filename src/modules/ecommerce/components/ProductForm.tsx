@@ -476,6 +476,8 @@ export default function ProductForm({
     const readyNote = qualified ? "" : `Marked ready — still needs ${qualification.missing.join(", ").toLowerCase()}, so publishing would wait as Pending`;
     // Stage: Unpublished → Draft → Ready → Published / Pending, one copy (owner, 2026-11-10).
     const shopStatus = row?.shopStatus ?? "UNPUBLISHED";
+    /** The stage as staff see it (WAITING is shown as Start). */
+    const stageName = shopStatus === "WAITING" ? "Start" : shopStatus.charAt(0) + shopStatus.slice(1).toLowerCase();
     // Follows the live row (Ready drops the copy); same content keeps the same object, so a reload never replaces a draft made here.
     const aiDraftSig = JSON.stringify(row?.shopDraft?.aiCopy ?? null);
     const aiDraft = useMemo(() => JSON.parse(aiDraftSig) as ProductCopy | null, [aiDraftSig]);
@@ -619,7 +621,7 @@ export default function ProductForm({
                             : act === "markReady" ? readyNote || "Marked ready — publish when the time is right"
                                 : act === "publish" ? `Published — ${live}`
                                     : act === "unpublish" ? "Unpublished — off the shop, kept as Ready"
-                                        : live ? `Saved — ${live}` : "Saved",
+                                        : live ? `Saved — ${live}` : `Saved — still ${stageName}`,
             );
             onSaved?.(res.data);
             return true;
@@ -999,15 +1001,21 @@ export default function ProductForm({
                         </Button>
                     ) : drafting ? (
                         <>
-                            {/* Published / Pending: changes go straight to the shop, or park in Draft.
-                                Every other stage: Draft or Ready — no stage-less plain Save. */}
+                            {/* A plain save keeps the stage (owner, 2026-11-30). On Published / Pending
+                                that is Publish changes — the shop shows them at once. The other
+                                buttons save AND move the stage. */}
                             {shopStatus === "PUBLISHED" ? (
                                 <Button type="button" onClick={() => void submit()} disabled={busy}
-                                    title={initial?.isListedInShop ? "Save — the shop shows the changes at once" : "Save — still Pending until Shop readiness is met"}>
+                                    title={initial?.isListedInShop ? "Save — stays Published; the shop shows the changes at once" : "Save — stays Pending until Shop readiness is met"}>
                                     Publish changes
                                 </Button>
-                            ) : null}
-                            <Button type="button" variant={shopStatus === "PUBLISHED" ? "outline" : "default"} onClick={() => void submit("save")} disabled={busy}
+                            ) : (
+                                <Button type="button" onClick={() => void submit()} disabled={busy}
+                                    title={`Save the changes — stays ${stageName}`}>
+                                    Save
+                                </Button>
+                            )}
+                            <Button type="button" variant="outline" onClick={() => void submit("save")} disabled={busy}
                                 title="Save and move to Draft — off the shop until Save as ready">
                                 Save as draft
                             </Button>
