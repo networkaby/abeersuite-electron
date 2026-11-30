@@ -995,26 +995,29 @@ export default function ProductForm({
                     />
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">
+                    {/* A plain save keeps the stage, always on the bar (owner, 2026-11-30); greyed
+                        until something changes. On Published / Pending with changes it reads
+                        Publish changes — the shop shows them at once. The other buttons save AND
+                        move the stage. */}
+                    {initial?.id ? (
+                        drafting && shopStatus === "PUBLISHED" ? (
+                            <Button type="button" onClick={() => void submit()} disabled={busy}
+                                title={initial.isListedInShop ? "Save — stays Published; the shop shows the changes at once" : "Save — stays Pending until Shop readiness is met"}>
+                                Publish changes
+                            </Button>
+                        ) : (
+                            <Button type="button" variant={drafting ? "default" : "outline"} onClick={() => void submit()} disabled={busy || !drafting}
+                                title={drafting ? `Save the changes — stays ${stageName}` : "Nothing to save — no changes"}>
+                                {busy ? "Saving…" : "Save"}
+                            </Button>
+                        )
+                    ) : null}
                     {!initial?.id ? (
                         <Button type="button" onClick={() => void submit()} disabled={busy}>
                             {busy ? "Saving…" : submitLabel}
                         </Button>
                     ) : drafting ? (
                         <>
-                            {/* A plain save keeps the stage (owner, 2026-11-30). On Published / Pending
-                                that is Publish changes — the shop shows them at once. The other
-                                buttons save AND move the stage. */}
-                            {shopStatus === "PUBLISHED" ? (
-                                <Button type="button" onClick={() => void submit()} disabled={busy}
-                                    title={initial?.isListedInShop ? "Save — stays Published; the shop shows the changes at once" : "Save — stays Pending until Shop readiness is met"}>
-                                    Publish changes
-                                </Button>
-                            ) : (
-                                <Button type="button" onClick={() => void submit()} disabled={busy}
-                                    title={`Save the changes — stays ${stageName}`}>
-                                    Save
-                                </Button>
-                            )}
                             <Button type="button" variant="outline" onClick={() => void submit("save")} disabled={busy}
                                 title="Save and move to Draft — off the shop until Save as ready">
                                 Save as draft
