@@ -1,6 +1,10 @@
 # v1.18.1
 
-A small update for the online shop and the customer app. Nothing changes on the counter, so counters may install it whenever convenient.
+A small update for the product screen, the online shop and the customer app. Nothing changes in billing or sync, so counters may install it whenever convenient.
+
+## Products
+- A product can now be saved without changing its stage. The Save button is always on the bar and stays greyed until something is changed; after saving, the message says which stage the product is still in.
+- Save as draft, Save as ready and Save as start are still there for when the stage should move. A published product keeps Publish changes.
 
 ## Online shop
 - On a product page, wide photos (like soundbars) are no longer cut at the sides. The main photo stays square, and the small photos beside it scroll within its height.
