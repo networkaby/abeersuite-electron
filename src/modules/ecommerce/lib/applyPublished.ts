@@ -9,15 +9,6 @@ import { variantAttrGaps } from "@/modules/ecommerce/lib/shopQualification";
 import { mustPhotoGaps, readPhotoChecklist } from "@/modules/ecommerce/lib/photoChecklist";
 
 /**
- * Make these products PUBLISHED and decide, against today's publish rules, which
- * are live and which wait as Pending. A live product with no slug gets one; a
- * rare slug clash leaves that one Pending.
- *
- * Shared by bulk Publish and the re-check (publish-rules save, "Re-check
- * pending") — a Pending product is otherwise only re-judged on its own save, so
- * loosening a rule never put the waiting ones live.
- */
-/**
  * Sibling attributes still empty on each of these products (variant rule). Two
  * reads whatever the count: the products' families, then every member of them.
  * A save that decides from this passes `prismaWhereSaved()`; a page keeps the default.
@@ -62,6 +53,15 @@ export async function recheckVariantFamilies(productIds: number[]): Promise<void
     await applyPublished(members.map((m) => m.id));
 }
 
+/**
+ * Make these products PUBLISHED and decide, against today's publish rules, which
+ * are live and which wait as Pending. A live product with no slug gets one; a
+ * rare slug clash leaves that one Pending.
+ *
+ * Shared by bulk Publish and the re-check (publish-rules save, "Re-check
+ * pending") — a Pending product is otherwise only re-judged on its own save, so
+ * loosening a rule never put the waiting ones live.
+ */
 export async function applyPublished(ids: number[]): Promise<{ published: number; pending: number }> {
     if (ids.length === 0) return { published: 0, pending: 0 };
     // Judged from where the save went — the replica may not have it yet.
