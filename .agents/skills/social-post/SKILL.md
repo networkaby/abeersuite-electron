@@ -1,112 +1,165 @@
 ---
 name: social-post
-description: Make social media posts for the shop (Google Business Profile, Facebook, Instagram, WhatsApp Channel / Status) through AbeerSuite's Cowork agent API — each channel's own text, photo shape and time. Use when the owner says "make a post", "schedule a post", "post for tomorrow", "festival greeting post", or runs /social-post.
+description: Make any kind of social media post for the shop, on any channel the app posts to — Facebook (feed, story, reel), Instagram (feed, carousel, story, reel), Google Business Profile (update, offer, event), WhatsApp Channel and WhatsApp Status — through AbeerSuite's agent API, on its own "Claude — Social posts" key. Each channel gets its own text, photo / video shape and time. Use when the owner says "make a post", "post this", "schedule a post", "post for tomorrow", "make a reel", "story for today", "festival greeting post", "offer post", "plan this week's posts", or runs /social-post.
 ---
 
 # Social post
 
-Writes one post idea, shaped for every channel, into Campaigns → Queue through
-the app's agent API. The app decides what goes live: in **Draft** mode (the
-default) staff check and schedule; in **Schedule** mode the times stand and
-Google / Facebook / Instagram post by themselves. For wording and timing, follow
-the `abeer-tech-social-posts` skill.
+You write one post idea and shape it for every channel the owner wants, into
+**Campaigns → Queue** through the app's agent API. The app decides what goes
+live: in **Draft** mode (the default) staff check and schedule; in **Schedule**
+mode the times stand and Facebook / Instagram / Google post by themselves.
+WhatsApp never posts by itself (no posting API) — staff share it from the phone.
+
+For wording and timing, follow the `abeer-tech-social-posts` skill when you
+have it. The owner's **post rules** (step 1) beat everything in both skills.
 
 ## Setup (ask once if missing)
 
 - `ABEERSUITE_URL` = `https://office.networkservice.in` — the office site (no trailing `/`).
-- `COWORK_API_KEY` — the **Cowork** key from Settings → Incoming API.
+- `SOCIAL_POST_API_KEY` = `<paste the Claude — Social posts key here>` — from
+  Settings → Incoming API → **Social media & Google → Claude — Social posts** → Make key.
 
-Never print the key or write it into a file.
+Set both before the first call. Never print the key back. `401` on any call →
+wrong key, or the card is switched off — stop and tell the owner. (The review
+reply key no longer posts since 2026-11-30.)
+
+## What you can post
+
+| Channel value | What it is | Words | Photo / video | Shape | Goes out |
+|---|---|---|---|---|---|
+| `FACEBOOK` | Page feed post | up to 5000 | 1–10 photos, or 1 MP4 | square 1:1 | by itself |
+| `FACEBOOK_STORY` | Page story, 24 h | **none** | 1–10 photos / MP4s, each its own story | upright 9:16 | by itself |
+| `FACEBOOK_REEL` | Page reel | up to 2200 | exactly **1 MP4**, 3–90 s | upright 9:16 | by itself |
+| `INSTAGRAM` | Feed post; 2–10 items = **carousel** | up to 2200 | **must** have JPG photos / MP4s | portrait 4:5 | by itself |
+| `INSTAGRAM_STORY` | Story, 24 h | **none** | 1–10 JPG / MP4, each its own story | upright 9:16 | by itself |
+| `INSTAGRAM_REEL` | Reel (also on the grid) | up to 2200 | exactly **1 MP4**, 3–90 s | upright 9:16 | by itself |
+| `GOOGLE_BUSINESS` | Business Profile post | up to 1500 | 1 JPG / PNG photo, under 5 MB | wide 4:3 | `UPDATE` by itself; `OFFER` / `EVENT` staff share |
+| `WA_CHANNEL` | WhatsApp Channel post | up to 4096 | up to 10 (album) | square 1:1 | staff share |
+| `WA_STATUS` | WhatsApp Status | up to 700 | up to 10, each its own status; none = text status | upright 9:16 | staff share |
+
+Step 1's answer repeats this per channel (`textMax`, `photosMax`, `ratio`,
+`media`, `hashtagsBest`, `howItGoes`, `postsByItself`) — if it disagrees with
+this table, **the answer wins** (the app changed).
+
+Not posted by the app at all (YouTube, LinkedIn, X, Pinterest, Threads,
+Telegram…): say so — write the text for the owner to post by hand if asked.
 
 ## 1. Read the queue and the rules
 
 ```bash
-curl -sS -H "x-api-key: $COWORK_API_KEY" "$ABEERSUITE_URL/api/agent/posts"
+curl -sS -H "x-api-key: $SOCIAL_POST_API_KEY" "$ABEERSUITE_URL/api/agent/posts"
 ```
 
-Answer: `{ mode, rules, note, channels: [{ value, label, postsByItself, textMax, photosMax, ratio, ratioLabel }], googleTypes, googleButtons, posts: [...] }`.
+Answer: `{ mode, rules, note, channels: [...], googleNote, googleTypes, googleButtons, posts: [...] }`.
 
-- `401` → wrong key, or Cowork is off on Settings → Incoming API. Stop and tell the owner.
-- `rules` is what the owner typed for posts. **It beats everything else.**
-- Look at `posts` before picking a time: no two posts within 2 hours on the same channel.
+- `rules` is what the owner typed under Post rules. **It beats everything else.**
+- Look at `posts` before picking a time: no two posts within 2 hours on the same channel, and not the same idea twice in a week.
 - Tell the owner the `mode` before you start.
 
-## 2. Make the post
+## 2. Pick the kind of post
 
-Times are ISO with the India offset, e.g. `2026-10-30T11:00:00+05:30`. Each
-channel's `caption` must fit its `textMax`. A channel left out of `variants`
-follows the main text and time.
+The owner may name it, or you choose from what they gave you. Recipes:
+
+| Kind | Channels (default) | Text | Photo / video |
+|---|---|---|---|
+| **Product / new arrival** | FB, IG, Google, WA Channel | what it does for the customer, price only if the owner gives it, `link` = the product page | `fromProductId` (the shop photo), then Fit |
+| **Offer / sale** | all; Google as `OFFER` | what, how much off, till when; one clear call to action | a real product / shop photo |
+| **Festival greeting** | all, stories too | short and warm, shop name at the end, **no selling** | a greeting picture the owner gives (never a fake "work" photo) |
+| **Work done at site** (CCTV, network, repair) | FB, IG carousel, Google, WA Status | place (area only, never the customer's name / address unless the owner says), what was done | **real** photos only, 2–10 → carousel |
+| **Tip / how-to** | FB, IG carousel, WA Channel | 3–5 short points | photo per point if available |
+| **Review thank-you** | FB, IG, WA Status | thank the customer by first name only, quote a line | shop / product photo |
+| **Shop news** (timing, holiday, new service) | all; Google `UPDATE` | the fact, the date, the call to action | shop photo, or a text status on WA |
+| **Video** | FB_REEL, IG_REEL, stories | short caption, hook in the first line | the owner's MP4, upright |
+
+A **week plan**: read the queue, then make one post per idea (step 3) with
+spread-out times; list them for the owner at the end.
+
+## 3. Make the post
+
+Times are ISO with the India offset, e.g. `2026-12-02T11:00:00+05:30`. Each
+channel's text must fit its limit. A channel left out of `variants` follows the
+main text and time.
 
 ```bash
-curl -sS -X POST -H "x-api-key: $COWORK_API_KEY" -H "content-type: application/json" \
+curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" -H "content-type: application/json" \
   "$ABEERSUITE_URL/api/agent/posts" -d '{
     "caption": "main text",
-    "channels": ["GOOGLE_BUSINESS","FACEBOOK","INSTAGRAM","WA_CHANNEL","WA_STATUS"],
-    "scheduledAt": "2026-10-30T11:00:00+05:30",
+    "channels": ["FACEBOOK","INSTAGRAM","INSTAGRAM_STORY","GOOGLE_BUSINESS","WA_CHANNEL","WA_STATUS"],
+    "scheduledAt": "2026-12-02T11:00:00+05:30",
     "link": "/shop",
+    "hashtags": "#Abhayapuri #CCTV",
     "googleType": "UPDATE", "googleButton": "LEARN_MORE",
     "variants": {
       "GOOGLE_BUSINESS": { "caption": "short, 1-2 lines, call to action" },
-      "WA_STATUS": { "caption": "very short", "scheduledAt": "2026-10-30T08:00:00+05:30" }
+      "WA_STATUS": { "caption": "very short", "scheduledAt": "2026-12-02T08:00:00+05:30" },
+      "INSTAGRAM": { "hashtags": "#Abhayapuri #CCTV #Assam", "alt": "Two dome cameras on a shop ceiling" }
     }
   }'
 ```
 
-- `hashtags` (top level) go under the text on Instagram feed / reel and Facebook feed / reel only; a channel's own set: `variants.<CHANNEL>.hashtags` (`""` = none there). Best counts: Instagram 3–8 (max 30), IG reel 3–5, Facebook 1–3, FB reel 2–4.
+- **Stories** (`FACEBOOK_STORY`, `INSTAGRAM_STORY`) show no words — never give them a caption; they need a photo or video.
+- **Reels** need one upright MP4 (step 4). `variants.INSTAGRAM_REEL.coverMs` = the moment (ms) for its cover picture.
+- **Carousel** = Instagram / Facebook feed with 2–10 photos: add each with `extra` (step 4). Facebook takes several photos **or** one video, not both.
+- **Google**: `googleType` `UPDATE` | `OFFER` | `EVENT`; `googleButton` `SHOP` | `ORDER` | `CALL` | `LEARN_MORE` | `BOOK` | `null`. No phone number in the Google text (Google may refuse it — use `CALL`).
+- **WhatsApp Status without photo**: a text status; `variants.WA_STATUS.background` one of `#0b8a5f #1f6feb #7c3aed #d9480f #c2255c #343a40`.
+- `hashtags` show on Instagram feed / reel and Facebook feed / reel only. Best counts: IG 3–8, IG reel 3–5, FB 1–3, FB reel 2–4. A channel's own set: `variants.<CHANNEL>.hashtags` (`""` = none there).
+- `alt` (FB / IG feed): a plain description of the photo for blind users.
 - `link` is a shop page path (`/shop`, `/<product-path>`), never another site.
-- `fromProductId` instead of a photo copies that shop product's photo in.
-- Send `"status": "DRAFT"` to keep it a draft even in Schedule mode.
-- Answer: `{ mode, photoNote, post }`. Keep `post.id`.
+- `fromProductId` copies that shop product's photo in.
+- A channel may have only its own words: leave `caption` empty and give each ticked channel `variants.<CHANNEL>.caption`.
+- `"status": "DRAFT"` keeps it a draft even in Schedule mode.
+- Answer: `{ mode, photoNote, post }`. Keep `post.id`. A `400` names the field to fix.
 
-## 3. Add the photo, fitted per channel
+## 4. Add photos / videos
 
-A link (https) or a file. `fit: true` cuts the main photo to each channel's
-shape (Google 4:3, Facebook / WA Channel 1:1, Status 9:16, Instagram 4:5).
+A link (https) or a file, JPG / PNG / WebP / MP4, under 16 MB. `fit: true` cuts
+the main photo to each ticked channel's shape.
 
 ```bash
-curl -sS -X POST -H "x-api-key: $COWORK_API_KEY" -H "content-type: application/json" \
+# main photo, cut for every channel
+curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" -H "content-type: application/json" \
   "$ABEERSUITE_URL/api/agent/posts/<id>/photos" -d '{"url":"https://…/photo.jpg","fit":true}'
 
-curl -sS -X POST -H "x-api-key: $COWORK_API_KEY" \
-  -F file=@photo.jpg -F fit=true "$ABEERSUITE_URL/api/agent/posts/<id>/photos"
+# more photos for a carousel / album (in order)
+curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" \
+  -F file=@photo2.jpg -F extra=true "$ABEERSUITE_URL/api/agent/posts/<id>/photos"
+
+# a reel or story video for one channel only
+curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" \
+  -F file=@reel.mp4 -F channel=INSTAGRAM_REEL "$ABEERSUITE_URL/api/agent/posts/<id>/photos"
 ```
 
-- A photo made for one channel only: add `channel` (e.g. `-F channel=WA_STATUS`), no `fit`.
-- Instagram needs a photo or MP4. Never schedule Instagram without one.
-- Only real photos for work done at site — never an AI image presented as real work.
+- `channel` gives that file to one channel only (its first one replaces the main photo there; more add on).
+- Instagram (any kind) needs a photo or MP4 — never time Instagram without one. Google takes no video.
+- Only real photos for real work — never an AI image shown as our work, never a customer's face or house number without the owner's yes.
 
-### Frame a photo for one channel (free — the cut is ours)
+### Frame a photo for one channel
 
-Look at the photo (`post.photoLinks[key].url`) and say where the important
-part is, as fractions across (`x`) and down (`y`), 0–1. The server cuts it in
-that channel's shape around that point and makes it the channel's photo.
+Look at the photo (`post.photoLinks[key].url`) and say where the important part
+is, as fractions across (`x`) and down (`y`), 0–1. The server cuts it in that
+channel's shape around that point.
 
 ```bash
-curl -sS -X POST -H "x-api-key: $COWORK_API_KEY" -H "content-type: application/json" \
+curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" -H "content-type: application/json" \
   "$ABEERSUITE_URL/api/agent/posts/<id>/photos/fit" \
   -d '{"channel":"GOOGLE_BUSINESS","focus":{"x":0.42,"y":0.55},"zoom":1.2}'
 ```
 
-- `zoom` 1 = the biggest frame that fits (default), up to 5 to go in closer.
-- Or the exact frame: `"crop":{"x":0.1,"y":0.2,"w":0.6,"h":0.45}`.
-- `key` picks which of the post's photos (default the main one).
+- `zoom` 1 = the biggest frame that fits (default), up to 5.
+- Or the exact frame: `"crop":{"x":0.1,"y":0.2,"w":0.6,"h":0.45}`. `key` picks which photo (default the main one).
 - `{"fit":"all"}` = the automatic cut for every channel.
-- Keep text, faces and the product inside the frame. Google shows exactly 4:3.
+- Keep text, faces and the product inside the frame.
 
-### A channel without the main text
+## 5. Change or remove
 
-Every channel can stand on its own: leave `caption` empty and give each
-ticked channel its own `variants.<CHANNEL>.caption`. A channel with neither is
-refused.
+`PATCH /api/agent/posts/<id>` (the whole post, as in step 3) and
+`DELETE /api/agent/posts/<id>` — only your own posts (`mine: true`), and only
+before any channel has them (`409` after: staff change it then).
 
-## 4. Change or remove
+## 6. Report
 
-`PATCH /api/agent/posts/<id>` (the whole post, as in step 2) and
-`DELETE /api/agent/posts/<id>` — only the agent's own posts (`mine: true`),
-and only before any channel has them (`409` after).
-
-## 5. Report
-
-For each post: id, time, channels, what each channel says (first line), photo
-fitted or not, and whether it is Draft (staff must schedule on Campaigns →
-Queue) or Scheduled (goes out by itself).
+For each post: id, kind, time, channels, the first line each channel says,
+photos / video added and fitted, and whether it is **Draft** (staff schedule it
+on Campaigns → Queue) or **Scheduled** (goes out by itself). Name the channels
+staff must share by hand (WhatsApp, a Google Offer / Event).

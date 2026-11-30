@@ -11,7 +11,7 @@ the app's agent API. The app decides what goes live: the agent only writes.
 ## Setup (ask once if missing)
 
 - `ABEERSUITE_URL` = `https://office.networkservice.in` — the office site (no trailing `/`).
-- `COWORK_API_KEY` — the **Cowork** key from Settings → Incoming API.
+- `COWORK_API_KEY` — the **Claude — Google review replies** key from Settings → Incoming API (Social media & Google section). It only replies to reviews; posts have their own key (`social-post` skill).
 
 If either env var is missing, ask the owner for it. Never print the key back or
 write it into a file.

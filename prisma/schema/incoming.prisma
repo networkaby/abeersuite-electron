@@ -8,10 +8,11 @@
 // var before (CRON_SECRET, CALLS_API_KEY, …) still accepts it as well, so
 // nothing breaks the day this ships; see incomingApi.ts.
 
-/// `id` the caller ("COWORK", "CRON", "CALLS", "SHIPROCKET", "META_WA_VERIFY",
-/// "META_WA_APP"). `enabled` false shuts the caller out, env var included.
+/// `id` the caller ("SOCIAL_POST", "COWORK", "PRODUCT_COPY", "PRICE_WATCH", "CRON",
+/// "CALLS", "SHIPROCKET", "SHIPWAY", "META_WA_VERIFY", "META_WA_APP"). `enabled` false shuts the caller out, env var included.
 /// `secretHint` the last 4 characters, for the page. `settings` caller-specific
-/// (Google Business API: { replyMode: "DRAFT" | "POST", rules }).
+/// (COWORK: { replyMode: "DRAFT" | "POST", rules }; SOCIAL_POST: { postMode:
+/// "DRAFT" | "SCHEDULE", postRules }).
 model IncomingApi {
   id            String    @id
   enabled       Boolean   @default(true)
