@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
-import { formatDate } from "@/shared/lib/format/formatDate";
+import { formatDate, formatDateTime } from "@/shared/lib/format/formatDate";
 import { extractApiError } from "@/shared/lib/api";
 import { problemText, type ClosedProblem, type PrepProblem, type PrepRun, type StaffNote, type NextAct, type NextStep } from "@/modules/ecommerce/lib/productAdmin";
 
@@ -24,11 +24,11 @@ export type AiNotesBoxProps = {
 
 const STAGE: Record<string, string> = { UNPUBLISHED: "Unpublished", WAITING: "Start", DRAFT: "Draft", ATTENTION: "Attention", READY: "Ready", PUBLISHED: "Published" };
 
-/** One short history line (owner, 2026-11-20: "simple"): when, which part, stage, found / fixed. */
+/** One short history line (owner, 2026-11-20: "simple"): when (date + time, owner 2026-11-30), which part, stage, found / fixed. */
 function runLine(r: PrepRun) {
     const counts = [r.found ? `found ${r.found}` : "", r.fixed ? `fixed ${r.fixed}` : ""].filter(Boolean).join(", ");
-    if (r.skill === "staff") return `staff ${r.part} · ${formatDate(r.at)} · ${STAGE[r.from] ?? r.from} → ${STAGE[r.to] ?? r.to}`;
-    return `${r.skill} part ${r.part} · ${formatDate(r.at)} · ${STAGE[r.from] ?? r.from} → ${STAGE[r.to] ?? r.to}${counts ? ` · ${counts}` : ""}`;
+    if (r.skill === "staff") return `staff ${r.part} · ${formatDateTime(r.at)} · ${STAGE[r.from] ?? r.from} → ${STAGE[r.to] ?? r.to}`;
+    return `${r.skill} part ${r.part} · ${formatDateTime(r.at)} · ${STAGE[r.from] ?? r.from} → ${STAGE[r.to] ?? r.to}${counts ? ` · ${counts}` : ""}`;
 }
 
 /**
@@ -155,7 +155,7 @@ function PrepNotes(props: NonNullable<AiNotesBoxProps["prep"]>) {
     const perPart = new Map<string, PrepRun>();
     for (const r of [...runs].reverse()) if (r.skill !== "staff" && !perPart.has(partOf(r.part))) perPart.set(partOf(r.part), r);
     const shown = [...perPart.values(), ...runs.filter((r) => r.skill === "staff").slice(-3)].sort((a, b) => b.at.localeCompare(a.at));
-    const recent = shown.map(runLine);
+    const recent = shown.map((r, i) => ({ key: `${r.at}-${i}`, line: runLine(r) }));
     const removed = [...new Map(runs.flatMap((r) => r.removed ?? []).map((x) => [x.url, x])).values()].filter((x) => !props.gallery?.includes(x.url));
     // History = the closed problems (owner, 2026-11-20): what left the open list, who closed it, when.
     const closed = [...(props.closed ?? [])].reverse();
@@ -163,7 +163,7 @@ function PrepNotes(props: NonNullable<AiNotesBoxProps["prep"]>) {
         <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3 text-xs">
             <p className="text-sm font-medium">AI notes</p>
             {recent.length ? (
-                <ul className="space-y-0.5 text-muted-foreground">{recent.map((l) => <li key={l}>{l}</li>)}</ul>
+                <ul className="space-y-0.5 text-muted-foreground">{recent.map((l) => <li key={l.key}>{l.line}</li>)}</ul>
             ) : (
                 <p className="text-muted-foreground">No AI run recorded yet</p>
             )}
