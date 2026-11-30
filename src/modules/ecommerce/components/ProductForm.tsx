@@ -120,7 +120,7 @@ export default function ProductForm({
         setQueueing(true);
         try {
             await axios.post("/api/ecommerce/products/waiting", { ids: [initial.id], action });
-            toast.success(action === "start" ? "Sent to Start — the next AI run picks it up" : "Removed from Start — back to its earlier stage");
+            toast.success(action === "start" ? "Sent to Start — the next AI run picks it up" : "Removed from Start — back to Unpublished");
             await reloadRow();
         } catch (e: unknown) {
             toast.error(extractApiError(e, "Could not update Start"));
@@ -1037,7 +1037,7 @@ export default function ProductForm({
                         </>
                     ) : shopStatus === "WAITING" ? (
                         <Button type="button" variant="outline" onClick={() => void sendToAi("remove")} disabled={busy || queueing}
-                            title="Take it off the Start list — back to its earlier stage">
+                            title="Take it off the Start list — back to Unpublished">
                             Remove from Start
                         </Button>
                     ) : shopStatus === "ATTENTION" ? (

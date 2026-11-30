@@ -7,7 +7,7 @@ import { recordStaffMoves, staffName, stagesNow } from "@/modules/ecommerce/lib/
 
 // POST /api/ecommerce/products/waiting { ids, action } — the Waiting stage
 // (owner, 2026-11-17). start = Start AI: shortlist for the product-prep run (an
-// Attention product's flag is cleared); remove = back to the stage it came from.
+// Attention product's flag is cleared); remove = always to Unpublished (owner, 2026-11-30).
 // No permission of its own — anyone who works on shop products (owner).
 
 const schema = z.object({

@@ -7,7 +7,7 @@ import { draftOf, readShopDraft, type ShopDraft } from "@/modules/ecommerce/lib/
 // Waiting stage (owner, 2026-11-17): staff shortlist products for the AI run
 // (the product-prep skill), or send an Attention product back once fixed — Start
 // AI clears the Attention flag. Off the shop. The AI run moves it on to Draft or
-// Attention; Remove puts it back to the stage it came from.
+// Attention; Remove always sends it to Unpublished (owner, 2026-11-30).
 
 /** Stages a product can be sent to the AI from — any but Waiting itself. */
 const IN_WORK: ShopStatus[] = ["DRAFT", "ATTENTION", "WAITING"];
@@ -42,7 +42,7 @@ export async function startAi(ids: number[]): Promise<{ queued: number; publishe
     return { queued: rows.length, published: rows.filter((r) => r.shopStatus === "PUBLISHED").map((r) => r.name) };
 }
 
-/** Remove from Waiting: back to the stage it came from (Unpublished when unknown). */
+/** Remove from Waiting: always to Unpublished, whatever stage it came from (owner, 2026-11-30). */
 export async function cancelWaiting(ids: number[]): Promise<{ removed: number; moved: { id: number; shopStatus: ShopStatus }[] }> {
     const rows = await prismaWhereSaved().invProduct.findMany({
         where: { id: { in: ids }, shopStatus: "WAITING" },
@@ -50,17 +50,15 @@ export async function cancelWaiting(ids: number[]): Promise<{ removed: number; m
     });
     await prisma.$transaction(
         rows.map((r) => {
-            const info = readShopDraft(r.shopDraftJson);
-            const back = info?.stageBefore ?? "UNPUBLISHED";
-            const { stageBefore: _drop, ...rest } = info ?? {};
+            const { stageBefore: _drop, ...rest } = readShopDraft(r.shopDraftJson) ?? {};
             void _drop;
             const keep = Object.keys(rest).length ? (rest as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
             return prisma.invProduct.update({
                 where: { id: r.id },
-                data: { shopStatus: back, shopDraftJson: keep, shopDraftAt: null },
+                data: { shopStatus: "UNPUBLISHED", isListedInShop: false, shopDraftJson: keep, shopDraftAt: null },
             });
         }),
     );
     // Each product's new stage, so the list moves the row at once.
-    return { removed: rows.length, moved: rows.map((r) => ({ id: r.id, shopStatus: readShopDraft(r.shopDraftJson)?.stageBefore ?? "UNPUBLISHED" })) };
+    return { removed: rows.length, moved: rows.map((r) => ({ id: r.id, shopStatus: "UNPUBLISHED" as const })) };
 }

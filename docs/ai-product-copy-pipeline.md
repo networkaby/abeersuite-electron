@@ -318,6 +318,7 @@ cost on the server:
 |---|---|
 | Unsaved changes | **Save** (stage stays — a Published product changes live) · **Save as draft** (→ Draft, off the shop) · **Save as ready** |
 | Draft | **Save as ready** · **Discard draft** (back to the stage it came from; the edits stay — `shopDraftJson.stageBefore`) |
+| Start | **Remove from Start** (→ **Unpublished**, whatever stage it came from; the edits stay) |
 | Unpublished | Mark ready |
 | Ready | Publish |
 | Published / Pending | Unpublish (→ **Ready**) |

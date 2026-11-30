@@ -453,7 +453,7 @@ export default function EcommerceProductsPage() {
                 toast.success(`${data.queued ?? 0} sent to Start — the next AI run picks them up`);
                 if (data.published?.length) toast.info(`Off the shop while in Start: ${data.published.slice(0, 5).join(", ")}${data.published.length > 5 ? ", …" : ""}`);
             } else {
-                toast.success(`${data.removed ?? 0} removed from Start — back to their earlier stage`);
+                toast.success(`${data.removed ?? 0} removed from Start — back to Unpublished`);
             }
             clearSelection();
             load();
@@ -805,7 +805,7 @@ export default function EcommerceProductsPage() {
                                                         </Button>
                                                     </>
                                                 ) : status.kind === "waiting" ? (
-                                                    <Button size="sm" variant="ghost" className={GO_TONE.unpublished} disabled={bulkBusy} title="Take it off the Start list — back to its earlier stage" onClick={() => void sendToAi([p.id], "remove")}>
+                                                    <Button size="sm" variant="ghost" className={GO_TONE.unpublished} disabled={bulkBusy} title="Take it off the Start list — back to Unpublished" onClick={() => void sendToAi([p.id], "remove")}>
                                                         Remove
                                                     </Button>
                                                 ) : status.kind === "draft" ? (
