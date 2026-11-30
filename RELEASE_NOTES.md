@@ -1,17 +1,21 @@
-# v1.17.20
+# v1.18.0
 
-Every counter must install this update. It brings a small database change for Bills of Materials, so a counter's sync pauses until it is updated. Please let the counters update first; the office site switches over after that.
+Every counter must install this update. It brings product bundles, which add a small database change to bills, sale lines and print templates, so a counter's sync pauses until it is updated. Please let the counters update first; the office site switches over after that.
 
-## Manufacturing (BOMs)
-- A BOM can now make more than one product. Add extra outputs next to the main one, and the manufacturing journal makes all of them together.
-- BOMs open in a dialog form, so they are quicker to create and edit.
-- The amount on a manufacturing journal can now be edited.
-
-## Repair tickets
-- Every repair ticket now gets its proper series number, including tickets made from a help-desk request, a reopened ticket, an online-order return, and follow-up child tickets.
-- The ticket number now shows on the ticket page, the repairs list, the customer portal, the shop app and the confirmation messages. Older tickets without a number still show their #id.
-- New year format for voucher series: compact financial year (2627).
-- Ticket creation no longer silently skips a number when numbering fails.
+## Product bundles (new)
+- Make a bundle under Pricing Strategy → Bundles: pick the items that go together, set a fixed or % discount, and mark which items are must-have.
+- Bundles sell everywhere — POS, quotations, office vouchers and the online shop. The bundle breaks into its items on the bill, and stock is taken from each item.
+- Selling two or more sets on one bill gives the discount for each set.
+- A staff % discount on a bundle item now comes off after the bundle discount, instead of being dropped.
+- Bundle items are priced at their barcode tag price, the same on the Bundles screen, POS and shop.
+- Returning part of a bundle takes back the bundle discount only when the customer keeps too little of the set; the return preview shows this before saving.
+- Print templates can show a bundle as a heading with its items, or as the set only — separately for A4 and thermal bills.
 
 ## Product photos
-- AI photo edits make safer cut-outs. If staff do not like an edited photo, a new "Restore original" button brings the original back.
+- Cropping or editing a photo no longer lowers its quality, and a cut-out background no longer turns black.
+
+## Tasks
+- Monthly EMI and recharge tasks are now created on time by themselves, even if nobody opens the Administration pages.
+
+## Shop app
+- The customer app now comes only from Google Play. Customers who installed it earlier are guided to the Play Store version.
