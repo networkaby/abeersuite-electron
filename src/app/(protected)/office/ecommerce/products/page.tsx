@@ -9,7 +9,8 @@ import { LinkContextMenu, useLinkContextMenu } from "@/shared/components/LinkCon
 import { useCanOpenPage } from "@/shared/hooks/useCanOpenPage";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { toast } from "sonner";
-import { attentionInfo, type RowProblem, type ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
+import { attentionInfo, scanCodeOf, type RowProblem, type ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
+import { BarcodeSvg } from "@/modules/inventory/components/BarcodeSvg";
 import { DEFAULT_SHOP_PUBLISH_RULES, recheckMessage, type RecheckResult, type ShopPublishRules } from "@/modules/ecommerce/lib/shopQualification";
 import { extractApiError } from "@/shared/lib/api";
 import {
@@ -617,7 +618,7 @@ export default function EcommerceProductsPage() {
                             <TableHead className="w-28 text-right">Shop price</TableHead>
                             <TableHead className="w-20 text-right">Stock</TableHead>
                             <TableHead className="w-20 text-right">Photos</TableHead>
-                            <TableHead className="w-40" />
+                            <TableHead className="w-24 text-right">SKU</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -661,9 +662,15 @@ export default function EcommerceProductsPage() {
                                             >
                                                 {p.name}
                                             </Link>
-                                            <div className="text-muted-foreground truncate text-xs">
-                                                <span className="font-mono">{p.sku}</span>
-                                                {!p.isActive ? " · inactive" : ""}
+                                            {/* Scannable from the screen with the counter scanner or the staff app
+                                                (owner, 2026-11-30); white card so dark mode reads too. */}
+                                            <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                                                {scanCodeOf(p) ? (
+                                                    <span className="inline-block max-w-full overflow-hidden rounded border bg-white px-0.5" title="Scan to find this product">
+                                                        <BarcodeSvg value={scanCodeOf(p)!} height={22} fontSize={9} margin={1} />
+                                                    </span>
+                                                ) : null}
+                                                {!p.isActive ? "inactive" : null}
                                             </div>
                                         </TableCell>
                                         <TableCell className="text-muted-foreground max-w-32 truncate text-sm">
@@ -684,24 +691,10 @@ export default function EcommerceProductsPage() {
                                         <TableCell className={`text-right text-sm tabular-nums ${productPhotoCount(p) === 0 ? "text-destructive/70" : ""}`}>
                                             {productPhotoCount(p)}
                                         </TableCell>
-                                        <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                                            <div className="flex items-center justify-end gap-1.5">
-                                                {/* Stage moves live on the bulk bar and the product page only (owner, 2026-11-30). */}
-                                                {/* Works whatever the publish state — draft, ready or live. */}
-                                                <Button variant="ghost" size="sm" asChild title="Full-page preview">
-                                                    <a
-                                                        href={productPreviewPath(p)}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                    >
-                                                        <ExternalLink className="size-4" />
-                                                        <span className="sr-only">Preview {p.name}</span>
-                                                    </a>
-                                                </Button>
-                                                <Button variant="ghost" size="sm" asChild>
-                                                    <Link href={`/office/ecommerce/products/${p.id}`}>Edit</Link>
-                                                </Button>
-                                            </div>
+                                        {/* SKU in place of the row buttons (owner, 2026-11-30): moves are on the bulk bar,
+                                            Edit / Preview in the expanded row. */}
+                                        <TableCell className="text-right font-mono text-base font-semibold tabular-nums">
+                                            {p.sku}
                                         </TableCell>
                                     </TableRow>
                                     {isOpen ? (

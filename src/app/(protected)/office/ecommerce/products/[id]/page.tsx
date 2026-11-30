@@ -5,7 +5,7 @@ import axios from "axios";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import ProductForm from "@/modules/ecommerce/components/ProductForm";
-import type { ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
+import { scanCodeOf, type ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
 import { InvProductDialog } from "@/modules/inventory/components/InvProductDialog";
 import { Button } from "@/components/ui/button";
 import { BarcodeSvg } from "@/modules/inventory/components/BarcodeSvg";
@@ -138,8 +138,7 @@ export default function EcommerceProductEditPage() {
         return <p className="text-muted-foreground">Loading…</p>;
     }
 
-    // Main barcode first, else the first scannable code, else the SKU.
-    const barcode = (product.codes.find((c) => c.kind.toUpperCase() === "BARCODE") ?? product.codes[0])?.value || product.sku || null;
+    const barcode = scanCodeOf(product);
 
     return (
         <div className="space-y-6">

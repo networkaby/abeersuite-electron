@@ -333,6 +333,12 @@ export type ShopProductAdmin = ShopProductPublic & {
     variantAttrGaps?: string[];
 };
 
+/** The code to scan for a product: main barcode, else the first scannable code, else the SKU.
+ *  The product page header and the list rows (owner, 2026-11-30) show the same one. */
+export function scanCodeOf(p: Pick<ShopProductAdmin, "codes" | "sku">): string | null {
+    return (p.codes.find((c) => c.kind.toUpperCase() === "BARCODE") ?? p.codes[0])?.value || p.sku || null;
+}
+
 export function invProductToAdmin(
     p: Omit<InvProduct, "shopDraftJson"> & {
         category?: { name: string } | null;
