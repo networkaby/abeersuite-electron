@@ -14,6 +14,14 @@ Looking is not enough: a 250 px thumbnail looks fine shown small, and `cutout` s
 
 Size beats looks: a TOO SMALL photo is never kept because it "looks sharp", and a big photo that is blurry is still poor.
 
+## Sealed in film — judge clarity, not the film (owner, 2026-11-30)
+
+Staff cannot peel the protective film off every unit or box for a photo shoot. So:
+- **Film alone is never a problem**: not a reason to remove, not a `staff` line, not a block, never "remove the film" / "reshoot without film".
+- **Choosing between photos of one view**: one without film exists → keep / lead with it over the filmed one. A slightly cut-off edge is a smaller fault than film glare — never drop the only unfilmed photo as a "duplicate" of filmed ones.
+- **Every photo is filmed** → main photo = the one with the least shine and the brand / model readable. Nothing to write about the film.
+- **Not clear enough is still a problem, whatever the cause** (glare, haze, blur): the product cannot be made out, or the **box text cannot be read** (model, specs, the box back) → `staff`: "Photo n: <what> not readable (glare on the film) — reshoot at an angle that avoids the shine". Ask for a clearer shot, never for the film off.
+
 ## Photo edits — cut-out and covered MRP (Parts 3 and 5; owner, 2026-11-19)
 
 We improve **our own photos**; we never regenerate them. Free tool: `photo-edit.mjs` next to this file (ISNet model, ~6 s a photo). Never invent or redraw text, MRP, barcode or any product detail.
@@ -32,7 +40,7 @@ We improve **our own photos**; we never regenerate them. Free tool: `photo-edit.
 | Meaningful, real — on a desk, in a hand, in use, in our shop | the combo in our shop with our banner | keep the background; `look` fixes only (brightness) — lots of empty space round the product → **`crop`**; tilted a few degrees → **`straighten`** |
 | Designed / cinematic — keyboard flying in the sky, RGB glow on black, a maker's ad with headings | | leave it |
 | Meaningful but poor — dark, blurry, messy, product cut off | | `staff`: reshoot, with the reason |
-| See-through — product in a clear plastic bag or window pack | | **never cut** (the bag comes out ragged); leave it, or `staff` reshoot outside the bag |
+| See-through — product in a clear plastic bag or window pack | | **never cut** (the bag comes out ragged); leave it — a reshoot only when it is not clear ("Sealed in film" above), never "take it out of the bag" |
 
 Our own stamp (banner, address, our price sticker) stays on every photo except the main one — never cut a photo just to remove it.
 
