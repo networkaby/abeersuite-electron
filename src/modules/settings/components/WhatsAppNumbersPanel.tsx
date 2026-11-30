@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { extractApiError } from "@/shared/lib/api";
 import { parseDigitsInput } from "@/shared/lib/format";
+import { SECRET_INPUT } from "@/shared/lib/ui/noAutofill";
 import type { WaNumberView } from "@/shared/lib/whatsapp/waNumbers";
 import { useCoexistSignup } from "./useCoexistSignup";
 
@@ -209,11 +210,8 @@ export function WhatsAppNumbersPanel() {
                                 {pinFor?.id === n.id && (
                                     <div className="flex flex-wrap items-center gap-2 pt-1">
                                         <Input
-                                            type="password"
+                                            {...SECRET_INPUT}
                                             inputMode="numeric"
-                                            autoComplete="new-password"
-                                            data-1p-ignore
-                                            data-lpignore="true"
                                             placeholder="6-digit 2-step PIN"
                                             value={pin}
                                             onChange={(e) => setPin(parseDigitsInput(e.target.value).slice(0, 6))}
@@ -324,10 +322,7 @@ export function WhatsAppNumbersPanel() {
                         <div className="grid gap-1">
                             <Label>Access token <span className="font-normal text-muted-foreground">(optional — blank uses the main token)</span></Label>
                             <Input
-                                type="password"
-                                autoComplete="new-password"
-                                data-1p-ignore
-                                data-lpignore="true"
+                                {...SECRET_INPUT}
                                 value={draft.token}
                                 placeholder={editing?.tokenTail ? `own token …${editing.tokenTail} kept — type to replace` : ""}
                                 onChange={(e) => setDraft({ ...draft, token: e.target.value })}

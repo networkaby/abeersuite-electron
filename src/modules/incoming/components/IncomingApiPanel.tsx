@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { extractApiError } from "@/shared/lib/api/extractApiError";
+import { SECRET_INPUT } from "@/shared/lib/ui/noAutofill";
 import { POST_CHANNELS } from "@/modules/campaigns/lib/post";
 import {
     INCOMING_APIS,
@@ -195,13 +196,8 @@ export function IncomingApiPanel() {
                                             </Button>
                                         )}
                                         <Input
-                                            type="password"
-                                            // "new-password", not "off": Chrome ignores "off" on a password box and
-                                            // fills in the saved sign-in password, which Save pasted would then store.
-                                            autoComplete="new-password"
+                                            {...SECRET_INPUT}
                                             name={`incoming-secret-${r.id}`}
-                                            data-1p-ignore
-                                            data-lpignore="true"
                                             className="h-8 w-56"
                                             placeholder={def.canGenerate ? "…or paste your own" : "Paste the secret"}
                                             value={pasted[r.id] ?? ""}

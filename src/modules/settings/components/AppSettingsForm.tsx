@@ -12,6 +12,7 @@ import { extractApiError } from "@/shared/lib/api";
 import { getWithRetry } from "@/shared/lib/http/getWithRetry";
 import { parseDigitsInput } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/format/utils";
+import { SECRET_INPUT } from "@/shared/lib/ui/noAutofill";
 import { APP_SETTING_DEFS, APP_SETTING_SECTIONS, SECRET_APP_SETTING_KEYS, type AppSettingKey, type AppSettingValues } from "@/shared/lib/constants/appSettings";
 import { ENV_ONLY_PROVIDERS, type EnvOnlyProvider } from "@/shared/lib/constants/appSettingsHelp";
 import { WhatsAppNumbersPanel } from "./WhatsAppNumbersPanel";
@@ -117,7 +118,7 @@ export function AppSettingsForm() {
                 </div>
                 {isSecretDef(d) ? (
                     <div className="flex gap-2">
-                        <Input id={id} type="password" autoComplete="new-password" value={edit ?? ""} onChange={(e) => setSecret(d.key, e.target.value)} className="font-mono" />
+                        <Input id={id} {...SECRET_INPUT} value={edit ?? ""} onChange={(e) => setSecret(d.key, e.target.value)} className="font-mono" />
                         {values[d.key] && edit === undefined && (
                             <Button type="button" size="sm" variant="outline" onClick={() => setSecret(d.key, "")}>Clear</Button>
                         )}

@@ -27,6 +27,7 @@ import { NumericInput } from "@/shared/components/NumericInput";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { extractApiError } from "@/shared/lib/api";
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
+import { NO_AUTOFILL, SECRET_INPUT } from "@/shared/lib/ui/noAutofill";
 import {
     AI_COPY_FLOWS, AI_DEFAULT_COPY_FLOW, AI_KEY_DEFAULTS, AI_KEY_SOURCES, AI_PROVIDER_MODELS, AI_PROVIDERS, AI_STEPS, AI_USES, aiProviderInfo, isWebProvider, type AiNeed,
     type AiCopyFlow, type AiKeySource, type AiProvider, type AiStep,
@@ -124,12 +125,6 @@ function bodyOf(f: Form, secret: string) {
         retries: num(f.retries, 0),
     };
 }
-
-// The key box is type="password", so Chrome treats the form as a sign-in and
-// fills the saved login into it (email into Model, password into the key).
-// "new-password" on the key box + off elsewhere stops that; the data-* tags
-// ask password managers to stay out too.
-const NO_AUTOFILL = { autoComplete: "off", "data-1p-ignore": true, "data-lpignore": "true" } as const;
 
 const isExpired = (k: AiKeyRow) => !!k.validTill && k.validTill < todayIso();
 const providerLabel = (p: AiProvider) => aiProviderInfo(p)?.label ?? p;
@@ -670,9 +665,7 @@ function KeyDialog({ initial, copyOf, here, onClose, onSaved, write }: {
                         <div className="grid gap-1">
                             <Label>API key</Label>
                             <Input
-                                type="password"
-                                {...NO_AUTOFILL}
-                                autoComplete="new-password"
+                                {...SECRET_INPUT}
                                 value={secret}
                                 onChange={(e) => setSecret(e.target.value)}
                                 placeholder={hasSaved && initial?.keyHint ? `•••• ${initial.keyHint} — leave empty to keep` : "Paste the key"}
