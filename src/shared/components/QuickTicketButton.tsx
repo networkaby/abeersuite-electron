@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { UserPlus, ArrowRight, ShieldCheck, Wrench, Building2, User } from "lucide-react";
+import { UserPlus, ShieldCheck, Wrench, Building2, User } from "lucide-react";
 import axios from "axios";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { toast } from "sonner";
@@ -12,9 +12,8 @@ import { z } from "zod/v3";
 import { useRouter } from "next/navigation";
 import { useCanOpenPage } from "@/shared/hooks/useCanOpenPage";
 import { useSession } from "next-auth/react";
-import { useQuickTicketStore, type Step, type BasicIdentity } from "@/store/quickTicketStore";
+import { useQuickTicketStore, type BasicIdentity } from "@/store/quickTicketStore";
 import { extractApiError } from "@/shared/lib/api";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -83,8 +82,8 @@ export default function QuickTicketButton() {
     const canOpen = useCanOpenPage();
     const { data: session } = useSession();
     const {
-        open, step, identity, billingAccountId,
-        setStep, setIdentity, setBillingAccountId,
+        open, identity, billingAccountId,
+        setIdentity, setBillingAccountId,
         initialPipelineId, setInitialPipelineId, reset,
     } = useQuickTicketStore();
     const [priorities, setPriorities] = useState<Priority[]>([]);
@@ -158,7 +157,6 @@ export default function QuickTicketButton() {
         };
         setIdentity(picked);
         setBillingAccountId(picked.accountId);
-        setStep("ticket");
         toast.success(`Picked: ${picked.name}`);
     };
 
@@ -189,64 +187,45 @@ export default function QuickTicketButton() {
         }
     };
 
-    const stepLabels: { key: Step; label: string }[] = [
-        { key: "phone", label: "Party" },
-        { key: "ticket", label: "Ticket" },
-    ];
-
     return (
         <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) closeModal(); }}>
             <DialogContent className="max-w-3xl gap-0 p-0 sm:max-w-3xl">
-                <DialogHeader className="border-b border-border px-6 py-5 pr-12">
-                    <div className="space-y-3">
-                        <div>
-                            <DialogTitle>New Ticket</DialogTitle>
-                            <DialogDescription>
-                                Search for an account, create it if needed, then capture the ticket details.
-                            </DialogDescription>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            {stepLabels.map((s, i) => (
-                                <div key={s.key} className="flex items-center gap-2">
-                                    <Badge
-                                        variant={step === s.key ? "default" : stepLabels.findIndex((x) => x.key === step) > i ? "secondary" : "outline"}
-                                        className="min-w-6 justify-center"
-                                    >
-                                        {i + 1}
-                                    </Badge>
-                                    <span className="text-xs text-muted-foreground">{s.label}</span>
-                                    {i < stepLabels.length - 1 && <ArrowRight size={12} className="text-muted-foreground" />}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+                <DialogHeader className="border-b border-border px-6 py-4 pr-12">
+                    <DialogTitle>New Ticket</DialogTitle>
+                    <DialogDescription>
+                        Pick or create a customer and capture the ticket details.
+                    </DialogDescription>
                 </DialogHeader>
 
-                {step !== "ticket" ? (
-                    <div className="px-6 py-5">
-                        <div className="space-y-3">
-                            <p className="text-sm text-muted-foreground">
-                                Search a person or company by name / phone / email. If none matches, ↵ to create.
-                            </p>
-                            <PartySearchAndCreate
-                                onPicked={handlePartyPicked}
-                                autoFocus
-                                // A repair ticket always bills to a customer.
-                                partyGroup="Sundry Debtors"
-                            />
+                <div className="max-h-[78vh] overflow-y-auto px-6 py-5">
+                    <form onSubmit={ticketForm.handleSubmit(createTicket)} className="space-y-5">
+                        <div className="space-y-2">
+                            <FieldLabel required>Customer</FieldLabel>
+                            {!identity ? (
+                                <PartySearchAndCreate
+                                    onPicked={handlePartyPicked}
+                                    autoFocus
+                                    // A repair ticket always bills to a customer.
+                                    partyGroup="Sundry Debtors"
+                                />
+                            ) : (
+                                <div className="flex items-center gap-2 rounded-md border border-border bg-muted/60 px-4 py-3 text-sm text-foreground">
+                                    <UserPlus size={15} />
+                                    <span><strong>{identity.name}</strong> {identity.phone && `— ${identity.phone}`}</span>
+                                    <Button
+                                        type="button"
+                                        variant="link"
+                                        className="ml-auto h-auto px-0 text-xs text-muted-foreground"
+                                        onClick={() => {
+                                            setIdentity(null);
+                                            setBillingAccountId(null);
+                                        }}
+                                    >
+                                        Change
+                                    </Button>
+                                </div>
+                            )}
                         </div>
-                    </div>
-                ) : (
-                    <div className="max-h-[75vh] overflow-y-auto px-6 py-5">
-                        {step === "ticket" && (
-                        <form onSubmit={ticketForm.handleSubmit(createTicket)} className="space-y-5">
-                            <div className="flex items-center gap-2 rounded-md border border-border bg-muted/60 px-4 py-3 text-sm text-foreground">
-                                <UserPlus size={15} />
-                                <span><strong>{identity?.name}</strong> {identity?.phone && `— ${identity.phone}`}</span>
-                                <Button type="button" variant="link" className="ml-auto h-auto px-0 text-xs text-muted-foreground" onClick={() => setStep("phone")}>
-                                    Change
-                                </Button>
-                            </div>
 
                             {identity && linkedCompanies.length > 0 && (
                                 <div className="space-y-2">
@@ -283,7 +262,6 @@ export default function QuickTicketButton() {
                                     <Input
                                         {...ticketForm.register("deviceType")}
                                         placeholder="Laptop, Printer..."
-                                        autoFocus
                                         className={invalidFieldClass(Boolean(ticketForm.formState.errors.deviceType))}
                                     />
                                     <FieldError message={ticketForm.formState.errors.deviceType?.message} />
@@ -424,9 +402,7 @@ export default function QuickTicketButton() {
                                 </Button>
                             </div>
                         </form>
-                    )}
-                    </div>
-                )}
+                </div>
             </DialogContent>
         </Dialog>
     );
