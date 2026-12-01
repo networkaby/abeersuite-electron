@@ -37,10 +37,7 @@ const partyFields = {
 
 export const createHelpSchema = z
     .object({
-        // Optional — the quick counter form omits it; the board card then falls back
-        // to the customer name, and the notes carry the ask. The office full form can
-        // add it later.
-        subject: z.string().trim().max(300, "Subject is too long").optional().nullable(),
+        subject: z.string().trim().min(1, "Add a short subject (1–2 keywords for the customer)").max(300, "Subject is too long"),
         inquiryType: helpInquiryTypeSchema.default("OTHER"),
         ...partyFields,
         priority: helpPrioritySchema.optional(),

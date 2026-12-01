@@ -78,10 +78,11 @@ export default function HelpFormDialog({
     const hasCustomer = Boolean(linked) || contactName.trim().length > 0;
 
     const handleSave = async () => {
+        if (!subject.trim()) { toast.error("Add a short subject (1–2 keywords)"); return; }
         if (!hasCustomer) { toast.error("Add a customer — search an existing one or type a new name"); return; }
         setSaving(true);
         const payload = {
-            subject: subject.trim() || null,
+            subject: subject.trim(),
             inquiryType,
             contactName: contactName.trim() || null,
             phone: phone.trim() || null,
@@ -122,8 +123,8 @@ export default function HelpFormDialog({
                 <div className="space-y-4">
                     <div className="grid grid-cols-[1fr_160px] gap-4">
                         <div className="space-y-2">
-                            <Label htmlFor="help-subject">Subject</Label>
-                            <Input id="help-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Price of 16GB RAM stick" />
+                            <Label htmlFor="help-subject">Subject <span className="text-destructive">*</span></Label>
+                            <Input id="help-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="1–2 keywords (customer may see this), e.g. 16GB RAM" />
                         </div>
                         <div className="space-y-2">
                             <Label>Type</Label>

@@ -292,10 +292,16 @@ export async function conversationsByPhone(phones: string[]): Promise<Map<string
 export type ActiveTicketSummary = {
     id: number;
     title: string;
+    /** Short topic keyword(s) for compact tap buttons and typed-name matching. */
+    shortTitle?: string;
     pipelineName: string;
     statusLabel: string;
     kind: "repair" | "deal" | "help" | "order" | "ticket";
 };
+
+function formatTicketShortDate(d: Date): string {
+    return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+}
 
 /**
  * Find active (unclosed) tickets and deals for a customer across repair, deal, help, and orders.
@@ -333,6 +339,7 @@ export async function findCustomerActiveTickets(
         select: {
             id: true,
             title: true,
+            createdAt: true,
             pipeline: { select: { name: true } },
             ticketStatus: { select: { label: true } },
             repair: {
@@ -348,27 +355,34 @@ export async function findCustomerActiveTickets(
     });
 
     return tickets.map((t) => {
+        const dateStr = formatTicketShortDate(t.createdAt);
         let kind: ActiveTicketSummary["kind"] = "ticket";
-        let displayTitle = t.title || "Inquiry";
+        let shortTitle = t.title?.trim() || undefined;
+        let displayTitle = shortTitle ? `enquiry (${dateStr}) related to ${shortTitle}` : `enquiry (${dateStr})`;
         if (t.repair) {
             kind = "repair";
             const dev = t.repair.device;
             const devDesc = [dev?.brand, dev?.model].filter(Boolean).join(" ");
-            displayTitle = devDesc ? `${devDesc} repair` : (t.title || "device repair");
+            shortTitle = devDesc ? `${devDesc} repair` : (t.title?.trim() || "device repair");
+            displayTitle = `${shortTitle} (${dateStr})`;
         } else if (t.deal) {
             kind = "deal";
-            displayTitle = t.title || "enquiry";
+            shortTitle = t.title?.trim() || undefined;
+            displayTitle = shortTitle ? `enquiry (${dateStr}) related to ${shortTitle}` : `enquiry (${dateStr})`;
         } else if (t.help) {
             kind = "help";
-            displayTitle = t.help.subject || t.title || "help request";
+            shortTitle = (t.help.subject ?? t.title)?.trim() || undefined;
+            displayTitle = shortTitle ? `enquiry (${dateStr}) related to ${shortTitle}` : `enquiry (${dateStr})`;
         } else if (t.order) {
             kind = "order";
-            displayTitle = t.title || "order";
+            shortTitle = t.title?.trim() || undefined;
+            displayTitle = shortTitle ? `order (${dateStr}) — ${shortTitle}` : `order (${dateStr})`;
         }
 
         return {
             id: t.id,
             title: displayTitle,
+            shortTitle,
             pipelineName: t.pipeline?.name || "Support",
             statusLabel: t.ticketStatus?.label || "Active",
             kind,
@@ -399,17 +413,25 @@ export function buildTicketMenu(
 
     if (tickets.length === 1) {
         return {
-            body: `${greeting}\n\nIs this about the *${tickets[0].title}*, or something else?`,
+            body: `${greeting}\n\nIs this about your *${tickets[0].title}*, or something else?`,
             options: [
                 { id: "menu:1", title: YES_ABOUT_THAT, description: tickets[0].title },
                 { id: "menu:2", title: SOMETHING_ELSE },
             ],
         };
     }
+    const lines = [
+        ...tickets.map((t, i) => `${NUM_EMOJIS[i] ?? `${i + 1}.`} your ${t.title}`),
+        `${NUM_EMOJIS[tickets.length] ?? `${tickets.length + 1}.`} ${SOMETHING_ELSE}`,
+    ];
     return {
-        body: `${greeting}\n\nIs this about one of these?`,
+        body: `${greeting}\n\nIs this about one of these?\n\n${lines.join("\n")}`,
         options: [
-            ...tickets.map((t, i) => ({ id: `menu:${i + 1}`, title: t.title })),
+            ...tickets.map((t, i) => ({
+                id: `menu:${i + 1}`,
+                title: t.shortTitle ? `${i + 1}. ${t.shortTitle}` : `Option ${i + 1}`,
+                description: `your ${t.title}`,
+            })),
             { id: `menu:${tickets.length + 1}`, title: SOMETHING_ELSE },
         ],
     };
@@ -422,6 +444,7 @@ export function buildTicketAutoReplyMenu(
     customGreetingHeader?: string
 ): string {
     const { body, options } = buildTicketMenu(customerName, tickets, customGreetingHeader);
+    if (tickets.length > 1) return body;
     const lines = options.map((o, i) => `${NUM_EMOJIS[i] ?? `${i + 1}.`} ${o.title}`);
     return `${body}\n\n${lines.join("\n")}`;
 }
@@ -526,7 +549,7 @@ const ACK_NEW_WITH_TEXT = "Got it 👍 We'll reply here shortly.";
 const ACK_NEW_EMPTY = "Sure 👍 Tell us what you need and we'll help.";
 
 function ackForTicket(t: ActiveTicketSummary | null, withText: boolean): string {
-    const about = t ? `the *${t.title}*` : "that";
+    const about = t ? `your *${t.title}*` : "that";
     return withText
         ? `Got it 👍 About ${about} — we'll reply here shortly.`
         : `Sure 👍 What would you like to know about ${about}?`;
@@ -632,7 +655,7 @@ async function routeInbound(args: {
         if (pick == null && !args.menuPick && !/^\d/.test(text.trim()) && normWords(text)) {
             // Maybe they typed the job's name — only then look the titles up.
             active = await findCustomerActiveTickets(phone, owner);
-            pick = parseMenuChoice(text, conv.menuTicketIds, new Map(active.map((t) => [t.id, t.title])));
+            pick = parseMenuChoice(text, conv.menuTicketIds, new Map(active.map((t) => [t.id, t.shortTitle ?? t.title])));
         }
         if (pick == null) return { conv, afterStore: null };
         // A tap, a bare number or a yes/no word is only a pick; "2 my screen

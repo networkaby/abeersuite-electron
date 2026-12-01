@@ -51,6 +51,7 @@ export default function HelpQuickForm({
     const [contact, setContact] = useState("");
     const [name, setName] = useState("");
     const [linked, setLinked] = useState<Linked | null>(null);
+    const [subject, setSubject] = useState("");
     const [notes, setNotes] = useState("");
     const [priority, setPriority] = useState<HelpPriority>("MEDIUM");
     const [assignedPositionId, setAssignedPositionId] = useState<string>(UNASSIGNED);
@@ -61,7 +62,7 @@ export default function HelpQuickForm({
 
     // Each open starts clean — while rendering.
     if (useValueChange(open ? initialContact ?? "" : null, null) && open) {
-        setContact(initialContact ?? ""); setName(""); setLinked(null); setNotes("");
+        setContact(initialContact ?? ""); setName(""); setLinked(null); setSubject(""); setNotes("");
         setPriority("MEDIUM"); setAssignedPositionId(UNASSIGNED);
     }
 
@@ -86,15 +87,18 @@ export default function HelpQuickForm({
     const unlink = () => { setLinked(null); setName(""); };
 
     const hasCustomer = Boolean(linked) || name.trim().length > 0;
+    const hasSubject = subject.trim().length > 0;
 
     const handleSave = async () => {
         if (!hasCustomer) { toast.error("Add a customer — a matched number, or type a name"); return; }
+        if (!hasSubject) { toast.error("Add a short subject (1–2 keywords)"); return; }
         setSaving(true);
         const c = contact.trim();
         const payload = linked
             ? {
                   personId: linked.kind === "person" ? linked.id : null,
                   companyId: linked.kind === "company" ? linked.id : null,
+                  subject: subject.trim(),
                   priority,
                   assignedPositionId: assignedPositionId === UNASSIGNED ? null : assignedPositionId,
                   notes: notes.trim() || null,
@@ -103,6 +107,7 @@ export default function HelpQuickForm({
                   contactName: name.trim(),
                   phone: c && !looksEmail(c) ? c : null,
                   email: c && looksEmail(c) ? c : null,
+                  subject: subject.trim(),
                   priority,
                   assignedPositionId: assignedPositionId === UNASSIGNED ? null : assignedPositionId,
                   notes: notes.trim() || null,
@@ -162,8 +167,18 @@ export default function HelpQuickForm({
                     </div>
 
                     <div className="space-y-2">
-                        <Label htmlFor="help-notes">What do they need?</Label>
-                        <Textarea id="help-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="e.g. Price and stock of 16GB RAM stick" />
+                        <Label htmlFor="help-quick-subject">Subject <span className="text-destructive">*</span></Label>
+                        <Input
+                            id="help-quick-subject"
+                            value={subject}
+                            onChange={(e) => setSubject(e.target.value)}
+                            placeholder="1–2 keywords (customer may see this), e.g. 16GB RAM"
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="help-notes">Private notes (staff only)</Label>
+                        <Textarea id="help-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Internal notes — anything about customer, product, or issue" />
                     </div>
 
                     <div className={positions.length ? "grid grid-cols-2 gap-4" : ""}>
@@ -197,7 +212,7 @@ export default function HelpQuickForm({
 
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-                    <Button onClick={handleSave} disabled={saving || !hasCustomer}>Log ticket</Button>
+                    <Button onClick={handleSave} disabled={saving || !hasCustomer || !hasSubject}>Log ticket</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
