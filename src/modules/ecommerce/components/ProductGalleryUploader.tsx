@@ -214,7 +214,7 @@ export default function ProductGalleryUploader({
                                 size="sm"
                                 title={
                                     isCloudinaryUrl(urls[selected])
-                                        ? "Clean up — product onto white, fills the frame, soft shadow; saves a new copy"
+                                        ? "Clean up — transparent (or white) background, fills the frame, soft shadow; saves a new copy"
                                         : "Only uploaded images can be cleaned up"
                                 }
                                 disabled={uploading || !isCloudinaryUrl(urls[selected])}

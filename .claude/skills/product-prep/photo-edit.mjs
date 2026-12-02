@@ -30,7 +30,8 @@ const FILL = 0.85;
 
 const args = process.argv.slice(2);
 const solid = args.includes("--solid");
-const [mode, input, output, box] = args.filter((a) => a !== "--solid");
+const transparent = args.includes("--transparent");
+const [mode, input, output, box] = args.filter((a) => a !== "--solid" && a !== "--transparent");
 if (mode === "size") {
     // Before any edit: cutout stretches to 1500 px, so a 250 px thumbnail would come out
     // looking "big" but blurry. Measure the file as downloaded (= as stored).
@@ -108,9 +109,14 @@ async function cutout() {
     const shadow = await sharp(await sharp({ create: { width: w, height: h, channels: 3, background: "#000" } }).joinChannel(alpha).png().toBuffer())
         .extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } })
         .blur(18).png().toBuffer();
-    await sharp({ create: { width: SIZE, height: SIZE, channels: 3, background: "#ffffff" } })
-        .composite([{ input: shadow, left: left - pad + 10, top: top - pad + 14 }, { input: scaled.data, left, top }])
-        .jpeg({ quality: 92 }).toFile(output);
+    const base = transparent
+        ? sharp({ create: { width: SIZE, height: SIZE, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+        : sharp({ create: { width: SIZE, height: SIZE, channels: 3, background: "#ffffff" } });
+    const composed = base.composite([
+        { input: shadow, left: left - pad + 10, top: top - pad + 14 },
+        { input: scaled.data, left, top },
+    ]);
+    await (transparent ? composed.png() : composed.jpeg({ quality: 92 })).toFile(output);
 }
 
 /** Upright pixels and size — phone photos carry their turn in EXIF. */

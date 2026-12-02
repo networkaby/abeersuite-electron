@@ -80,6 +80,7 @@ function segment(src: string, solid: boolean): Promise<Mask> {
     if (!worker) {
         const blobUrl = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: "text/javascript" }));
         worker = new Worker(blobUrl, { type: "module" });
+        URL.revokeObjectURL(blobUrl);
         worker.onmessage = ({ data }) => {
             const p = pending.get(data.id);
             if (!p) return;
@@ -108,8 +109,9 @@ function canvas(w: number, h: number) {
     return [c, c.getContext("2d")!] as const;
 }
 
-/** Cut the product out of `src` (any CORS-readable image URL). Resolves to a 1500 px square JPEG. */
-export async function cutoutPhoto(src: string, opts: { solid?: boolean } = {}): Promise<Blob> {
+/** Cut the product out of `src` (any CORS-readable image URL). Resolves to a 1500 px square PNG (transparent) or JPEG (white). */
+export async function cutoutPhoto(src: string, opts: { solid?: boolean; transparent?: boolean } = {}): Promise<Blob> {
+    const transparent = opts.transparent ?? true;
     // The worker needs an absolute URL (a blob: worker has no page base).
     const { data: px, width: W, height: H } = await segment(new URL(src, location.href).href, !!opts.solid);
 
@@ -146,8 +148,10 @@ export async function cutoutPhoto(src: string, opts: { solid?: boolean } = {}): 
     sctx.fillRect(0, 0, w, h);
 
     const [out, octx] = canvas(SIZE, SIZE);
-    octx.fillStyle = "#fff";
-    octx.fillRect(0, 0, SIZE, SIZE);
+    if (!transparent) {
+        octx.fillStyle = "#fff";
+        octx.fillRect(0, 0, SIZE, SIZE);
+    }
     octx.save();
     octx.globalAlpha = 0.22;
     octx.filter = "blur(18px)";
@@ -155,7 +159,8 @@ export async function cutoutPhoto(src: string, opts: { solid?: boolean } = {}): 
     octx.restore();
     octx.drawImage(prod, left, top);
 
-    const blob = await new Promise<Blob | null>((res) => out.toBlob(res, "image/jpeg", 0.92));
+    const mime = transparent ? "image/png" : "image/jpeg";
+    const blob = await new Promise<Blob | null>((res) => out.toBlob(res, mime, transparent ? undefined : 0.92));
     if (!blob) throw new Error("Could not encode the photo");
     return blob;
 }
