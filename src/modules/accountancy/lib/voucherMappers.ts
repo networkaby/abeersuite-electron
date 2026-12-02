@@ -15,15 +15,12 @@
 
 import type { Prisma } from "@/generated/prisma/client";
 import { readPartyName } from "@/shared/lib/accountancy/partySnapshot";
+import { stockDirectionForType } from "@/modules/inventory/lib/stockMovement";
 import { toNumber } from "./balance";
 import { buildInvVoucherGlLines, type PostVoucherInput } from "./postInvVoucher";
 import type { TransactionSpec, EngineStockMoveSpec } from "./transactionEngine";
 
 type Tx = Prisma.TransactionClient;
-
-// Fixed-direction stock classification — matches the `/post` route exactly.
-const STOCK_IN_TYPES  = new Set(["PURCHASE", "GRN", "REJECTION_IN", "SALE_RETURN"]);
-const STOCK_OUT_TYPES = new Set(["SALE", "ONLINE_INVOICE", "CHALLAN", "REJECTION_OUT", "PURCHASE_RETURN"]);
 
 /** Minimal item-line shape the stock arm reads (subset of InvVoucherLine + product.stock). */
 export type TradingStockLine = {
@@ -51,8 +48,9 @@ export function buildTradingStockMoves(args: {
     date:      Date;
     lines:     TradingStockLine[];
 }): EngineStockMoveSpec[] {
-    const isPurchase = STOCK_IN_TYPES.has(args.type);
-    const isSale     = STOCK_OUT_TYPES.has(args.type);
+    const dir = stockDirectionForType(args.type);
+    const isPurchase = dir === "IN";
+    const isSale     = dir === "OUT";
     if (!isPurchase && !isSale) return [];
 
     const moves: EngineStockMoveSpec[] = [];
