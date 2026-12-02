@@ -440,10 +440,10 @@ export default function EcommerceProductsPage() {
         <div className="flex h-full flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">Products</h1>
-                    <p className="text-muted-foreground text-sm">
+                    {/* <h1 className="text-2xl font-semibold tracking-tight">Products</h1> */}
+                    {/* <p className="text-muted-foreground text-sm">
                         One catalogue across shop, POS and Sale vouchers. Each product moves through the stages below, one at a time.
-                    </p>
+                    </p> */}
                 </div>
                 <div className="flex gap-2">
                     {tab === "pending" && (
@@ -719,7 +719,7 @@ export default function EcommerceProductsPage() {
                                                             <BarcodeSvg value={scanCodeOf(p)!} height={28} fontSize={10} margin={1} />
                                                         </span>
                                                     ) : "—"} />
-                                                                                                        <Detail label="Brand" value={p.brandName ?? "—"} />
+                                                    <Detail label="Brand" value={p.brandName ?? "—"} />
                                                     <Detail label="Group (shop category)" value={p.groupName ?? "—"} />
                                                     <Detail
                                                         label="Shop price (barcode)"
@@ -739,22 +739,22 @@ export default function EcommerceProductsPage() {
                                                             status.kind === "attention"
                                                                 ? <AttentionDetail p={p} />
                                                                 : p.problems?.length
-                                                                ? <span className="flex flex-col gap-1"><span>{STAGE_LINE[status.kind] ?? ""}</span><ProblemLines problems={p.problems} full /></span>
-                                                                : status.kind === "waiting"
-                                                                ? "Start — shortlisted for the AI run, not in the shop. The run moves it to Draft (or Attention); Remove puts it back."
-                                                                : status.kind === "touchup"
-                                                                ? "Touchup — queued for Part 5 photo touchup, not in the shop. Moves to Draft (or Attention) when done."
-                                                                : status.kind === "draft"
-                                                                ? `Draft — being worked on, not in the shop.${p.shopAttention ? ` Was parked for: ${p.shopAttention}` : ""}`
-                                                                : status.kind === "live"
-                                                                ? "Published — live on the storefront"
-                                                                : status.kind === "pending"
-                                                                    ? status.missing.length
-                                                                        ? `Pending — needs ${status.missing.join(", ").toLowerCase()}; goes live by itself once added`
-                                                                        : "Pending — all rules are met on this screen; click Re-check pending to update it"
-                                                                    : status.kind === "ready"
-                                                                            ? `Ready — complete, waiting to be published${status.missing.length ? `; publishing now would wait as Pending (needs ${status.missing.join(", ").toLowerCase()})` : ""}.`
-                                                                        : "New — not worked on yet. Mark ready when it is complete."
+                                                                    ? <span className="flex flex-col gap-1"><span>{STAGE_LINE[status.kind] ?? ""}</span><ProblemLines problems={p.problems} full /></span>
+                                                                    : status.kind === "waiting"
+                                                                        ? "Start — shortlisted for the AI run, not in the shop. The run moves it to Draft (or Attention); Remove puts it back."
+                                                                        : status.kind === "touchup"
+                                                                            ? "Touchup — queued for Part 5 photo touchup, not in the shop. Moves to Draft (or Attention) when done."
+                                                                            : status.kind === "draft"
+                                                                                ? `Draft — being worked on, not in the shop.${p.shopAttention ? ` Was parked for: ${p.shopAttention}` : ""}`
+                                                                                : status.kind === "live"
+                                                                                    ? "Published — live on the storefront"
+                                                                                    : status.kind === "pending"
+                                                                                        ? status.missing.length
+                                                                                            ? `Pending — needs ${status.missing.join(", ").toLowerCase()}; goes live by itself once added`
+                                                                                            : "Pending — all rules are met on this screen; click Re-check pending to update it"
+                                                                                        : status.kind === "ready"
+                                                                                            ? `Ready — complete, waiting to be published${status.missing.length ? `; publishing now would wait as Pending (needs ${status.missing.join(", ").toLowerCase()})` : ""}.`
+                                                                                            : "New — not worked on yet. Mark ready when it is complete."
                                                         }
                                                     />
                                                     <div className="sm:col-span-2 lg:col-span-4">
