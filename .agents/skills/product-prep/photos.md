@@ -20,7 +20,7 @@ We improve **our own photos**; we never regenerate them. Free tool: `photo-edit.
 
 **Do the edits first, then send the part** — an edit changes the photo's link, so read the product again before you write `order` / `photoCheck`.
 
-**Main photo (photo 1):** pick the **best** photo **of 500 px or more on its short side** of the product — straight-on, sharp, whole product, readable — then improve it: cut it to white if its background is not already clean white **and the cut passes "Cut only when confident" below** — not confident → `staff` line "Photo 1: cut out onto white by hand: <why>". No good candidate → a `staff` line "Reshoot the main photo: <why>".
+**Main photo (photo 1):** pick the **best** photo **of 500 px or more on its short side** of the product — straight-on, sharp, whole product, readable — then improve it: cut it to white if its background is not already clean white **and the cut passes "Cut only when confident" below** — not confident → `staff` line "Photo 1: cut out onto white by hand: <why>". No good candidate → a `staff` line "Reshoot the main photo: <why>". For a **sealed blister / card pack (`box: "card"`, owner 2026-12-02)** where the seal cannot be broken, cut out the blister pack front onto white (`--solid`) for Photo 1, tag it `"front"` with `mainClean: true` (when no clean out-of-box photo exists from the maker's page), and send a non-blocking cyan tip (`tip: true` via `/notes`): `"Sealed blister pack - cannot open without breaking the seal; pack front used as main"`. Never ask staff to break the seal.
 
 **Every other photo — decide by its background:**
 
@@ -34,7 +34,7 @@ We improve **our own photos**; we never regenerate them. Free tool: `photo-edit.
 | Meaningful but poor — dark, blurry, messy, product cut off | | `staff`: reshoot, with the reason |
 | See-through — product in a clear plastic bag or window pack | | **never cut** (the bag comes out ragged); leave it, or `staff` reshoot outside the bag |
 
-Our own stamp (banner, address, our price sticker) stays on every photo except the main one — never cut a photo just to remove it.
+Our own stamp (banner, address, our price sticker) stays on every photo except the main one — never cut a photo just to remove it. If our shop sticker is on Photo 1 and no clean sticker-free photo is available, **do not block** (`mainClean: true`) — post a non-blocking cyan tip (`tip: true` via `/notes`): `"Shop sticker on main photo - replace with a clean photo when available"`.
 
 **Camera stamp (owner, 2026-11-29):** a phone / camera watermark — "XIAOMI 12 PRO", "Shot on …", a date / time — is not our stamp, and Google Merchant refuses overlays. Remove it with **`crop`** (your own box). The stamp sits on the product itself → `staff`: "Photo n: reshoot without the camera stamp".
 

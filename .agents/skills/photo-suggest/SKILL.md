@@ -32,6 +32,7 @@ Key and run modes: product-prep `SKILL.md` Setup. No search, no text, no removal
    | Small part (fan, RAM, paste) | front, detail (label / pins) |
 
    Other kinds: same thinking — only what a buyer truly needs is `must`; nice-to-haves go in `nice`. The server always adds the floor: `front` (clean product, no box) and, when boxed, `box_front` + `box_back`.
+   - **Sealed blister / card pack (`card`, owner 2026-12-02):** staff cannot break the seal to take the product out. Never ask for an out-of-box `front` photo or to open the pack — only ask for clear **pack front** and **pack back** if missing, and send a non-blocking cyan tip (`tip: true`): `"Sealed blister pack - cannot open without breaking the seal; pack front used as main"`.
 5. **Send** the tips — one line per missing view, saying **exactly what to shoot**:
 
 ```bash
