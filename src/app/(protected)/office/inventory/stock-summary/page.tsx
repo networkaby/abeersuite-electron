@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { GatedLink } from "@/shared/components/GatedLink";
 import {
-    Loader2, ArrowLeft, AlertTriangle, ChevronRight, ChevronDown, Pencil,
+    Loader2, ArrowLeft, AlertTriangle, ChevronRight, ChevronDown, Pencil, Printer,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,6 +70,27 @@ const METHOD_LABELS: Record<ValuationMethod, string> = {
     MONTHLY_AVG:  "Monthly Avg",
 };
 
+const VIEW_LABELS: Record<View, string> = {
+    group:    "Group",
+    category: "Collection",
+    brand:    "Brand",
+    item:     "Item-wise",
+};
+
+/** Shared profit/margin calculation so grouped and item-wise views stay consistent. */
+function computeRowProfitMetrics(r: Row) {
+    const saleValue = r.effectiveSalePricePaise != null && r.stock > 0
+        ? (r.stock * r.effectiveSalePricePaise) / 100
+        : null;
+    const profit = r.valuation.unitCost > 0 && r.effectiveSalePricePaise != null && r.stock > 0
+        ? ((r.effectiveSalePricePaise / 100) - r.valuation.unitCost) * r.stock
+        : null;
+    const margin = saleValue != null && saleValue > 0 && profit != null
+        ? (profit / saleValue) * 100
+        : null;
+    return { saleValue, profit, margin };
+}
+
 /**
  * The empty row both tables show. It only ever reaches the screen after a read
  * has come back — until then the spinner is up — so "no products" is an answer,
@@ -123,6 +144,7 @@ export default function StockSummaryPage() {
     // Inline edit dialog state
     const [editId, setEditId] = useState<number | null>(null);
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [printedAt, setPrintedAt] = useState<string>("");
 
     // ── URL sync helper (don't lose ref/asOf when toggling controls) ──────────
     const pushUrl = useCallback(
@@ -296,6 +318,23 @@ export default function StockSummaryPage() {
         setDialogOpen(true);
     };
 
+    const handlePrint = () => {
+        setPrintedAt(
+            new Date().toLocaleString("en-IN", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+            }),
+        );
+        requestAnimationFrame(() => window.print());
+    };
+
+    const selectedBranchLabel = branchId === "all"
+        ? "All branches"
+        : (branches.find((b) => b.id === branchId)?.name ?? branchId);
+
     useEscape(() => router.back());
 
     // Column counts
@@ -311,7 +350,9 @@ export default function StockSummaryPage() {
 
     // ── Render ────────────────────────────────────────────────────────────────
     return (
-        <div className="flex h-full flex-col">
+        <div className="flex h-full flex-col print:h-auto">
+            <style>{`@media print { @page { size: A4 ${showProfit ? "landscape" : "portrait"}; margin: 10mm 12mm; } }`}</style>
+
             {/* Breadcrumb bar — uniform with the other inventory pages */}
             <BreadcrumbBar>
                 <Breadcrumb>
@@ -329,22 +370,25 @@ export default function StockSummaryPage() {
                 </Breadcrumb>
             </BreadcrumbBar>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-2 px-6 pb-6 pt-4">
-            {/* Header */}
-            <div className="flex items-start justify-between gap-3 flex-wrap">
-                <div>
-                    {/* <h2 className="text-xl font-semibold tracking-tight">Stock Summary</h2> */}
-                    {/* <p className="text-sm text-muted-foreground mt-0.5">
-                        Live valuation
-                        {asOf && (
-                            <span className="ml-1">
-                                · as at{" "}
-                                {new Date(asOf).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
-                            </span>
-                        )}
-                    </p> */}
+            <div className="flex min-h-0 flex-1 flex-col gap-2 px-6 pb-6 pt-4 print:block print:p-0">
+            {/* Print-only A4 Header */}
+            <div className="hidden print:block mb-3 pb-2 border-b border-gray-400 text-black">
+                <div className="flex items-baseline justify-between gap-4">
+                    <h1 className="text-lg font-bold tracking-tight">Stock Summary</h1>
+                    {printedAt && (
+                        <span className="text-[11px] text-gray-600">Printed: {printedAt}</span>
+                    )}
                 </div>
-                {refSource === "balance-sheet" && (
+                <p className="text-[11px] text-gray-700 mt-0.5">
+                    View: {VIEW_LABELS[view]} · Valuation: {METHOD_LABELS[method]} · Branch: {selectedBranchLabel}
+                    {showProfit ? " · With Profit & Margin" : ""}
+                </p>
+            </div>
+
+            {/* Header */}
+            {refSource === "balance-sheet" && (
+                <div className="flex items-start justify-between gap-3 flex-wrap print:hidden">
+                    <div />
                     <Button
                         variant="outline"
                         size="sm"
@@ -353,11 +397,11 @@ export default function StockSummaryPage() {
                         <ArrowLeft size={14} className="mr-1" />
                         Back to Balance Sheet
                     </Button>
-                )}
-            </div>
+                </div>
+            )}
 
             {/* Control bar */}
-            <div className="flex items-center gap-3 flex-wrap text-sm -mt-2">
+            <div className="flex items-center gap-3 flex-wrap text-sm -mt-2 print:hidden">
                 {/* View */}
                 <div className="inline-flex items-center rounded-md border border-border p-0.5 bg-card">
                     {(["group", "category", "brand", "item"] as View[]).map((v) => (
@@ -432,6 +476,19 @@ export default function StockSummaryPage() {
                     />
                     Show Profit
                 </label>
+
+                {/* Print A4 */}
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handlePrint}
+                    disabled={loading && rows.length === 0}
+                    title={`Print A4 (${showProfit ? "Landscape" : "Portrait"})`}
+                >
+                    <Printer size={14} className="mr-1" />
+                    Print
+                </Button>
             </div>
 
             {/* Table */}
@@ -442,10 +499,10 @@ export default function StockSummaryPage() {
             )}
 
             {(!loading || rows.length > 0) && view !== "item" && (
-                <TableScrollArea className="-mx-6 -mb-6 rounded-lg">
-                    <table className="w-full text-sm">
-                        <thead className="sticky top-0 z-10 bg-muted/40 backdrop-blur-sm">
-                            <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wide">
+                <TableScrollArea className="-mx-6 -mb-6 rounded-lg print:mx-0 print:mb-0 print:rounded-none print:border-0 print:bg-white">
+                    <table className="w-full text-sm print:text-[11px] print:text-black">
+                        <thead className="sticky top-0 z-10 bg-muted/40 backdrop-blur-sm print:static print:bg-gray-100 print:backdrop-blur-none">
+                            <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wide print:border-gray-400 print:text-[10px] print:text-black">
                                 <th className="px-3 py-2 text-left font-medium">Particulars</th>
                                 {showCatBrandCols && (
                                     <>
@@ -464,10 +521,10 @@ export default function StockSummaryPage() {
                                         <th className="px-3 py-2 text-right font-medium">Margin %</th>
                                     </>
                                 )}
-                                <th className="px-3 py-2 w-10"></th>
+                                <th className="px-3 py-2 w-10 print:hidden"></th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-border">
+                        <tbody className="divide-y divide-border print:divide-gray-300">
                             {grouped.length === 0 && (
                                 <EmptyRow colSpan={showProfit ? 9 : 7} failed={failed} />
                             )}
@@ -477,14 +534,16 @@ export default function StockSummaryPage() {
                                     <Fragment key={g.name}>
                                         {/* Group row */}
                                         <tr
-                                            className="bg-muted/30 hover:bg-muted/50 cursor-pointer"
+                                            className="bg-muted/30 hover:bg-muted/50 cursor-pointer print:bg-gray-100"
                                             onClick={() => toggle(g.name)}
                                         >
-                                            <td className="px-3 py-2 font-semibold">
+                                            <td className="px-3 py-2 font-semibold print:py-1">
                                                 <span className="inline-flex items-center gap-1">
-                                                    {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                                    {isOpen
+                                                        ? <ChevronDown size={14} className="print:hidden" />
+                                                        : <ChevronRight size={14} className="print:hidden" />}
                                                     {g.name}
-                                                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                                    <span className="ml-2 text-xs font-normal text-muted-foreground print:text-gray-600">
                                                         ({g.items.length} item{g.items.length === 1 ? "" : "s"})
                                                     </span>
                                                 </span>
@@ -516,21 +575,17 @@ export default function StockSummaryPage() {
                                                     </td>
                                                 </>
                                             )}
-                                            <td className="px-3 py-2"></td>
+                                            <td className="px-3 py-2 print:hidden"></td>
                                         </tr>
                                         {/* Item rows */}
                                         {isOpen && g.items.map((r) => {
-                                            const saleValue = r.effectiveSalePricePaise != null && r.stock > 0 ? (r.stock * r.effectiveSalePricePaise) / 100 : null;
-                                            const profit = r.valuation.unitCost > 0 && r.effectiveSalePricePaise != null && r.stock > 0
-                                                ? ((r.effectiveSalePricePaise / 100) - r.valuation.unitCost) * r.stock
-                                                : null;
-                                            const margin = saleValue != null && saleValue > 0 && profit != null ? (profit / saleValue) * 100 : null;
+                                            const { saleValue, profit, margin } = computeRowProfitMetrics(r);
                                             return (
                                                 <tr
                                                     key={r.id}
-                                                    className={r.isLow ? "bg-amber-50/40 hover:bg-amber-100/60 dark:bg-amber-950/10 dark:hover:bg-amber-900/20" : "hover:bg-muted/30"}
+                                                    className={r.isLow ? "bg-amber-50/40 hover:bg-amber-100/60 dark:bg-amber-950/10 dark:hover:bg-amber-900/20 print:bg-transparent" : "hover:bg-muted/30"}
                                                 >
-                                                    <td className="px-3 py-1.5 pl-9">
+                                                    <td className="px-3 py-1.5 pl-9 print:py-1 print:pl-6">
                                                         <GatedLink whenLocked="text" textClassName="text-foreground"
                                                             href={`/office/inventory/inventory-details?productId=${r.id}`}
                                                             className="text-foreground hover:text-primary hover:underline"
@@ -585,7 +640,7 @@ export default function StockSummaryPage() {
                                                             </td>
                                                         </>
                                                     )}
-                                                    <td className="px-2 py-1 text-right">
+                                                    <td className="px-2 py-1 text-right print:hidden">
                                                         <Button
                                                             type="button"
                                                             variant="ghost"
@@ -605,7 +660,7 @@ export default function StockSummaryPage() {
                             })}
                         </tbody>
                         <tfoot>
-                            <tr className="border-t-2 border-border bg-muted/30 font-semibold">
+                            <tr className="border-t-2 border-border bg-muted/30 font-semibold print:border-gray-500 print:bg-gray-100">
                                 <td className="px-3 py-2">Grand Total</td>
                                 {showCatBrandCols && (
                                     <>
@@ -630,7 +685,7 @@ export default function StockSummaryPage() {
                                         </td>
                                     </>
                                 )}
-                                <td></td>
+                                <td className="print:hidden"></td>
                             </tr>
                         </tfoot>
                     </table>
@@ -639,10 +694,10 @@ export default function StockSummaryPage() {
 
             {/* Item-wise view — flat, sortable, no group rollups */}
             {(!loading || rows.length > 0) && view === "item" && (
-                <TableScrollArea className="-mx-6 -mb-6 rounded-lg ">
-                    <table className="w-full text-sm">
-                        <thead className="sticky top-0 z-10 bg-muted/40 backdrop-blur-sm">
-                            <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wide">
+                <TableScrollArea className="-mx-6 -mb-6 rounded-lg print:mx-0 print:mb-0 print:rounded-none print:border-0 print:bg-white">
+                    <table className="w-full text-sm print:text-[11px] print:text-black">
+                        <thead className="sticky top-0 z-10 bg-muted/40 backdrop-blur-sm print:static print:bg-gray-100 print:backdrop-blur-none">
+                            <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wide print:border-gray-400 print:text-[10px] print:text-black">
                                 <SortHeader k="name" label="Name" {...sortProps} />
                                 <SortHeader k="group" label="Group" {...sortProps} />
                                 <SortHeader k="category" label="Collection" {...sortProps} />
@@ -658,27 +713,21 @@ export default function StockSummaryPage() {
                                         <SortHeader k="margin" label="Margin %" align="right" firstDir="desc" {...sortProps} />
                                     </>
                                 )}
-                                <th className="px-3 py-2 w-10"></th>
+                                <th className="px-3 py-2 w-10 print:hidden"></th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-border">
+                        <tbody className="divide-y divide-border print:divide-gray-300">
                             {sortedItems.length === 0 && (
                                 <EmptyRow colSpan={showProfit ? 12 : 8} failed={failed} />
                             )}
                             {sortedItems.map((r) => {
-                                const saleValue = r.effectiveSalePricePaise != null && r.stock > 0 ? (r.stock * r.effectiveSalePricePaise) / 100 : null;
-                                const profit = r.valuation.unitCost > 0 && r.effectiveSalePricePaise != null && r.stock > 0
-                                    ? ((r.effectiveSalePricePaise / 100) - r.valuation.unitCost) * r.stock
-                                    : null;
-                                const margin = r.valuation.unitCost > 0 && r.effectiveSalePricePaise != null && r.effectiveSalePricePaise > 0
-                                    ? ((r.effectiveSalePricePaise / 100 - r.valuation.unitCost) / (r.effectiveSalePricePaise / 100)) * 100
-                                    : null;
+                                const { saleValue, profit, margin } = computeRowProfitMetrics(r);
                                 return (
                                     <tr
                                         key={r.id}
-                                        className={r.isLow ? "bg-amber-50/40 hover:bg-amber-100/60 dark:bg-amber-950/10 dark:hover:bg-amber-900/20" : "hover:bg-muted/30"}
+                                        className={r.isLow ? "bg-amber-50/40 hover:bg-amber-100/60 dark:bg-amber-950/10 dark:hover:bg-amber-900/20 print:bg-transparent" : "hover:bg-muted/30"}
                                     >
-                                        <td className="px-3 py-1.5">
+                                        <td className="px-3 py-1.5 print:py-1">
                                             <GatedLink whenLocked="text" textClassName="text-foreground"
                                                 href={`/office/inventory/inventory-details?productId=${r.id}`}
                                                 className="text-foreground hover:text-primary hover:underline"
@@ -731,7 +780,7 @@ export default function StockSummaryPage() {
                                                 </td>
                                             </>
                                         )}
-                                        <td className="px-2 py-1 text-right">
+                                        <td className="px-2 py-1 text-right print:hidden">
                                             <Button
                                                 type="button"
                                                 variant="ghost"
@@ -748,7 +797,7 @@ export default function StockSummaryPage() {
                             })}
                         </tbody>
                         <tfoot>
-                            <tr className="border-t-2 border-border bg-muted/30 font-semibold">
+                            <tr className="border-t-2 border-border bg-muted/30 font-semibold print:border-gray-500 print:bg-gray-100">
                                 <td className="px-3 py-2" colSpan={4}>Grand Total ({sortedItems.length} item{sortedItems.length === 1 ? "" : "s"})</td>
                                 <td className="px-3 py-2 text-right font-mono text-muted-foreground/65">—</td>
                                 <td className="px-3 py-2 text-right font-mono text-muted-foreground/65">—</td>
@@ -767,7 +816,7 @@ export default function StockSummaryPage() {
                                         </td>
                                     </>
                                 )}
-                                <td></td>
+                                <td className="print:hidden"></td>
                             </tr>
                         </tfoot>
                     </table>
@@ -776,7 +825,7 @@ export default function StockSummaryPage() {
 
             {/* Fallback footnote */}
             {!loading && fallbackCount > 0 && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground print:mt-2 print:text-[10px] print:text-gray-600">
                     Valued using {METHOD_LABELS[method]}. {fallbackCount} product{fallbackCount === 1 ? "" : "s"} fell back to opening rate (no inward history).
                 </p>
             )}

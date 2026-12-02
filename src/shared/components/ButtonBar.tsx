@@ -187,7 +187,7 @@ export default function ButtonBar({ user }: { user?: UserType }) {
     return (
         <>
             <aside
-                className="dark chrome-surface relative flex h-full flex-col border-l border-border-strong bg-surface-rail shrink-0 overflow-hidden text-foreground"
+                className="dark chrome-surface relative flex h-full flex-col border-l border-border-strong bg-surface-rail shrink-0 overflow-hidden text-foreground print:hidden"
                 style={{
                     width: isHidden ? 0 : collapsed ? 64 : barWidth,
                     transition: barDragging ? "none" : "width 0.3s ease, margin 0.3s ease",

@@ -498,7 +498,7 @@ export default function Sidebar({ user }: { user?: SidebarUser }) {
 
     return (
         <aside
-            className="dark chrome-surface relative flex h-full flex-col border-r border-border-strong bg-surface-rail shrink-0 overflow-hidden text-foreground"
+            className="dark chrome-surface relative flex h-full flex-col border-r border-border-strong bg-surface-rail shrink-0 overflow-hidden text-foreground print:hidden"
             style={{
                 width: isHidden ? 0 : collapsed ? 64 : sidebarWidth,
                 transition: sidebarDragging ? "none" : "width 0.3s ease, margin 0.3s ease",

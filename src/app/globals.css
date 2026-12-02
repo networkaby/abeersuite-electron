@@ -341,3 +341,29 @@
 /* Floating UI kept usable over an open modal (see src/shared/lib/ui/overDialogs.ts):
    a Radix modal sets body pointer-events:none. */
 [data-over-dialogs] { pointer-events: auto; }
+
+/* Clean A4 printing from Office report pages: drop dark-theme ink/surfaces,
+   expand Radix ScrollArea / TableScrollArea so multi-page tables never clip,
+   and repeat table headers cleanly across pages. */
+@media print {
+  html, body {
+    background: #fff !important;
+    color: #111 !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  [data-slot="scroll-area"],
+  [data-slot="scroll-area-viewport"] {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+  [data-slot="scroll-area-scrollbar"] {
+    display: none !important;
+  }
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+}

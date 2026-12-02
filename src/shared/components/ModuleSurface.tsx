@@ -21,7 +21,7 @@ export default function ModuleSurface({ children }: { children: React.ReactNode 
 
     return (
         <div
-            className="h-full w-full"
+            className="h-full w-full print:h-auto print:!bg-none"
             style={
                 moduleKey
                     ? {

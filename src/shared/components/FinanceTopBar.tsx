@@ -210,7 +210,7 @@ export default function FinanceTopBar({
     const activeModule = getActiveModule(usePathname());
 
     return (
-        <div className="dark chrome-surface flex h-9 shrink-0 items-center gap-0.5 border-b border-border-strong bg-surface-frame px-3 text-foreground">
+        <div className="dark chrome-surface flex h-9 shrink-0 items-center gap-0.5 border-b border-border-strong bg-surface-frame px-3 text-foreground print:hidden">
 
             {/* Sidebar show/hide toggle */}
             <button

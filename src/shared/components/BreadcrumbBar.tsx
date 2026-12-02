@@ -34,7 +34,7 @@ export function BreadcrumbBar({ children, className }: BreadcrumbBarProps) {
     return (
         <div
             className={cn(
-                "shrink-0 border-b border-border-strong bg-surface-raised px-6 py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]",
+                "shrink-0 border-b border-border-strong bg-surface-raised px-6 py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] print:hidden",
                 className,
             )}
             // The wash is mixed into --surface-raised, not the page canvas: this

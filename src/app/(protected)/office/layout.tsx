@@ -49,10 +49,10 @@ export default async function ProtectedLayout({
     return (
         <SessionWrapper session={session}>
             <CurrencySymbolInit symbol={symbol} />
-            <div className="flex h-screen flex-col overflow-hidden bg-background">
+            <div className="flex h-screen flex-col overflow-hidden bg-background print:h-auto print:overflow-visible print:bg-white">
                 {/* Top bar spans full width — not affected by sidebar/buttonbar width */}
                 <FinanceTopBar permissions={user.permissions ?? []} />
-                <div className="flex flex-1 overflow-hidden">
+                <div className="flex flex-1 overflow-hidden print:overflow-visible">
                     <Sidebar user={{
                         id: user.id,
                         name: user.name,
@@ -63,7 +63,7 @@ export default async function ProtectedLayout({
                         roleColor: user.roleColor,
                         avatarUrl: user.avatarUrl,
                     }} />
-                    <main className="flex-1 overflow-hidden">
+                    <main className="flex-1 overflow-hidden print:overflow-visible">
                         <ModuleSurface>{children}</ModuleSurface>
                     </main>
                     <ButtonBar user={{
