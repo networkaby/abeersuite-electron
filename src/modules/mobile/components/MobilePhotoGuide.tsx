@@ -6,6 +6,7 @@ import type { GuideNote, PhotoGuide } from "../lib/photoGuide";
 const STAGE: Record<PhotoGuide["stage"], { label: string; cls: string }> = {
     UNPUBLISHED: { label: "Not started", cls: "bg-muted text-muted-foreground" },
     WAITING: { label: "Waiting for AI", cls: "bg-purple-500/15 text-purple-700 dark:text-purple-300" },
+    TOUCHUP: { label: "Touchup (Part 5)", cls: "bg-purple-500/15 text-purple-700 dark:text-purple-300" },
     DRAFT: { label: "Draft", cls: "bg-blue-500/15 text-blue-700 dark:text-blue-300" },
     ATTENTION: { label: "Attention", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
     READY: { label: "Ready", cls: "bg-teal-500/15 text-teal-700 dark:text-teal-300" },

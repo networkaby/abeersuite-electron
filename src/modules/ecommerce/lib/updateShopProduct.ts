@@ -171,7 +171,7 @@ export async function updateShopProduct(
         // Draft / Ready alongside a field save (the agents, old drafts): the same
         // write as the stage buttons (shopMoves.ts). Attention leaves only by a move.
         if (existing.shopStatus === "ATTENTION" && b.shopStatus && !b.draft) {
-            return { response: NextResponse.json({ error: "Parked in Attention — move it to Start, Draft or Ready." }, { status: 409 }) };
+            return { response: NextResponse.json({ error: "Parked in Attention — move it to Start, Touchup, Draft or Ready." }, { status: 409 }) };
         }
         let status: ShopStatus | undefined = b.shopStatus;
         if (b.draft) {
@@ -186,7 +186,7 @@ export async function updateShopProduct(
         }
         const shopStatus = nextShopStatus(existing.shopStatus, { status, listed: b.isListedInShop });
         // Out of the work stages → the Attention reason has been dealt with.
-        if (existing.shopAttention && shopStatus !== "DRAFT" && shopStatus !== "ATTENTION") {
+        if (existing.shopAttention && shopStatus !== "DRAFT" && shopStatus !== "ATTENTION" && shopStatus !== "TOUCHUP") {
             data.shopAttention = null;
             data.shopAttentionAt = null;
             data.shopAttentionBy = null;

@@ -88,13 +88,17 @@ Keep both answers for the whole run. Each product carries its run records (`prep
 
 ## 0. Pick products and find where each one stands
 
-**Staff choose the work**: they shortlist products with **Start** (Products list, row or bulk, or the product page) — including Attention products they have fixed. Those sit in the **Start** stage (Waiting in DB). So with no products named, take the Waiting list first:
-
+**Staff choose the work**: they shortlist products with **Start** (Waiting in DB) for full prep, or **Touchup** (`stage=touchup`) for **Part 5 · Photos** (e.g. Attention items after adding a new photo that need Part 5 before Draft / Part 4). So with no products named:
+- For **Part 5 · Photos**, take `stage=touchup`:
+```bash
+curl -sS -H "x-api-key: $PRODUCT_COPY_API_KEY" "$PRODUCT_COPY_READ_URL/api/agent/products?stage=touchup&need=all&limit=20"
+```
+- Otherwise, take `stage=waiting`:
 ```bash
 curl -sS -H "x-api-key: $PRODUCT_COPY_API_KEY" "$PRODUCT_COPY_READ_URL/api/agent/products?stage=waiting&need=all&limit=20"
 ```
 
-Waiting is empty → say so and ask the owner (do not fall back to Unpublished on your own). Products named by the owner (`sku=`, `q=`) are taken whatever their stage. Same filters as product-copy's list (`sku=`, `q=`, `stage=`, `limit=`…). Tell the owner the list first, then one at a time. A Waiting product leaves Waiting by itself: Part 1 stopping → Attention, Part 3 → Draft.
+If that list is empty → say so and ask the owner (do not fall back to Unpublished on your own). Products named by the owner (`sku=`, `q=`) are taken whatever their stage. Same filters as product-copy's list (`sku=`, `q=`, `stage=`, `limit=`…). Tell the owner the list first, then one at a time. A Waiting / Touchup product leaves its stage by itself: Part 1 stopping → Attention, Part 3 / Part 5 → Draft.
 
 Read each product:
 
@@ -195,8 +199,9 @@ The server checks the photos itself (owner, 2026-11-18 — a one-photo product w
 - **`must` / `nice`** — **your own list for this product**, not a fixed table: think how the maker and good sellers (Amazon.in, Flipkart, the maker's site) show this kind of item. A mouse: top, side, underside with the sensor. A router: front, back ports, the stand. A cable: both ends close-up, coiled length. A monitor: front, back with ports, the stand, side profile. A small part (screw, fuse): front and a size photo is often enough. Only what a buyer really needs is `must`; the rest is `nice`.
 - **`tags`** — every gallery photo with the kind it shows (`photoKinds` keys; in Part 3 / 5 a page photo you add counts by its page url).
 - **`mainClean`** — photo 1 is the product itself, sharp, **without the box**, with no logo, watermark or text on it (ours too). In a hand, on a shelf, in the box → `false`, with `mainWhy`.
+  - **Sealed blister / card pack (`card`, owner 2026-12-02):** staff cannot break the seal to take the product out. Never ask staff to open it or shoot out of the pack, and never block (`mainClean: false` / `staff` / `stop`). If no clean out-of-box photo exists (from staff or maker's site), use the clean / cut-out blister pack front as photo 1 (`kind: "front"`, `mainClean: true`) and send a non-blocking cyan tip (`POST /api/agent/products/<id>/notes` with `"tip": true`: `"Sealed blister pack - cannot open without breaking the seal; pack front used as main"`).
 
-**Our own stamp is never a problem except on the main photo** (owner, 2026-11-19). Our stamp = the **"NETWORK service" logo**, **our shop address** (Kalaparisad Market, Abhayapuri) and **our barcode / price label** stuck on a box. On every photo **except photo 1**: never a note, never a `staff` line, never a reason to remove or suggest removing, never called a "watermark" or poor quality. On photo 1 it only makes `mainClean: false`. Someone else's logo or watermark is always a problem. When no clean main photo can be had (every box in stock already carries our label), staff tick **temporary pass** on the "Main photo is not a clean product photo" line in AI notes — it then stops blocking and holds whatever reason you word in brackets, until a clean main photo is added. (The old "Can't do" tick in Shop readiness is retired, 2026-11-21; products ticked before still do not block.)
+**Our own stamp never blocks (owner, 2026-12-02).** Our stamp = the **"NETWORK service" logo**, **our shop address** (Kalaparisad Market, Abhayapuri) and **our barcode / price label** stuck on a box or pack. On every photo **except photo 1**: never a note, never a `staff` line, never a reason to remove or suggest removing, never called a "watermark" or poor quality. On **photo 1**: if a clean sticker-free photo exists (from staff or the maker's site), lead with that; if every unit in stock carries our sticker and no clean photo is available, **do not block** (`mainClean: true`, no `staff` / `stop` line) — instead send a non-blocking cyan tip (`POST /api/agent/products/<id>/notes` with `"tip": true`: `"Shop sticker on main photo - replace with a clean photo when available"`). Someone else's logo or watermark is always a problem.
 
 
 The server keeps the list on the product (staff see it under Product image), **never drops a must an earlier part set**, and works out what is missing:

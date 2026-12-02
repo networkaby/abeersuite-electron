@@ -20,6 +20,7 @@ import { DEFAULT_SHOP_PUBLISH_RULES, type ShopPublishRules } from "@/modules/eco
 const STAGE_LOOK: Record<ProductStatus["kind"], { label: string; tone: string }> = {
     unpublished: { label: "New", tone: "border-border bg-muted/40 text-muted-foreground" },
     waiting: { label: "Start", tone: "border-indigo-200 bg-indigo-50 text-indigo-700" },
+    touchup: { label: "Touchup", tone: "border-purple-200 bg-purple-50 text-purple-700" },
     draft: { label: "Draft", tone: "border-sky-200 bg-sky-50 text-sky-700" },
     ready: { label: "Ready", tone: "border-violet-200 bg-violet-50 text-violet-700" },
     live: { label: "Published", tone: "border-emerald-200 bg-emerald-50 text-emerald-700" },

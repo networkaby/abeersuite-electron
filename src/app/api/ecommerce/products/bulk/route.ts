@@ -15,7 +15,7 @@ import { recordStaffMoves, staffName, stagesNow } from "@/modules/ecommerce/lib/
 
 const schema = z.object({
     ids: z.array(z.coerce.number().int().positive()).min(1).max(5000),
-    action: z.enum(["new", "start", "draft", "ready", "publish", "hide", "unhide"]),
+    action: z.enum(["new", "start", "touchup", "draft", "ready", "publish", "hide", "unhide"]),
     reason: z.string().trim().max(500).optional(),
 });
 

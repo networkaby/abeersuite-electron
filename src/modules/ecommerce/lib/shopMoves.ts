@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import { draftOf, prepHistory, type DraftRow, type ShopDraft } from "@/modules/ecommerce/lib/productAdmin";
 import { applyPublished } from "@/modules/ecommerce/lib/applyPublished";
-import { cancelWaiting, startAi } from "@/modules/ecommerce/lib/shopWaiting";
+import { cancelWaiting, queueForAi, startAi } from "@/modules/ecommerce/lib/shopWaiting";
 import { canMove, stageKind, NOT_HIDDEN, STAGE_LABEL, type MoveResult, type ShopMove } from "@/modules/ecommerce/lib/shopStageMoves";
 
 // Stage moves on the server (owner, 2026-11-30) — the product page and the bulk
@@ -21,7 +21,7 @@ import { canMove, stageKind, NOT_HIDDEN, STAGE_LABEL, type MoveResult, type Shop
  */
 export function stageMoveData(row: DraftRow, move: "draft" | "ready", by: string): Prisma.InvProductUpdateInput {
     const info = draftOf(row);
-    const inWork = row.shopStatus === "DRAFT" || row.shopStatus === "ATTENTION" || row.shopStatus === "WAITING";
+    const inWork = row.shopStatus === "DRAFT" || row.shopStatus === "ATTENTION" || row.shopStatus === "WAITING" || row.shopStatus === "TOUCHUP";
     if (move === "draft") {
         const stageBefore = inWork ? info?.stageBefore : row.shopStatus;
         const next: ShopDraft = { ...info, ...(stageBefore && { stageBefore }) };
@@ -54,6 +54,9 @@ export async function moveProducts(ids: number[], move: Exclude<ShopMove, "flag"
     switch (move) {
         case "start":
             await startAi(okIds);
+            break;
+        case "touchup":
+            await queueForAi(okIds, "TOUCHUP");
             break;
         case "new":
             await cancelWaiting(okIds);

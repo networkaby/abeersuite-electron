@@ -10,13 +10,13 @@ import { NOT_HIDDEN } from "@/modules/ecommerce/lib/shopStageMoves";
 // AI clears the Attention flag. Off the shop. The AI run moves it on to Draft or
 // Attention; Remove always sends it to Unpublished (owner, 2026-11-30).
 
-/** Stages a product can be sent to the AI from — any but Waiting itself. */
-const IN_WORK: ShopStatus[] = ["DRAFT", "ATTENTION", "WAITING"];
+/** Stages a product can be sent to the AI from — any but the target queue itself. */
+const IN_WORK: ShopStatus[] = ["DRAFT", "ATTENTION", "WAITING", "TOUCHUP"];
 
-/** Start AI: move to Waiting, remember the stage it came from, clear the Attention flag. */
-export async function startAi(ids: number[]): Promise<{ queued: number; published: string[] }> {
+/** Queue products into Waiting (Start) or Touchup (Part 5): remember stageBefore, clear the Attention flag. */
+export async function queueForAi(ids: number[], target: "WAITING" | "TOUCHUP" = "WAITING"): Promise<{ queued: number; published: string[] }> {
     const rows = await prismaWhereSaved().invProduct.findMany({
-        where: { id: { in: ids }, shopStatus: { not: "WAITING" } },
+        where: { id: { in: ids }, shopStatus: { not: target } },
         select: { id: true, name: true, shopStatus: true, shopDraftJson: true, shopAttention: true, shopAttentionAt: true },
     });
     await prisma.$transaction(
@@ -28,7 +28,7 @@ export async function startAi(ids: number[]): Promise<{ queued: number; publishe
             return prisma.invProduct.update({
                 where: { id: r.id },
                 data: {
-                    shopStatus: "WAITING",
+                    shopStatus: target,
                     isListedInShop: false,
                     ...NOT_HIDDEN,
                     shopDraftJson: next as unknown as Prisma.InputJsonValue,
@@ -44,10 +44,13 @@ export async function startAi(ids: number[]): Promise<{ queued: number; publishe
     return { queued: rows.length, published: rows.filter((r) => r.shopStatus === "PUBLISHED").map((r) => r.name) };
 }
 
-/** Remove from Waiting: always to Unpublished, whatever stage it came from (owner, 2026-11-30). */
+/** Start AI: move to Waiting, remember the stage it came from, clear the Attention flag. */
+export const startAi = (ids: number[]) => queueForAi(ids, "WAITING");
+
+/** Remove from Waiting / Touchup: always to Unpublished, whatever stage it came from (owner, 2026-11-30). */
 export async function cancelWaiting(ids: number[]): Promise<{ removed: number; moved: { id: number; shopStatus: ShopStatus }[] }> {
     const rows = await prismaWhereSaved().invProduct.findMany({
-        where: { id: { in: ids }, shopStatus: "WAITING" },
+        where: { id: { in: ids }, shopStatus: { in: ["WAITING", "TOUCHUP"] } },
         select: { id: true, shopDraftJson: true },
     });
     await prisma.$transaction(

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { AlertTriangle, Eye, EyeOff, Hourglass } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, Hourglass, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -17,6 +17,7 @@ import { MOVE_TITLE, MOVE_TONE, moveLabel, type MoveResult, type MoveSlot, type 
 
 const ICON: Partial<Record<ShopMove, ReactNode>> = {
     start: <Hourglass className="size-4" />,
+    touchup: <Wand2 className="size-4" />,
     hide: <EyeOff className="size-4" />,
     unhide: <Eye className="size-4" />,
     flag: <AlertTriangle className="size-4" />,
@@ -49,6 +50,7 @@ export function StageMoveButtons({ slots, kind, slot, disabled, onMove }: {
 const DONE: Record<Exclude<ShopMove, "flag">, (r: MoveResult) => string> = {
     new: (r) => `${r.moved} back to New`,
     start: (r) => `${r.moved} sent to Start — the next AI run picks them up`,
+    touchup: (r) => `${r.moved} sent to Touchup — Part 5 will fix the photos`,
     draft: (r) => `${r.moved} moved to Draft`,
     ready: (r) => `${r.moved} moved to Ready — publish when the time is right`,
     publish: (r) => `${r.published ?? 0} live${r.pending ? ` · ${r.pending} pending (live once Shop readiness is met)` : ""}`,

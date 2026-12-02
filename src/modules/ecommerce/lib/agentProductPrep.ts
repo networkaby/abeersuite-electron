@@ -10,7 +10,7 @@ import type { ProductCopy } from "@/modules/ecommerce/lib/aiProductCopy";
 import { aiRuns, attentionAgain, blocks, draftOf, nextStep, noteItems, openText, photoCopy, problemKey, raisedLine, raiseProblems, trimRuns, withClosed, withProblems, type PrepProblem, type PrepRun, type RaisedProblem, type ShopDraft } from "@/modules/ecommerce/lib/productAdmin";
 import type { ShopStatus } from "@/generated/prisma/enums";
 import { updateShopProduct, type ShopProductPatch } from "@/modules/ecommerce/lib/updateShopProduct";
-import { startAi } from "@/modules/ecommerce/lib/shopWaiting";
+import { queueForAi, startAi } from "@/modules/ecommerce/lib/shopWaiting";
 import { parkInAttention } from "@/modules/ecommerce/lib/shopAttention";
 import { arrangeFrom, checkWrittenCopy, writtenCopySchema } from "@/modules/ecommerce/lib/aiVerifiedCopy";
 import { readGivenPages, type PageRead, type PageSearch } from "@/modules/ecommerce/lib/aiPageReader";
@@ -62,7 +62,7 @@ const lastRun = (part: number, result: string) =>
 // stage, Published too. Part 4 → Ready, never straight to Published, until the AI
 // has earned that trust (owner, 2026-11-19).
 
-export const THEN_STAGES = ["same", "waiting", "draft", "ready", "attention"] as const;
+export const THEN_STAGES = ["same", "waiting", "touchup", "draft", "ready", "attention"] as const;
 type Then = (typeof THEN_STAGES)[number];
 const thenSchema = z.enum(THEN_STAGES).optional();
 /** What staff do after fixing, written at the end of every Attention reason. */
@@ -155,6 +155,7 @@ async function leaveAt(id: number, to: Then, patch: ShopProductPatch, extra?: (i
     // Draft with nothing left for staff: the old Attention reason is done with.
     else if (to === "draft") await prisma.invProduct.update({ where: { id }, data: { shopAttention: null, shopAttentionAt: null, shopAttentionBy: null } });
     else if (to === "waiting") await startAi([id]);
+    else if (to === "touchup") await queueForAi([id], "TOUCHUP");
     return (await prismaWhereSaved().invProduct.findUniqueOrThrow({ where: { id }, select: { shopStatus: true } })).shopStatus;
 }
 

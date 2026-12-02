@@ -270,6 +270,9 @@ enum ShopStatus {
   /// an Attention one back once fixed — and the product-prep run takes them from
   /// here to Draft (or Attention). Off the shop; Remove goes back to stageBefore.
   WAITING
+  /// Queued for Part 5 photo touchup (owner, 2026-12-02): e.g. Attention items
+  /// after adding a new photo that need Part 5 before going to Draft / Part 4.
+  TOUCHUP
   /// Being worked on, off the shop (owner, 2026-11-10: a stage again, one copy).
   DRAFT
   /// Parked: work blocked until something is checked by hand (owner, 2026-11-11:

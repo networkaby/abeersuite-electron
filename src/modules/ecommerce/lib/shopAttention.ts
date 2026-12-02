@@ -31,7 +31,7 @@ export async function parkInAttention(
     await prisma.$transaction(
         ok.map((r) => {
             const info = draftOf(r);
-            const stageBefore = r.shopStatus === "DRAFT" || r.shopStatus === "ATTENTION" || r.shopStatus === "WAITING" ? info?.stageBefore : r.shopStatus;
+            const stageBefore = r.shopStatus === "DRAFT" || r.shopStatus === "ATTENTION" || r.shopStatus === "WAITING" || r.shopStatus === "TOUCHUP" ? info?.stageBefore : r.shopStatus;
             const next: ShopDraft = raiseProblems({ ...info, ...(stageBefore && { stageBefore }) }, raise.problems, { replaces: raise.replaces, by });
             return prisma.invProduct.update({
                 where: { id: r.id },

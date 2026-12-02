@@ -50,8 +50,9 @@ const NOT_SEEN = Symbol("not seen");
 const STAGE_NOTE: Record<StageKind, string> = {
     unpublished: "New — not worked on yet. Add photos and weight, then Start.",
     waiting: "Start — shortlisted for the AI run, not in the shop.",
+    touchup: "Touchup — queued for Part 5 photo touchup, not in the shop.",
     draft: "Draft — being worked on, not in the shop.",
-    attention: "Attention — parked until it is checked, not in the shop. Fixed? Start, Draft or Ready.",
+    attention: "Attention — parked until it is checked, not in the shop. Fixed? Start, Touchup, Draft or Ready.",
     ready: "Ready — complete, waiting to be published.",
     live: "Published — live in the shop.",
     pending: "Pending — published but off the shop.",

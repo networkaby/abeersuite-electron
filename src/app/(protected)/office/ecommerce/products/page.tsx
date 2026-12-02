@@ -48,7 +48,7 @@ import {
     AlertTriangle,
     ChevronRight,
     ExternalLink,
-    // Sparkles — back with Write with AI
+    Wand2,
     Hourglass,
     // SlidersHorizontal,
 } from "lucide-react";
@@ -75,14 +75,14 @@ const PAGE_SIZE = 25;
  *  Waiting = shortlisted for the AI run (Start AI); the run moves it to Draft / Attention (owner, 2026-11-17). */
 // "aside" = has a problem staff set aside ("can't fix now", owner 2026-11-20) — beside any stage.
 type TabKey = "all" | ProductStatus["kind"] | "aside";
-const TAB_KEYS: TabKey[] = ["all", "unpublished", "waiting", "draft", "ready", "live", "pending", "attention", "aside"];
-const TAB_LABEL: Record<TabKey, string> = { all: "All", unpublished: "New", waiting: "Start", draft: "Draft", ready: "Ready", live: "Published", pending: "Pending", attention: "Attention", aside: "Temporary pass" };
+const TAB_KEYS: TabKey[] = ["all", "unpublished", "waiting", "touchup", "draft", "ready", "live", "pending", "attention", "aside"];
+const TAB_LABEL: Record<TabKey, string> = { all: "All", unpublished: "New", waiting: "Start", touchup: "Touchup", draft: "Draft", ready: "Ready", live: "Published", pending: "Pending", attention: "Attention", aside: "Temporary pass" };
 // The stage bar (owner, 2026-11-21): main flow drawn as numbered arrows, side tabs apart,
 // and one line under the bar telling staff what to do here and what moves it on.
 // Wording only — how a product moves is unchanged.
 const STAGE_FLOW: TabKey[] = ["unpublished", "waiting", "draft", "ready", "live"];
 // Pending sits inside the Published arrow as a chip (owner, 2026-11-22: "Pending is inside Published").
-const SIDE_TABS: TabKey[] = ["attention", "aside"];
+const SIDE_TABS: TabKey[] = ["touchup", "attention", "aside"];
 // The stage bar's own, louder shades (owner, 2026-11-22: "make them loud to be visible").
 const BAR_TONE: Partial<Record<TabKey, string>> = {
     unpublished: "bg-stone-300 text-stone-900 dark:bg-stone-600 dark:text-white",
@@ -98,6 +98,7 @@ const STAGE_TONE: Partial<Record<TabKey, string>> = {
     ready: "bg-sky-300 text-sky-950 dark:bg-sky-800 dark:text-sky-50",
     live: "bg-green-200 text-green-900 dark:bg-green-900 dark:text-green-100",
     pending: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
+    touchup: "bg-purple-100 text-purple-900 dark:bg-purple-950 dark:text-purple-100",
     attention: "bg-red-600 text-white dark:bg-red-700 dark:text-white", // danger (owner, 2026-11-22)
     aside: "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200",
 };
@@ -110,7 +111,8 @@ const STAGE_HINT: Partial<Record<TabKey, [string, string]>> = {
     ready: ["Stage 3 — verified, waiting.", "Press Publish to put it on the shop."],
     live: ["Live on the shop.", "Nothing to do."],
     pending: ["Published but off the shop — a publish rule is missing, or staff hid it.", "Fix what it says (or Unhide), then Re-check pending."],
-    attention: ["Parked for a hand check.", "Fix it, then Start, Draft or Ready."],
+    touchup: ["Stage 5 — queued for Part 5 photo touchup.", "Run Part 5; when done it moves to Draft."],
+    attention: ["Parked for a hand check.", "Fix it, then Start, Touchup, Draft or Ready."],
     aside: ["Problem set aside for now.", "Comes back when the pass is removed."],
 };
 // Persist the list view (page / filters / scroll) per browser tab so leaving for
@@ -201,6 +203,10 @@ function StageBadge({ status }: { status: ProductStatus }) {
         <Badge variant="outline" className="gap-1 border-indigo-200 bg-indigo-50 text-indigo-700" title="In Start — shortlisted for the AI run, not in the shop">
             <Hourglass className="size-3" /> Start
         </Badge>
+    ) : status.kind === "touchup" ? (
+        <Badge variant="outline" className="gap-1 border-purple-200 bg-purple-50 text-purple-700" title="In Touchup — queued for Part 5 photo touchup, not in the shop">
+            <Wand2 className="size-3" /> Touchup
+        </Badge>
     ) : status.kind === "draft" ? (
         <Badge variant="outline" className="gap-1 border-sky-200 bg-sky-50 text-sky-700" title="Being worked on — not in the shop">
             <CircleDashed className="size-3" /> Draft
@@ -289,7 +295,7 @@ export default function EcommerceProductsPage() {
     // One status per product, shared by the tab counts, the tab filter and the rows.
     const statusOf = useMemo(() => new Map(products.map((p) => [p.id, productStatus(p, rules)])), [products, rules]);
     const counts = useMemo(() => {
-        const c: Record<TabKey, number> = { all: products.length, unpublished: 0, waiting: 0, draft: 0, ready: 0, live: 0, pending: 0, attention: 0, aside: 0 };
+        const c: Record<TabKey, number> = { all: products.length, unpublished: 0, waiting: 0, touchup: 0, draft: 0, ready: 0, live: 0, pending: 0, attention: 0, aside: 0 };
         for (const st of statusOf.values()) c[st.kind]++;
         c.aside = products.filter((p) => p.hasAsideProblems).length;
         return c;
@@ -736,6 +742,8 @@ export default function EcommerceProductsPage() {
                                                                 ? <span className="flex flex-col gap-1"><span>{STAGE_LINE[status.kind] ?? ""}</span><ProblemLines problems={p.problems} full /></span>
                                                                 : status.kind === "waiting"
                                                                 ? "Start — shortlisted for the AI run, not in the shop. The run moves it to Draft (or Attention); Remove puts it back."
+                                                                : status.kind === "touchup"
+                                                                ? "Touchup — queued for Part 5 photo touchup, not in the shop. Moves to Draft (or Attention) when done."
                                                                 : status.kind === "draft"
                                                                 ? `Draft — being worked on, not in the shop.${p.shopAttention ? ` Was parked for: ${p.shopAttention}` : ""}`
                                                                 : status.kind === "live"
@@ -834,7 +842,7 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
 /** A short stage line above set-aside problems on a product that is not in Attention. */
 const STAGE_LINE: Partial<Record<ProductStatus["kind"], string>> = {
     live: "Published — live on the storefront", ready: "Ready — waiting to be published", draft: "Draft — being worked on, not in the shop",
-    pending: "Pending — waits for a publish rule", unpublished: "New — not worked on yet", waiting: "Start — shortlisted for the AI run",
+    pending: "Pending — waits for a publish rule", unpublished: "New — not worked on yet", waiting: "Start — shortlisted for the AI run", touchup: "Touchup — queued for Part 5 photo touchup",
 };
 
 /** Attention, expanded: who parked it, the problems (numbered, coloured), then the small print. */
@@ -852,7 +860,7 @@ function AttentionDetail({ p }: { p: ShopProductAdmin }) {
                     {rest.map((l) => <span key={l}>{l.replace(/\.\.$/, ".")}</span>)}
                 </span>
             )}
-            <span className="text-[11px] text-muted-foreground">Off the shop — fix it, then Start, Draft or Ready.</span>
+            <span className="text-[11px] text-muted-foreground">Off the shop — fix it, then Start, Touchup, Draft or Ready.</span>
         </span>
     );
 }

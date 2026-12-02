@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     try {
         const by = await staffName(mod.user.id);
         const before = await stagesNow(data.ids);
-        const out = await parkInAttention(data.ids, { problems: [] }, by, ["WAITING", "DRAFT", "READY", "PUBLISHED"]);
+        const out = await parkInAttention(data.ids, { problems: [] }, by, ["WAITING", "TOUCHUP", "DRAFT", "READY", "PUBLISHED"]);
         const after = await stagesNow(data.ids);
         const parked = [...after].filter(([id, s]) => s === "ATTENTION" && before.get(id) !== "ATTENTION").map(([id]) => id);
         // As a {…} item it is one open problem like any other: it has a tick, the AI sees it, staff edit it in the note.

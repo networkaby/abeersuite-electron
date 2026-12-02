@@ -12,7 +12,7 @@ export type ActiveFilter = "all" | "active" | "inactive";
 /** Shop stage (owner, 2026-11-07); "pending" = published but a publish rule unmet. */
 /** Stage filter — Draft is a stage like the others (owner, 2026-11-10). */
 /** "attention" = a Draft parked until a manual check is done (owner, 2026-11-11). */
-export type StatusFilter = "all" | "unpublished" | "waiting" | "draft" | "ready" | "live" | "pending" | "attention";
+export type StatusFilter = "all" | "unpublished" | "waiting" | "touchup" | "draft" | "ready" | "live" | "pending" | "attention";
 // Photos = a mode + a number: "eq:4" exactly 4, "ge:2" at least 2, "le:3" at most 3
 // (owner, 2026-11-29). Older saved values ("none", "one", "has", "u4", "6") still read.
 export type PhotoOp = "eq" | "ge" | "le";
@@ -97,13 +97,14 @@ export function productStatus(p: ShopProductAdmin, rules: ShopPublishRules): Pro
     }
     if (p.shopStatus === "ATTENTION") return { kind: "attention", missing: q.missing };
     if (p.shopStatus === "WAITING") return { kind: "waiting", missing: q.missing };
+    if (p.shopStatus === "TOUCHUP") return { kind: "touchup", missing: q.missing };
     if (p.shopStatus === "UNPUBLISHED") return { kind: "unpublished", missing: q.missing };
     if (p.shopStatus === "DRAFT") return { kind: "draft", missing: q.missing };
     if (p.shopStatus === "READY") return { kind: "ready", missing: q.missing };
     return p.isListedInShop && q.qualified ? { kind: "live", missing: [] } : { kind: "pending", missing: q.missing };
 }
 
-const STAGES: string[] = ["unpublished", "waiting", "draft", "ready", "live", "pending", "attention"] satisfies ProductStatus["kind"][];
+const STAGES: string[] = ["unpublished", "waiting", "touchup", "draft", "ready", "live", "pending", "attention"] satisfies ProductStatus["kind"][];
 
 /** Gallery photos, or 1 when only the main image is set — the same rule the shop-ready check uses. */
 export const productPhotoCount = (p: ShopProductAdmin) => p.galleryUrls.length || (p.imageUrl ? 1 : 0);
