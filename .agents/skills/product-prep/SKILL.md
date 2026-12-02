@@ -68,12 +68,17 @@ Every **GET** (reading a product, a list, a photo) goes to `$PRODUCT_COPY_READ_U
 - `401` → wrong key or the card is off for that server — stop and tell the owner.
 - Why: reading from `localhost:786` keeps reads off Supabase egress and Vercel CPU; only the writes go to the server that owns them.
 
-## Start: ask two things first
+## Start: defaults (and options)
 
-Before anything else, ask the owner **both** questions in one message, unless the request already answers them:
+When the owner runs `/product-prep` without specifying mode, part, or SKUs, **do not stop and ask** — use the defaults straight away (owner, 2026-12-02):
+- **Default mode:** **Counter** (running in the cloud / claude.ai → always **Cloud**).
+- **Default part:** **Full run** (no description → Parts 1 + 2 + 3; has description → Parts 1 + 5).
+- **Default list:** **Start (`waiting`)** tab.
 
-1. **Which mode?** — cloud · local · smart local · office · counter (Setup above). Running in the cloud → do not ask, it is always **cloud**.
-2. **Which part?**
+If the owner specifies a different mode, part, stage, or SKUs, follow their instruction:
+
+1. **Mode** — cloud · local · smart local · office · counter (Setup above). Running in the cloud → always **cloud**.
+2. **Part**
    - **Follow next step** (owner says "follow next step" / "follow AI notes") — each product runs exactly `prep.nextStep`: `{ text, skill?, part? }`, the same "Next:" line staff see at the end of AI notes. `skill` + `part` → run that skill's part only. No `skill` → it is a staff step (Start, Save as draft / ready, Publish, add photos) — skip it and name it in the report with its `text`.
    - **Follow Part 4** — each product runs the part its last Part 4 suggested (`prep.next`: 5 → Parts 1 + 5, 3 → Part 3, 1 → full run from Part 1). No suggestion on a product → skip it and name it in the report.
    - **Full run** (the usual) — one call per product, its path chosen by the product ("Two paths" below): no description → Parts 1 + 2 + 3; has one → Parts 1 + 5.
@@ -88,11 +93,13 @@ Keep both answers for the whole run. Each product carries its run records (`prep
 
 ## 0. Pick products and find where each one stands
 
-**Staff choose the work**: they shortlist products with **Start** (Waiting in DB) for full prep, or **Touchup** (`stage=touchup`) for **Part 5 · Photos** (e.g. Attention items after adding a new photo that need Part 5 before Draft / Part 4). So with no products named:
-- For **Part 5 · Photos**, take `stage=touchup`:
+**Staff choose the work**: they shortlist products with **Start** (Waiting in DB) for full prep, or **Touchup** (`stage=touchup`) for **Part 5 · Photos** (Part 5 alone, Part 5 + Part 6, or Parts 1 + 5). So with no products or stage named:
+- For **Part 5** (including `part 5` with `part 6` or `part 1`), take `stage=touchup`:
+
 ```bash
 curl -sS -H "x-api-key: $PRODUCT_COPY_API_KEY" "$PRODUCT_COPY_READ_URL/api/agent/products?stage=touchup&need=all&limit=20"
 ```
+
 - Otherwise, take `stage=waiting`:
 ```bash
 curl -sS -H "x-api-key: $PRODUCT_COPY_API_KEY" "$PRODUCT_COPY_READ_URL/api/agent/products?stage=waiting&need=all&limit=20"

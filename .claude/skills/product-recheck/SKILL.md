@@ -36,9 +36,9 @@ Every **GET** (reading a product, a list, a photo) goes to `$PRODUCT_COPY_READ_U
 - `401` → wrong key or the card is off for that server — stop and tell the owner.
 - Why: reading from `localhost:786` keeps reads off Supabase egress and Vercel CPU; only the writes go to the server that owns them.
 
-## Start: ask the mode first
+## Start: defaults (and options)
 
-Before anything else, ask the owner **which mode** — cloud · local · smart local · office · counter (Setup above) — unless the request already says. Running in the cloud → do not ask, it is always **cloud**. This skill is Part 4 only — it never changes the product's data; it only moves it: verified → **Ready** (never Published directly yet), any problem → **Attention**. When the owner says where a verified product should go, send `then` (`same` · `draft` · `ready` · `waiting`). For Parts 1–3, or **Part 5 (photos — runs with Part 1, no search, no text)** when only the photos need work, say so and switch to **product-prep**. When the owner says **"part 6"**, product-prep runs this same check right after its prep parts; that is only on the owner's word — this separate run is the usual way.
+When the owner runs `/product-recheck` without mentioning a mode, **do not stop and ask** — default to **Counter** mode straight away (running in the cloud / claude.ai → always **Cloud**). If the owner names a different mode (cloud · local · smart local · office · counter), use that. This skill is Part 4 only — it never changes the product's data; it only moves it: verified → **Ready** (never Published directly yet), any problem → **Attention**. When the owner says where a verified product should go, send `then` (`same` · `draft` · `ready` · `waiting`). For Parts 1–3, or **Part 5 (photos — runs with Part 1, no search, no text)** when only the photos need work, say so and switch to **product-prep**. When the owner says **"part 6"**, product-prep runs this same check right after its prep parts; that is only on the owner's word — this separate run is the usual way.
 
 ## 1. Pick
 
