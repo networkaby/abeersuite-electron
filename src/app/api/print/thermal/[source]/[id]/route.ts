@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { requireAuth } from "@/shared/lib/auth/permissions";
 import { buildVoucherBridgePayload, type VoucherReceiptSource } from "@/modules/accountancy/lib/voucherReceiptSample";
+import { loadLadderSlipPayload } from "@/modules/accountancy/lib/invoicePrintData";
 
 // GET /api/print/thermal/[source]/[id] — the bridge payload for a silent
 // thermal print of any Day-Book voucher (inv · gl · je), so the 3-dot
@@ -10,7 +11,12 @@ import { buildVoucherBridgePayload, type VoucherReceiptSource } from "@/modules/
 // pages render (buildVoucherBridgePayload, voucherReceiptSample.ts). The
 // template is thermal-resolved here, so the paper obeys the Thermal toggles.
 //
+// A POS / ONLINE_INVOICE bill is the exception: it reprints as the POS ladder
+// slip (`print/pos` — Gross, discounts, You saved), the one the counter printed
+// at sale time, built by the same loadInvoicePrint as /receipt/invoice/[id].
+//
 // Response: { cmd: "print/voucher", payload: { kind, title, sample, template } }
+//        or { cmd: "print/pos",     payload: <PosScreen's slip shape> }
 
 const SOURCES = new Set<VoucherReceiptSource>(["inv", "gl", "je"]);
 
@@ -22,6 +28,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ sou
     const rawId = Number(id);
     if (!SOURCES.has(source as VoucherReceiptSource) || !Number.isFinite(rawId)) {
         return NextResponse.json({ error: "Unknown voucher" }, { status: 404 });
+    }
+
+    if (source === "inv") {
+        const posSlip = await loadLadderSlipPayload(rawId);
+        if (posSlip) return NextResponse.json({ cmd: "print/pos", payload: posSlip });
     }
 
     const payload = await buildVoucherBridgePayload(source as VoucherReceiptSource, rawId);

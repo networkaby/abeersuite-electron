@@ -35,10 +35,12 @@ import { loadBillSettlementPrint } from "@/modules/accountancy/lib/billSettlemen
 // (`ReceiptPreview` → A4 / Thermal) consumes. This is what lets the Day Book
 // 3-dot menu print every voucher kind — not just POS sales — through one path.
 //
-// The POS sale keeps its own rich page (/receipt/invoice?kind=POS, the price
-// ladder). This builder powers the generic /receipt/voucher/[source]/[id] route
-// and every silent thermal print (buildVoucherBridgePayload) — so a Receipt or
-// Payment, from any button, is one slip on its print template.
+// The POS / ONLINE_INVOICE sale keeps its own rich slip (the price ladder) —
+// loadInvoicePrint (invoicePrintData.ts) builds it for /receipt/invoice and for
+// its silent thermal reprint. This builder powers the generic
+// /receipt/voucher/[source]/[id] route and every other silent thermal print
+// (buildVoucherBridgePayload) — so a Receipt or Payment, from any button, is
+// one slip on its print template.
 
 export type VoucherReceiptSource = "inv" | "gl" | "je";
 
