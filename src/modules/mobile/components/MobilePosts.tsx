@@ -12,7 +12,15 @@ import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
 
 /** The staff Android app's share add-on (phone-app, NsSharePlugin.java) — absent in a browser. */
 type NativeShare = {
-    share: (o: { text: string; data?: string; mimeType?: string; fileName?: string; packages?: string[] }) => Promise<void>;
+    share: (o: {
+        text: string;
+        /** Every file in order — app 2.3.2+; an older app ignores it and shares `data`. */
+        files?: { data: string; mimeType: string; fileName: string }[];
+        data?: string;
+        mimeType?: string;
+        fileName?: string;
+        packages?: string[];
+    }) => Promise<void>;
 };
 const nativeShare = (): NativeShare | null =>
     (window as { Capacitor?: { Plugins?: { NsShare?: NativeShare } } }).Capacitor?.Plugins?.NsShare ?? null;
@@ -69,10 +77,13 @@ export default function MobilePosts() {
             await navigator.clipboard?.writeText(text).catch(() => {});
             const native = nativeShare();
             if (native) {
-                // The app's share add-on takes one file: the copy's first photo.
-                const first = cp.photos[0];
-                const file = first ? await fileBase64(post.id, first.key) : null;
-                await native.share({ text, data: file?.data, mimeType: file?.type ?? first?.type, fileName: first?.name ?? "post", packages: [...WHATSAPP_PACKAGES] });
+                // Every photo of the copy, in order (app 2.3.2+ sends them together). The
+                // first also goes as `data`, which an older app reads — it shares that one.
+                const read = await Promise.all(cp.photos.map(async (f) => ({ f, file: await fileBase64(post.id, f.key) })));
+                const files = read.filter((x) => x.file).map(({ f, file }) => ({ data: file!.data, mimeType: file!.type || f.type, fileName: f.name }));
+                const first = files[0];
+                await native.share({ text, files, data: first?.data, mimeType: first?.mimeType, fileName: first?.fileName ?? "post", packages: [...WHATSAPP_PACKAGES] });
+                if (files.length > 1) toast.message("Caption copied — paste it on the first photo in WhatsApp");
                 return;
             }
             // Phone Chrome (no app): the browser's own share sheet, every photo of the copy.
@@ -188,7 +199,8 @@ export default function MobilePosts() {
                                                         </button>
                                                     </div>
                                                     <p className="text-xs text-muted-foreground">
-                                                        In WhatsApp pick {c === "WA_STATUS" ? "My status" : "our Channel"} and send. Then come back and press Done.
+                                                        In WhatsApp pick {c === "WA_STATUS" ? "My status" : "our Channel"} and send
+                                                        {channelPost(p, c).photos.length > 1 ? " (all photos go together; paste the caption on the first)" : ""}. Then come back and press Done.
                                                     </p>
                                                 </div>
                                             );
