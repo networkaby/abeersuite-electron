@@ -28,13 +28,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { LEGAL_LINKS } from "@/shared/lib/legal/legalContent";
 import UserAvatar from "@/shared/components/UserAvatar";
-import { PORTAL_NAV_ITEMS } from "@/modules/external/portal/portalNav";
+import { portalNavItems } from "@/modules/external/portal/portalNav";
 import PortalShopButton from "@/modules/external/portal/PortalShopButton";
 import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
 import { usePortalAccountStore } from "@/store/external/portalAccountStore";
 
 type PortalAppShellProps = {
     children: React.ReactNode;
+    /** Loyalty programme on — My Wallet is listed only then. */
+    loyaltyOn: boolean;
 };
 
 
@@ -57,7 +59,7 @@ function isPortalAuthPage(pathname: string) {
     return PORTAL_AUTH_PAGES.includes(pathname);
 }
 
-function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+function Sidebar({ pathname, loyaltyOn, onNavigate }: { pathname: string; loyaltyOn: boolean; onNavigate?: () => void }) {
     return (
         <div className="flex h-full flex-col">
             <div className="border-b border-border/70 px-4 py-4">
@@ -65,7 +67,7 @@ function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
                 <p className="text-xs text-muted-foreground">Everything in one place</p>
             </div>
             <nav className="flex-1 space-y-1 p-3">
-                {PORTAL_NAV_ITEMS.map((item) => {
+                {portalNavItems(loyaltyOn).map((item) => {
                     const active = isActive(pathname, item.href);
                     const Icon = item.icon;
                     return (
@@ -108,7 +110,7 @@ function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
     );
 }
 
-export default function PortalAppShell({ children }: PortalAppShellProps) {
+export default function PortalAppShell({ children, loyaltyOn }: PortalAppShellProps) {
     const pathname = usePathname();
     const { data: session, status } = useSession();
     const [open, setOpen] = useState(false);
@@ -178,7 +180,7 @@ export default function PortalAppShell({ children }: PortalAppShellProps) {
             <div className="mx-auto flex max-w-7xl">
                 {isCustomer ? (
                     <aside className="hidden h-[calc(100vh-56px)] w-64 shrink-0 border-r border-border/70 md:block md:sticky md:top-14">
-                        <Sidebar pathname={pathname} />
+                        <Sidebar pathname={pathname} loyaltyOn={loyaltyOn} />
                     </aside>
                 ) : null}
                 <main className={`min-w-0 flex-1 ${isCustomer ? "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}>{children}</main>
@@ -230,7 +232,7 @@ export default function PortalAppShell({ children }: PortalAppShellProps) {
                                 <X className="size-4" />
                             </Button>
                         </div>
-                        <Sidebar pathname={pathname} onNavigate={() => setOpen(false)} />
+                        <Sidebar pathname={pathname} loyaltyOn={loyaltyOn} onNavigate={() => setOpen(false)} />
                     </aside>
                 </div>
             ) : null}

@@ -6,7 +6,8 @@ import PortalWalletView from "@/modules/external/portal/PortalWalletView";
 import { loadPortalWallet } from "@/modules/external/portal/portalWallet";
 import { resolveActivePortalAccount } from "@/shared/lib/auth/portalActiveAccount";
 
-/** My Wallet — reward points and gift cards of the profile in use (portalWallet.ts). */
+/** My Wallet — reward points and gift cards of the profile in use (portalWallet.ts).
+ *  Loyalty switched off → the screen is unlisted and sends back to the portal home. */
 export default async function PortalWalletPage() {
     const session = await auth();
     const user = session?.user as { kind?: string; customerId?: string } | undefined;
@@ -15,6 +16,7 @@ export default async function PortalWalletPage() {
     const context = await resolveActivePortalAccount(customerId);
     if (!context) redirect("/portal");
     const wallet = await loadPortalWallet(context.active.accountId);
+    if (!wallet.loyaltyOn) redirect("/portal");
 
     return (
         <main className="px-3 py-4 sm:px-4 sm:py-6 md:px-6 md:py-8">

@@ -14,3 +14,7 @@ export const PORTAL_NAV_ITEMS = [
     { href: "/portal/profile", label: "My Profile", icon: UserRound },
     { href: "/portal/addresses", label: "Addresses", icon: MapPin },
 ] as const;
+
+/** The list a customer sees: My Wallet only while the loyalty programme is on
+ *  (`loadLoyaltyOn()` in portalWallet.ts). */
+export const portalNavItems = (loyaltyOn: boolean) => PORTAL_NAV_ITEMS.filter((i) => loyaltyOn || i.href !== "/portal/wallet");

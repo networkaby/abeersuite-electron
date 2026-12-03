@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { Card, CardContent } from "@/components/ui/card";
 import PortalPushCard from "@/modules/external/pwa/PortalPushCard";
+import { loadLoyaltyOn } from "@/modules/external/portal/portalWallet";
 import {
     ArrowRight,
     Heart,
@@ -25,6 +26,7 @@ export default async function PortalHomePage() {
     const user = session?.user as { kind?: string; name?: string } | undefined;
     if (user?.kind !== "customer") redirect("/login");
     const name = user.name ?? "Customer";
+    const loyaltyOn = await loadLoyaltyOn();
 
     return (
         <main className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-10 lg:py-12 space-y-4 sm:space-y-6">
@@ -37,7 +39,7 @@ export default async function PortalHomePage() {
                 <PortalCard href="/portal/repairs" icon={Ticket} title="My Repairs" desc="Follow service and repair progress." />
                 <PortalCard href="/portal/social" icon={Users} title="Social" desc="Join and connect with the customer network." />
                 <PortalCard href="/portal/coupons" icon={Percent} title="My Coupons" desc="View available discount offers." />
-                <PortalCard href="/portal/wallet" icon={Wallet} title="My Wallet" desc="Check wallet balance and transactions." />
+                {loyaltyOn && <PortalCard href="/portal/wallet" icon={Wallet} title="My Wallet" desc="Check wallet balance and transactions." />}
                 <PortalCard href="/portal/wishlist" icon={Heart} title="Wishlist" desc="Saved items ready to buy." />
                 <PortalCard href="/portal/profile" icon={UserRound} title="My Profile" desc="Photo, details, contacts and the profile you shop with." />
                 <PortalCard href="/portal/addresses" icon={MapPin} title="Addresses" desc="Where we deliver — add, edit, pick at checkout." />

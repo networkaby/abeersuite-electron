@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import MobileHeader from "@/modules/mobile/components/MobileHeader";
 import AppSignOutButton from "@/modules/external/shopApp/AppSignOutButton";
 import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
-import { PORTAL_NAV_ITEMS } from "@/modules/external/portal/portalNav";
+import { portalNavItems } from "@/modules/external/portal/portalNav";
 import { loadLoyaltyOn } from "@/modules/external/portal/portalWallet";
 import { APP, appLoginPath } from "@/modules/external/shopApp/appPaths";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
@@ -19,8 +19,6 @@ const CARD = "overflow-hidden rounded-2xl border border-border/70 bg-background 
 
 /** Every portal screen has an app screen of the same name: /portal/bills → /m-shop-app/bills. */
 const appHref = (portalHref: string) => `${APP}${portalHref.slice("/portal".length)}`;
-/** My Wallet shows only while the loyalty programme is on. */
-const screensFor = (loyaltyOn: boolean) => PORTAL_NAV_ITEMS.filter((i) => i.href !== "/portal" && (loyaltyOn || i.href !== "/portal/wallet"));
 /** The four most used, as tiles on top (as in Flipkart); the rest as a list. */
 const TILES = ["/portal/orders", "/portal/bills", "/portal/repairs", "/portal/wishlist"];
 
@@ -33,7 +31,7 @@ export default async function CustomerAppAccountPage() {
     const session = await auth();
     const user = session?.user as { kind?: string; name?: string | null } | undefined;
     const signedIn = user?.kind === "customer";
-    const SCREENS = signedIn ? screensFor(await loadLoyaltyOn()) : [];
+    const SCREENS = signedIn ? portalNavItems(await loadLoyaltyOn()).filter((i) => i.href !== "/portal") : [];
     const { phone, whatsapp } = COMPANY_DETAILS.contact;
 
     return (
