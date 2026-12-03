@@ -1,7 +1,5 @@
 import { create } from "zustand";
 
-export type Step = "phone" | "account" | "ticket";
-
 export type BasicIdentity = {
     id: number;
     name: string;
@@ -11,16 +9,14 @@ export type BasicIdentity = {
     linkedCompanies?: { id: number; name: string; accountId: number | null }[];
 };
 
+// New Ticket is one step since 2026-12-01 (customer + details on one form), so
+// the store keeps only who the ticket is for and which pipeline it opens on.
 interface QuickTicketStore {
     open: boolean;
-    step: Step;
-    phone: string;
     identity: BasicIdentity | null;
     billingAccountId: number | null;
     initialPipelineId: string | null;
     setOpen: (open: boolean) => void;
-    setStep: (step: Step) => void;
-    setPhone: (phone: string) => void;
     setIdentity: (identity: BasicIdentity | null) => void;
     setBillingAccountId: (id: number | null) => void;
     setInitialPipelineId: (id: string | null) => void;
@@ -29,8 +25,6 @@ interface QuickTicketStore {
 
 const defaults = {
     open: false,
-    step: "phone" as Step,
-    phone: "",
     identity: null,
     billingAccountId: null as number | null,
     initialPipelineId: null as string | null,
@@ -39,8 +33,6 @@ const defaults = {
 export const useQuickTicketStore = create<QuickTicketStore>((set) => ({
     ...defaults,
     setOpen: (open) => set({ open }),
-    setStep: (step) => set({ step }),
-    setPhone: (phone) => set({ phone }),
     setIdentity: (identity) => set({ identity }),
     setBillingAccountId: (billingAccountId) => set({ billingAccountId }),
     setInitialPipelineId: (initialPipelineId) => set({ initialPipelineId }),

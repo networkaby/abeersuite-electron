@@ -72,6 +72,11 @@
  * the other two and jumps focus straight to the textarea for a fast type-and-
  * save. Save is disabled until that note is non-empty.
  *
+ * A NEW TICKET NEEDS A SHORT SUBJECT (owner, 2026-12-03). The customer's
+ * WhatsApp auto-reply names the open ticket by its subject / deal title, so a
+ * new Help ticket or Deal asks for 1–2 keywords in their own box; the note
+ * stays private — it goes into the ticket's notes only, never the subject.
+ *
  * THE ICON WAITS UNTIL ZERO. Escape / outside-click / the header's hide
  * control all do the same thing: collapse to a small floating button instead
  * of closing. That button is on screen for as long as ANY call is still
@@ -110,6 +115,7 @@ import { toast } from "sonner";
 import { PhoneIncoming, PhoneOutgoing, Ticket, HandCoins, Link2, ChevronDown, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
@@ -241,6 +247,8 @@ export default function CallFollowUpPopup() {
     const chatDrawerOpen = useChatDrawerOpen();
     const [queue, setQueue] = useState<PendingCall[]>([]);
     const [noteDraft, setNoteDraft] = useState("");
+    // A new Help ticket / Deal only: the customer may see it; the note stays private.
+    const [subjectDraft, setSubjectDraft] = useState("");
     const [busy, setBusy] = useState(false);
     // Open tickets for a caller, held against the lookup they answer (see linkKey).
     const [linkResult, setLinkResult] = useState<{ key: string; candidates: LinkCandidate[] } | null>(null);
@@ -402,7 +410,7 @@ export default function CallFollowUpPopup() {
     // Fresh call, fresh form state — reset while rendering, so the last call's
     // note never paints under the new caller.
     if (useValueChange(call?.id ?? null)) {
-        setNoteDraft(""); setSelectedTicketId(null); setCreateAs(null);
+        setNoteDraft(""); setSubjectDraft(""); setSelectedTicketId(null); setCreateAs(null);
     }
 
     // Open tickets that could plausibly BE this caller — fetched eagerly so
@@ -457,6 +465,7 @@ export default function CallFollowUpPopup() {
         setSelectedKey((cur) => (cur === group.key ? null : cur));
     };
 
+    const subjectRef = useRef<HTMLInputElement>(null);
     const focusNote = () => requestAnimationFrame(() => noteRef.current?.focus());
 
     const pickTicket = (id: number) => {
@@ -465,9 +474,12 @@ export default function CallFollowUpPopup() {
         focusNote();
     };
     const pickCreateAs = (kind: "help" | "deal") => {
-        setCreateAs((cur) => (cur === kind ? null : kind));
+        const next = createAs === kind ? null : kind;
+        setCreateAs(next);
         setSelectedTicketId(null);
-        focusNote();
+        // A new ticket starts at its subject; un-ticking goes back to the note.
+        if (next) requestAnimationFrame(() => subjectRef.current?.focus());
+        else focusNote();
     };
 
     const hide = () => {
@@ -520,12 +532,17 @@ export default function CallFollowUpPopup() {
     /** When staff logged this caller, if the counter still has not been told (see staleHandled). */
     const staleLoggedAt = current?.calls.map((c) => staleHandled.get(c.id)).find((at) => at !== undefined);
 
+    const needsSubject = selectedTicketId == null && createAs != null;
+
     const save = async () => {
         if (!current || !call) return;
         // Every call this caller made, answered by this one note — see `advance`.
         const alsoIds = current.calls.map((c) => c.id).filter((cid) => cid !== call.id);
         const note = noteDraft.trim();
         if (!note) return;
+        // Help ticket / Deal: the short subject is what the customer may see; the note stays private.
+        const subject = subjectDraft.trim();
+        if (needsSubject && !subject) return;
         setBusy(true);
         try {
             if (selectedTicketId != null) {
@@ -539,7 +556,7 @@ export default function CallFollowUpPopup() {
                     phone: call.rawNumber || undefined,
                     personId: call.customer?.kind === "person" ? call.customer.id : undefined,
                     companyId: call.customer?.kind === "company" ? call.customer.id : undefined,
-                    subject: note.slice(0, 300),
+                    subject,
                     notes: note,
                 });
                 await axios.patch(`/api/calls/${call.id}`, { ticketId: data.id, alsoIds });
@@ -551,7 +568,7 @@ export default function CallFollowUpPopup() {
                     phone: call.rawNumber || undefined,
                     personId: call.customer?.kind === "person" ? call.customer.id : undefined,
                     companyId: call.customer?.kind === "company" ? call.customer.id : undefined,
-                    title: note.slice(0, 300),
+                    title: subject,
                     source: "Phone",
                     notes: note,
                 });
@@ -734,13 +751,23 @@ export default function CallFollowUpPopup() {
                                             </Button>
                                         </div>
 
+                                        {needsSubject && (
+                                            <Input
+                                                ref={subjectRef}
+                                                value={subjectDraft}
+                                                onChange={(e) => setSubjectDraft(e.target.value)}
+                                                maxLength={300}
+                                                aria-label="Subject"
+                                                placeholder="Subject — 1–2 keywords (customer may see this), e.g. 16GB RAM"
+                                            />
+                                        )}
                                         <Textarea
                                             ref={noteRef}
                                             value={noteDraft}
                                             onChange={(e) => setNoteDraft(e.target.value)}
                                             placeholder={
                                                 selectedTicketId != null ? "Follow-up note for this ticket…"
-                                                    : createAs ? "What does the customer need?"
+                                                    : createAs ? "Private notes (staff only) — what does the customer need?"
                                                         : "What was this call about?"
                                             }
                                             rows={3}
@@ -748,7 +775,7 @@ export default function CallFollowUpPopup() {
                                     </div>
 
                                     <DialogFooter>
-                                        <Button onClick={() => void save()} disabled={busy || !noteDraft.trim()} className="w-full">
+                                        <Button onClick={() => void save()} disabled={busy || !noteDraft.trim() || (needsSubject && !subjectDraft.trim())} className="w-full">
                                             {busy ? "Saving…" : (
                                                 <>{selectedTicketId != null && <Link2 size={15} />} {saveLabel}</>
                                             )}
