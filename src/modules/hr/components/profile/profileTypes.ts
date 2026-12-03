@@ -32,7 +32,7 @@ export interface UserProfile {
 }
 export interface UserActivity {
     id: string;
-    type: "ticket_created" | "ticket_updated" | "user_joined" | "login_untracked" | "logout_untracked";
+    type: "ticket_created" | "ticket_updated" | "user_joined";
     title: string;
     description: string;
     createdAt: string;

@@ -21,8 +21,6 @@ const EVENT_TONE: Record<UserActivity["type"], string> = {
     ticket_created: "bg-emerald-100 text-emerald-700 border-emerald-200",
     ticket_updated: "bg-blue-100 text-blue-700 border-blue-200",
     user_joined: "bg-slate-100 text-slate-700 border-slate-200",
-    login_untracked: "bg-amber-100 text-amber-700 border-amber-200",
-    logout_untracked: "bg-amber-100 text-amber-700 border-amber-200",
 };
 
 export default function ActivityTimelineTab({ profileId }: { profileId: number }) {

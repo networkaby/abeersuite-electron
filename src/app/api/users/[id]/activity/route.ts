@@ -6,9 +6,7 @@ import { handleApiError } from "@/shared/lib/api";
 type ActivityType =
     | "ticket_created"
     | "ticket_updated"
-    | "user_joined"
-    | "login_untracked"
-    | "logout_untracked";
+    | "user_joined";
 
 interface ActivityItem {
     id: string;
@@ -101,23 +99,6 @@ export async function GET(
                 createdAt: user.createdAt.toISOString(),
             });
         }
-
-        activities.push(
-            {
-                id: `login-untracked-${user.id}`,
-                type: "login_untracked",
-                title: "Login tracking not available",
-                description: "Login activity is not being stored yet",
-                createdAt: new Date(0).toISOString(),
-            },
-            {
-                id: `logout-untracked-${user.id}`,
-                type: "logout_untracked",
-                title: "Logout tracking not available",
-                description: "Logout activity is not being stored yet",
-                createdAt: new Date(0).toISOString(),
-            }
-        );
 
         const sorted = activities
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
