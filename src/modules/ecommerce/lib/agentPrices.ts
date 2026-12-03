@@ -81,7 +81,7 @@ export async function productPrices(q: z.infer<typeof pricesQuery>, origin: stri
     return {
         checkedAt: new Date().toISOString(),
         products: rows.map((r) => {
-            const shopPaise = barcodeTagPaise(r.savedSalePricePaise, r.mrpPaise, bands, r.barcodeManualPaise) ?? r.effectiveSalePricePaise;
+            const shopPaise = barcodeTagPaise(r.savedSalePricePaise, r.mrpPaise, bands, r.barcodeManualPaise, r.effectiveSalePricePaise) ?? r.effectiveSalePricePaise;
             const cost = costs?.get(r.id);
             return {
                 id: r.id,

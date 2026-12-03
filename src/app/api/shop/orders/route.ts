@@ -109,7 +109,7 @@ export async function POST(req: Request) {
                 ? null
                 : b
                   ? b.pricePaise
-                  : barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ??
+                  : barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise, p.effectiveSalePricePaise) ??
                     p.effectiveSalePricePaise;
             if (!p || unitPricePaise == null) {
                 return NextResponse.json({ error: `Unknown product ${l.productId}` }, { status: 400 });

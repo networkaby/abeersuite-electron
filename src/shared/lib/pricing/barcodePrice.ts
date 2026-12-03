@@ -76,8 +76,13 @@ export function barcodePrice(
 
 /**
  * Convenience for line snapshots: the printed barcode tag in PAISE, derived from
- * the saved sale price + MRP (both paise). Returns null when there is no saved
- * price (no tag to print).
+ * the saved sale price + MRP (both paise). Returns null when there is no price
+ * to work from (no tag to print).
+ *
+ * `fallbackPaise` (the effective sale price) is used when nothing was saved, the
+ * same way the label page makes a first tag (barcodeStore.ts) — so a product
+ * whose label was never saved still shows ONE tag on the POS, the shop and the
+ * label, instead of the POS falling back to a bare lowest price.
  */
 export function barcodeTagPaise(
     savedPaise: number | null | undefined,
@@ -85,9 +90,14 @@ export function barcodeTagPaise(
     bands: BarcodeBand[] = DEFAULT_BARCODE_BANDS,
     /** InvProduct.barcodeManualPaise — a hand-set tag always wins. */
     manualPaise: number | null | undefined = null,
+    /** InvProduct.effectiveSalePricePaise — used when no sale price was saved. */
+    fallbackPaise: number | null | undefined = null,
 ): number | null {
     if (manualPaise != null) return manualPaise;
-    if (savedPaise == null) return null;
-    const v = barcodePrice(savedPaise / 100, mrpPaise != null ? mrpPaise / 100 : null, bands).value;
-    return v == null ? null : Math.round(v * 100);
+    const base = savedPaise ?? fallbackPaise;
+    if (base == null) return null;
+    const v = barcodePrice(base / 100, mrpPaise != null ? mrpPaise / 100 : null, bands).value;
+    if (v == null) return null;
+    // Same floor as barcodeStore: a derived tag never sits below the price it came from.
+    return Math.max(Math.round(v * 100), savedPaise != null ? 0 : base);
 }

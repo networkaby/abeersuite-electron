@@ -177,7 +177,7 @@ async function enrichProducts(products: ProductRow[], barcodeBands: ReturnType<t
             redeemCapPct: capMap.get(p.id) ?? null,
             // Printed barcode tag (paise) derived from saved price + MRP — the
             // public price snapshotted on POS lines for the customer ladder.
-            barcodePricePaise: barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, barcodeBands, p.barcodeManualPaise),
+            barcodePricePaise: barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, barcodeBands, p.barcodeManualPaise, p.effectiveSalePricePaise),
             // O2C available-to-sell = on-hand − reserved (null when untracked).
             availableToSell: p.stock == null ? null : p.stock - (p.reserved ?? 0),
             bundle: bundleMetaByProductId.get(p.id) ?? null,

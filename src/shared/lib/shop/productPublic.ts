@@ -233,6 +233,7 @@ export function invProductToPublic(
             p.mrpPaise,
             bands,
             p.barcodeManualPaise,
+            p.effectiveSalePricePaise,
           )
         : null) ??
       p.effectiveSalePricePaise ??

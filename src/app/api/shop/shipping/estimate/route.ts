@@ -56,7 +56,7 @@ export async function POST(req: Request) {
             const b = bundleMap.get(l.productId);
             const unitPricePaise = b
                 ? b.pricePaise
-                : barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise) ??
+                : barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise, p.effectiveSalePricePaise) ??
                   p.effectiveSalePricePaise ??
                   0;
             subtotalPaise += unitPricePaise * l.quantity;

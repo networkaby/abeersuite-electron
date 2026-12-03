@@ -396,7 +396,7 @@ export function invProductToAdmin(
         barcodePricePaise: bundle
             ? bundle.pricePaise
             : bands
-              ? barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise)
+              ? barcodeTagPaise(p.savedSalePricePaise, p.mrpPaise, bands, p.barcodeManualPaise, p.effectiveSalePricePaise)
               : null,
         codes: p.codes ?? [],
         photoChecklist: readPhotoChecklist(p.photoChecklistJson),

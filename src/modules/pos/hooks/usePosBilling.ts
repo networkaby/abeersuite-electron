@@ -392,6 +392,14 @@ export function usePosBilling(opts: {
     if (useValueChange(productQuery)) setHighlightTouched(false);
 
     const productById = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), [allProducts]);
+    // The suggestions drawer's rows, filled from this till's catalogue: the
+    // coupon-offers reply carries no barcode price and no product group, so the
+    // drawer showed (and added at) the lowest price. Its own fields — source,
+    // offer, last bought — stay as sent.
+    const crossSellPriced = useMemo(
+        () => crossSell.map((c) => { const full = productById.get(c.id); return full ? { ...c, ...full } : c; }),
+        [crossSell, productById],
+    );
 
     // ── Live bundle rule evaluation per kitGroupId ───────────────────────────
     // Checks each exploded kit against its mandatory/minQty & minKeepPercent
@@ -1220,7 +1228,14 @@ export function usePosBilling(opts: {
     }, [onPartyPicked, changingPartyRef, originalPartyRef]);
 
     // ── Cart actions ────────────────────────────────────────────────────────
-    const addToCart = (p: ProductOption) => {
+    const addToCart = (picked: ProductOption) => {
+        // Price from the till's own catalogue row, whichever list the item was
+        // picked from. Other lists carry thinner rows — the suggestions drawer's
+        // (/api/pos/coupon-offers) has no barcode price and no product group, so
+        // an item added from it started at the LOWEST price and skipped the
+        // customer-group rule (POS-911625, 2026-12-03). The picked row is used
+        // only for an item this till's catalogue does not hold.
+        const p = productById.get(picked.id) ?? picked;
         if (p.bundle != null) {
             if (!p.bundle.isActive || p.bundle.lines.length === 0) {
                 toast.error(`${p.name} has no active items`);
@@ -1959,7 +1974,7 @@ export function usePosBilling(opts: {
         adjustmentsOpen, setAdjustmentsOpen, shippingAmt, shippingAmtStr, setShippingAmtStr,
         redeemPointsStr, setRedeemPointsStr, redeemOn, setRedeemOn,
         couponCodeStr, setCouponCodeStr, appliedCoupon, setAppliedCoupon, autoCoupon,
-        couponBusy, applyCoupon, applyOffer, applyOfferById, offers, crossSell,
+        couponBusy, applyCoupon, applyOffer, applyOfferById, offers, crossSell: crossSellPriced,
         // Independent free-grant coupon (FREE_ITEM / BOGO) — applies on top.
         appliedFree, setAppliedFree, applyFreeCoupon, clearFreeCoupon, freeBusy,
         autoFree, setAutoFree,

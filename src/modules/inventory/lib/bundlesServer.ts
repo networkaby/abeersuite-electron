@@ -92,7 +92,7 @@ export function bundleComponentPaise(
     c: Pick<RawBundleWithLines["lines"][number]["product"], "savedSalePricePaise" | "mrpPaise" | "barcodeManualPaise" | "effectiveSalePricePaise">,
     bands?: BarcodeBand[],
 ): number {
-    return (bands ? barcodeTagPaise(c.savedSalePricePaise, c.mrpPaise, bands, c.barcodeManualPaise) : null)
+    return (bands ? barcodeTagPaise(c.savedSalePricePaise, c.mrpPaise, bands, c.barcodeManualPaise, c.effectiveSalePricePaise) : null)
         ?? c.effectiveSalePricePaise
         ?? 0;
 }

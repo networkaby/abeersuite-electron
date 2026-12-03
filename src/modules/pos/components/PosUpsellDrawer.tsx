@@ -125,7 +125,10 @@ export function PosUpsellDrawer({
                         ) : (
                             <ul className="space-y-1.5">
                                 {crossSell.map((p) => {
-                                    const price = p.effectiveSalePricePaise != null ? p.effectiveSalePricePaise / 100 : null;
+                                    // The price the item rings up at — its barcode tag, else the
+                                    // sale price — never the lowest price on its own.
+                                    const pricePaise = p.barcodePricePaise ?? p.effectiveSalePricePaise;
+                                    const price = pricePaise != null ? pricePaise / 100 : null;
                                     const isHistory = p.crossSellSource === "history";
                                     const isHot = p.crossSellSource === "hot";
                                     // The free item of an active independent free-grant offer —

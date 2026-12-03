@@ -73,7 +73,7 @@ export function resolveShopListing(
     opts: { status: ShopStatus; bands: BarcodeBand[]; rules?: ShopPublishRules }
 ): ShopListingDecision {
     const shopPrice =
-        barcodeTagPaise(m.savedSalePricePaise, m.mrpPaise, opts.bands, m.barcodeManualPaise) ??
+        barcodeTagPaise(m.savedSalePricePaise, m.mrpPaise, opts.bands, m.barcodeManualPaise, m.effectiveSalePricePaise) ??
         m.effectiveSalePricePaise ??
         0;
     const q = shopQualification(
