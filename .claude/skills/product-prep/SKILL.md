@@ -1,6 +1,6 @@
 ---
 name: product-prep
-description: Prepare AbeerSuite shop products as Claude in a loop of parts — Part 1 cleans our own data (removes wrong photos / fields, adds nothing) and checks it is enough to search, Part 2 does the ONE internet search and saves it, Part 3 writes everything from the saved pages (copy, brand, collections, shipping, photos added / removed / ordered) and moves the product to Draft. A product that already has a description goes Part 1 + Part 5 instead — photos only (pick and improve the main photo, cut out no-meaning backgrounds, blank a covered MRP, add / suggest from the saved search, order), no search, no text; photos treated by an earlier Part 5 are skipped unless the owner says "redo". A major problem stops a part and parks the product in Attention for staff; the next run starts where the last one stopped. Use when the owner says "prep products", "product prep", "run the prep loop", "prepare SKU 107102 step by step", "fix the photos of SKU …", "part 5", "redo the photos", or runs /product-prep. Not product-copy (one-shot) and not product-recheck (Part 4, verify) — though "part 6" runs that same check here, only when the owner says so.
+description: Prepare AbeerSuite shop products as Claude in a loop of parts — Part 1 cleans our own data (removes wrong photos / fields, adds nothing) and checks it is enough to search, Part 2 does the ONE internet search and saves it, Part 3 writes everything from the saved pages (copy, brand, collections, shipping, photos added / removed / ordered) and moves the product to Draft. When the owner asks for Part 5 (photos only, defaulting to Touchup), it runs Part 1 + Part 5 instead — photos only (pick and improve the main photo, cut out no-meaning backgrounds, blank a covered MRP, add / suggest from the saved search, order), no search, no text; photos treated by an earlier Part 5 are skipped unless the owner says "redo". A major problem stops a part and parks the product in Attention for staff; the next run starts where the last one stopped. Use when the owner says "prep products", "product prep", "run the prep loop", "prepare SKU 107102 step by step", "fix the photos of SKU …", "part 5", "redo the photos", or runs /product-prep. Not product-copy (one-shot) and not product-recheck (Part 4, verify) — though "part 6" runs that same check here, only when the owner says so.
 ---
 
 > **Talk in SKUs.** To the owner and staff, name every product by its **SKU** (and barcode where useful) plus its name — in messages, notes and reports. The product `id` is internal to the database: use it only in API calls, never in what you say or write for people. The owner gives SKUs; look them up with `sku=`. No SKU → say so and use the name.
@@ -72,8 +72,8 @@ Every **GET** (reading a product, a list, a photo) goes to `$PRODUCT_COPY_READ_U
 
 When the owner runs `/product-prep` without specifying mode, part, or SKUs, **do not stop and ask** — use the defaults straight away (owner, 2026-12-02):
 - **Default mode:** **Counter** (running in the cloud / claude.ai → always **Cloud**).
-- **Default part:** **Full run** (no description → Parts 1 + 2 + 3; has description → Parts 1 + 5).
-- **Default list:** **Start (`waiting`)** tab.
+- **Default part:** **Full run** (Parts 1 + 2 + 3, or Parts 1 + 3 when already searched; never switches to Parts 1 + 5 on its own).
+- **Default list:** **Start (`waiting`)** tab (or **`touchup`** when **Part 5** is asked).
 
 If the owner specifies a different mode, part, stage, or SKUs, follow their instruction:
 
@@ -81,15 +81,15 @@ If the owner specifies a different mode, part, stage, or SKUs, follow their inst
 2. **Part**
    - **Follow next step** (owner says "follow next step" / "follow AI notes") — each product runs exactly `prep.nextStep`: `{ text, skill?, part? }`, the same "Next:" line staff see at the end of AI notes. `skill` + `part` → run that skill's part only. No `skill` → it is a staff step (Start, Save as draft / ready, Publish, add photos) — skip it and name it in the report with its `text`.
    - **Follow Part 4** — each product runs the part its last Part 4 suggested (`prep.next`: 5 → Parts 1 + 5, 3 → Part 3, 1 → full run from Part 1). No suggestion on a product → skip it and name it in the report.
-   - **Full run** (the usual) — one call per product, its path chosen by the product ("Two paths" below): no description → Parts 1 + 2 + 3; has one → Parts 1 + 5.
+   - **Full run** (the usual) — always runs **Parts 1 + 2 + 3** (or **Parts 1 + 3** when a saved search already exists); never switches to **Parts 1 + 5** on its own, even if a description is already present.
    - **Part 1 only** — clean the data and check it is enough to search; no search.
    - **Part 2 only** — the one search, saved (Part 1 must be done).
-   - **Part 3 only** — write from the saved search (Part 2 must be done).
+   - **Part 3 (Process)** — writes/fixes text, specs, warranty, brand, collections, shipping, and photos using all available info (saved search, existing product data, and new/existing label photos — e.g. a Touchup product whose new box-back photo shows a different warranty). If a saved search exists (`searchAllowed: false`) or label/photos are enough, run **Part 3** directly; only if internet info is needed and no saved search exists (`searchAllowed: true`), run **Part 2** first then **Part 3**.
    - **Part 4** — verify; that is the **product-recheck** skill, say so and switch to it.
-   - **Part 5 · Photos** — Parts 1 + 5 even when there is no description (owner's call). Add **"redo"** to treat photos an earlier Part 5 already did (made before the edit tool existed).
+   - **Part 5 · Photos** — runs **Parts 1 + 5** (photos only, no search, no text), defaulting to `stage=touchup`. Add **"redo"** to treat photos an earlier Part 5 already did (made before the edit tool existed).
    - **+ Part 6 · Verify in the same run** — only when the owner says **"part 6"**. Part 6 is the Part 4 check (product-recheck) run inside this skill, straight after the prep parts — see "Part 6" below. Never on your own: the owner runs Part 4 as its own product-recheck run for better trust; without "part 6", stop after the prep parts.
 
-Keep both answers for the whole run. Each product carries its run records (`prep.runs`, below) — read them first; they say what ran last and whether running again would do anything. A part that cannot run yet for a product (its earlier part not done) → skip that product and name it in the report, never run the earlier part on your own.
+Keep both answers for the whole run. Each product carries its run records (`prep.runs`, below) — read them first; they say what ran last and whether running again would do anything. A part that cannot run yet for a product (its earlier part not done) → skip that product and name it in the report, never run the earlier part on your own (except **Part 3**, which may run **Part 2** first only if internet info is needed and `searchAllowed: true`).
 
 ## 0. Pick products and find where each one stands
 
@@ -140,7 +140,7 @@ curl -sS -X POST -H "x-api-key: $PRODUCT_COPY_API_KEY" -H "content-type: applica
 
 **"Check the open problems that say xyz"** (the owner's words, any product): `GET $PRODUCT_COPY_READ_URL/api/agent/prep/problems?q=<words>` → `{ count, products: [{ sku, id, name, stage, problems: [{ text, level, source, aside }] }] }` — all words must match, any order; no `q` = every product with an open problem. Report by SKU; work on them only if the owner says so.
 
-**`prep.path` decides first** (owner, 2026-11-20): `"part1+part5"` (a description is there — written by staff before this loop, or by an earlier Part 3) → **Parts 1 + 5**, whatever `partDone` says. `"part1+part2+part3"` (no description) → the steps below.
+**Regular runs never switch to Part 1 + 5** (owner, 2026-12-02): even if the product already has a description (`prep.path === "part1+part5"`), a regular **Full run** always runs **Parts 1 + 2 + 3** (or Parts 1 + 3 when a saved search already exists). **Parts 1 + 5** only runs when you explicitly ask for **Part 5** (default `stage=touchup`) or **Follow Part 4** when Part 4 suggested `5`.
 
 Start at **part `partDone + 1`**:
 - `partDone: 0`, or `identityChanged: true` (staff changed brand / model / barcode — the saved search no longer counts) → **Part 1**.
@@ -154,12 +154,12 @@ Photos blocked? `GET /api/agent/products/<id>/photos/<n>` (n = place in `photos`
 
 ## Two paths, one call each
 
-Read the product once, look at `prep.path`, then read **only that path's file** (it keeps the cost down):
+Read the product once, then read **only the file for the path you are running** (it keeps the cost down):
 
-| `prep.path` | Product | Read | Send |
+| Run | When | Read | Send |
 |---|---|---|---|
-| `part1+part2+part3` | no description — never written | `search-and-write.md` (+ the photo rules in `photos.md` for Part 3's photo step) | `run` with `part1` + `part2` + `part3` |
-| `part1+part5` | has a description (hand-made or an earlier Part 3) | `photos.md` | `run` with `part1` + `part5` — no search, no text |
+| **Full run** (`part1+part2+part3`) | default for `/product-prep` (even if a description already exists) | `search-and-write.md` (+ the photo rules in `photos.md` for Part 3's photo step) | `run` with `part1` + `part2` + `part3` (or `part1` + `part3` if already searched) |
+| **Part 5 · Photos** (`part1+part5`) | explicit **Part 5** (`stage=touchup`) or **Follow Part 4** (`next: 5`) | `photos.md` | `run` with `part1` + `part5` — no search, no text |
 
 Part 1 (below) is the same on both paths and always comes first. The server runs the parts in order and stops at Part 1 when it finds a major problem — the rest of the call is thrown away, so **decide Part 1 first** and do no search and no photo edit for a product it will stop.
 
