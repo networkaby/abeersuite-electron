@@ -3,7 +3,7 @@
 // Wipes everything `bootstrap-seed.ts` does NOT seed:
 //   • All transactions (vouchers, JEs, invoices, payments, allocations + audits)
 //   • All inventory vouchers + stock-ledger entries + their audits
-//   • All shop orders, repair tickets, CRM leads, social posts, chat
+//   • All shop orders, repair tickets, CRM leads, chat
 //   • All non-admin Users (only admin@networkservice.in survives)
 //   • All Persons / Companies / Phones / Emails (test customers)
 //   • All party-linked Account rows (customer/company personal ledgers)
@@ -93,7 +93,6 @@ const TRANSACTION_TABLES = [
     // Recurring-task templates (Administration). Listed AFTER Ticket: the FK is
     // onDelete SetNull, so the tickets must go first.
     "TaskRecurrence",
-    "WallPostLike", "WallPostComment", "WallPost", "SocialConnection", "CustomerSocialProfile",
     "ChatMessage", "ChatRoomMember", "ChatRoom",
     "PersonPortalCredential",
 ];

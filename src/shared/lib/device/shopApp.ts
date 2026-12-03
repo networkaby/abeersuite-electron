@@ -77,8 +77,8 @@ export function isShopNativeRequest(userAgent: string, devCookie: string | undef
 }
 
 /** A website address that has its own screen in the app (inside the app only):
- *  an order page, a customer message's short link, a bill or receipt, the Social
- *  pages. Null for the rest. */
+ *  an order page, a customer message's short link, a bill or receipt. Null for
+ *  the rest. */
 export function appScreenFor(pathname: string): string | null {
     // The "Open in app" button: in a browser it offers the download, in the app it opens home.
     if (pathname === SHOP_APP_INSTALL) return SHOP_NATIVE_HOME;
@@ -95,9 +95,6 @@ export function appScreenFor(pathname: string): string | null {
     if (bill) return `${SHOP_NATIVE_HOME}/bill/${bill[1]}`;
     const receipt = pathname.match(/^\/portal\/receipts\/(\d+)$/);
     if (receipt) return `${SHOP_NATIVE_HOME}/receipt/${receipt[1]}`;
-    // Social links inside the shared Social views (a friend's profile, back to Social).
-    const social = pathname.match(/^\/portal\/social(\/view\/(user|person)\/\d+)?$/);
-    if (social) return `${SHOP_NATIVE_HOME}/social${social[1] ?? ""}`;
     return null;
 }
 

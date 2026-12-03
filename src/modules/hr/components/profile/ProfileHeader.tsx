@@ -5,7 +5,7 @@
 // which through `isSelf` and hands in the primary action.
 
 import Image from "next/image";
-import { Building2, MessageSquare, Pencil, Printer, Users } from "lucide-react";
+import { Building2, Pencil, Printer, Users } from "lucide-react";
 import { imageLoaderFor } from "@/shared/lib/cloudinaryImage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,12 +14,12 @@ import { formatDate } from "@/shared/lib/format/formatDate";
 import { coverBg, jobTitleOf, type UserProfile } from "./profileTypes";
 
 export default function ProfileHeader({
-    profile, isSelf, subtitle, onWriteOnWall, onEditProfile, primaryAction,
+    profile, isSelf, subtitle, onEditProfile, primaryAction,
 }: {
     profile: UserProfile; isSelf: boolean;
     /** A line under the name — the portal puts the staff code here. */
     subtitle?: string | null;
-    onWriteOnWall?: () => void; onEditProfile?: () => void;
+    onEditProfile?: () => void;
     /** Replaces the default "Edit Profile" button — the portal's "Request leave". */
     primaryAction?: React.ReactNode;
 }) {
@@ -70,13 +70,9 @@ export default function ProfileHeader({
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0 print:hidden">
-                                {primaryAction ?? (isSelf ? (
+                                {primaryAction ?? (isSelf && (
                                     <Button variant="secondary" size="sm" onClick={onEditProfile}>
                                         <Pencil size={13} /> Edit Profile
-                                    </Button>
-                                ) : (
-                                    <Button size="sm" onClick={onWriteOnWall}>
-                                        <MessageSquare size={13} /> Write on Wall
                                     </Button>
                                 ))}
                                 <Button variant="secondary" size="sm" onClick={() => window.print()} title="Print">

@@ -145,7 +145,7 @@ export const PUBLIC_ONLY_API_SEGMENTS = new Set(["shop", "portal", "legal"]);
  */
 export const COUNTER_OFFICE_MODULE_STRIP = [
     "accountancy", "admin", "administration", "bi", "campaigns", "crm", "customer-retention",
-    "customers", "ecommerce", "help", "inventory", "pricing-strategy", "repairing", "social",
+    "customers", "ecommerce", "help", "inventory", "pricing-strategy", "repairing",
     "work-flow-inbox",
 ].map((m) => `office/${m}`);
 

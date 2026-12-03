@@ -131,10 +131,20 @@ const nextConfig: NextConfig = {
   // restructure. Catches stored notification links and stale bookmarks while the
   // source-code refs are migrated.
   async redirects() {
-    // These all target /office/* — dead weight on any build with no /office routes.
+    // The customer Social network was removed 2026-12-04 — a saved link or an
+    // open app tab lands on the account page instead of a 404. Every build that
+    // serves the portal (shop and full) needs these, so they sit outside the gate.
+    const retired = [
+      { source: "/portal/social", destination: "/portal/profile", permanent: false },
+      { source: "/portal/social/:path*", destination: "/portal/profile", permanent: false },
+      { source: "/m-shop-app/social", destination: "/m-shop-app/account", permanent: false },
+      { source: "/m-shop-app/social/:path*", destination: "/m-shop-app/account", permanent: false },
+    ];
+    // The rest all target /office/* — dead weight on any build with no /office routes.
     // office and counter both keep /office, so they keep the redirects too.
-    if (!hasOfficeRoutes) return [];
+    if (!hasOfficeRoutes) return retired;
     return [
+      ...retired,
       { source: "/office/tickets", destination: "/office/repairing/tickets", permanent: false },
       { source: "/office/tickets/:path*", destination: "/office/repairing/tickets/:path*", permanent: false },
       { source: "/office/companies", destination: "/office/customers/companies", permanent: false },

@@ -4,14 +4,13 @@
 // page does not fetch a timeline nobody looks at (§7).
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { GatedLink } from "@/shared/components/GatedLink";
 import axios from "axios";
 import { toast } from "sonner";
 import { Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatTimeOnly } from "@/shared/lib/format/formatDate";
-import { timeAgo, userProfileHref, type ActivityPeriod, type UserActivity } from "./profileTypes";
+import { timeAgo, type ActivityPeriod, type UserActivity } from "./profileTypes";
 
 const PERIODS: { id: ActivityPeriod; label: string }[] = [
     { id: "today", label: "Today" },
@@ -21,7 +20,6 @@ const PERIODS: { id: ActivityPeriod; label: string }[] = [
 const EVENT_TONE: Record<UserActivity["type"], string> = {
     ticket_created: "bg-emerald-100 text-emerald-700 border-emerald-200",
     ticket_updated: "bg-blue-100 text-blue-700 border-blue-200",
-    wall_post: "bg-violet-100 text-violet-700 border-violet-200",
     user_joined: "bg-slate-100 text-slate-700 border-slate-200",
     login_untracked: "bg-amber-100 text-amber-700 border-amber-200",
     logout_untracked: "bg-amber-100 text-amber-700 border-amber-200",
@@ -78,11 +76,6 @@ export default function ActivityTimelineTab({ profileId }: { profileId: number }
                                         <GatedLink href={`/office/repairing/tickets/${item.meta.ticketId}`} className="text-xs text-primary hover:underline mt-1 inline-block">
                                             Open ticket #{item.meta.ticketId}
                                         </GatedLink>
-                                    )}
-                                    {item.meta?.wallUserId && item.meta.wallUserId !== profileId && (
-                                        <Link href={userProfileHref(item.meta.wallUserId)} className="text-xs text-primary hover:underline mt-1 inline-block">
-                                            Open {item.meta.wallUserName ?? "user"} profile
-                                        </Link>
                                     )}
                                 </div>
                             </div>

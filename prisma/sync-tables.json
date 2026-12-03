@@ -60,9 +60,14 @@
     }
   },
   "retired": [
+    22,
     64,
     68,
     77,
+    78,
+    107,
+    108,
+    109,
     152,
     166,
     167
@@ -395,16 +400,6 @@
       "strategy": "child",
       "parent": "CustomerGroup",
       "fk": "customerGroupId"
-    },
-    "CustomerSocialProfile": {
-      "n": 22,
-      "table": "CustomerSocialProfile",
-      "pk": [
-        "id"
-      ],
-      "strategy": "child",
-      "parent": "Person",
-      "fk": "personId"
     },
     "CustomerTier": {
       "n": 23,
@@ -1159,15 +1154,6 @@
       "strategy": "watermark",
       "column": "updatedAt"
     },
-    "SocialConnection": {
-      "n": 78,
-      "table": "SocialConnection",
-      "pk": [
-        "id"
-      ],
-      "strategy": "append",
-      "column": "createdAt"
-    },
     "StaffProfile": {
       "n": 121,
       "table": "staff_profiles",
@@ -1479,35 +1465,6 @@
       "strategy": "watermark",
       "column": "updatedAt",
       "localAuthority": true
-    },
-    "WallPost": {
-      "n": 107,
-      "table": "WallPost",
-      "pk": [
-        "id"
-      ],
-      "strategy": "append",
-      "column": "createdAt"
-    },
-    "WallPostComment": {
-      "n": 108,
-      "table": "WallPostComment",
-      "pk": [
-        "id"
-      ],
-      "strategy": "child",
-      "parent": "WallPost",
-      "fk": "postId"
-    },
-    "WallPostLike": {
-      "n": 109,
-      "table": "WallPostLike",
-      "pk": [
-        "id"
-      ],
-      "strategy": "child",
-      "parent": "WallPost",
-      "fk": "postId"
     },
     "WhatsAppNumber": {
       "n": 169,

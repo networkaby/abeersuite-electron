@@ -1,13 +1,11 @@
 "use client";
 
 // The Employee Portal — /office/me. One page for the signed-in person's whole
-// working life: overview, work, leave, pay, then the person themselves, and the
-// social wall last where it cannot distract from the career information.
+// working life: overview, work, leave, pay, then the person themselves.
 //
 // Owner, 2026-09-26: "users own tool/utilise are not one place — keep them as
 // united so user can see his leave application, remaining leave, attendance /
-// activity, targets, penalty, i card, payslip etc. … social also somewhere but
-// it should not distract user from official career information."
+// activity, targets, penalty, i card, payslip etc."
 //
 // Everything here is about the signed-in person and nobody else: `/api/hr/me`
 // never takes a userId, and the two routes that do (`/api/hr/staff/{id}`,
@@ -22,9 +20,9 @@ import { ModuleTabs } from "@/shared/components/ModuleTabs";
 import { QueryStateBlock } from "@/shared/components/QueryStateBlock";
 import { useApiResource, useRealtimeTopics } from "@/shared/hooks";
 import { todayIso } from "@/shared/lib/format/formatDate";
-import ProfileHeader from "@/modules/social/components/ProfileHeader";
-import ProfileSidebar from "@/modules/social/components/ProfileSidebar";
-import type { UserProfile } from "@/modules/social/components/profileTypes";
+import ProfileHeader from "@/modules/hr/components/profile/ProfileHeader";
+import ProfileSidebar from "@/modules/hr/components/profile/ProfileSidebar";
+import type { UserProfile } from "@/modules/hr/components/profile/profileTypes";
 import type { MyHrPayload } from "../../lib/myHrTypes";
 import type { StaffDetail } from "../../lib/staffTypes";
 import { LeaveDialog } from "../LeaveBoard";
@@ -33,7 +31,6 @@ import PortalWork from "./PortalWork";
 import PortalLeave from "./PortalLeave";
 import PortalPay from "./PortalPay";
 import PortalMe from "./PortalMe";
-import PortalSocial from "./PortalSocial";
 import { GROUPS, VIEWS, type Group, type PortalNav } from "./portalNav";
 
 export default function EmployeePortal({ userId, canPaySalary, canOpenHr }: {
@@ -121,9 +118,6 @@ export default function EmployeePortal({ userId, canPaySalary, canOpenHr }: {
                                 {group === "me" && (
                                     <PortalMe userId={userId} profile={profile} staff={staffRes} nav={nav} canOpenHr={canOpenHr}
                                         onProfileSaved={() => profileRes.reload()} />
-                                )}
-                                {group === "social" && (
-                                    <PortalSocial profile={profile} nav={nav} />
                                 )}
                             </div>
                             {sidebarOpen && (

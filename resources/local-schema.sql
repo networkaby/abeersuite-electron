@@ -603,24 +603,6 @@ ALTER TYPE "ShopOutOfStockPolicy" ADD VALUE IF NOT EXISTS 'BACKORDER' AFTER 'NOT
 
 -- CreateEnum
 DO $$ BEGIN
-    CREATE TYPE "SocialActorKind" AS ENUM ('USER', 'PERSON');
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;
-ALTER TYPE "SocialActorKind" ADD VALUE IF NOT EXISTS 'USER';
-ALTER TYPE "SocialActorKind" ADD VALUE IF NOT EXISTS 'PERSON' AFTER 'USER';
-
--- CreateEnum
-DO $$ BEGIN
-    CREATE TYPE "ConnectionStatus" AS ENUM ('PENDING', 'ACCEPTED');
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;
-ALTER TYPE "ConnectionStatus" ADD VALUE IF NOT EXISTS 'PENDING';
-ALTER TYPE "ConnectionStatus" ADD VALUE IF NOT EXISTS 'ACCEPTED' AFTER 'PENDING';
-
--- CreateEnum
-DO $$ BEGIN
     CREATE TYPE "Priority" AS ENUM ('LOW', 'MEDIUM', 'HIGH', 'URGENT');
 EXCEPTION
     WHEN duplicate_object THEN NULL;
@@ -5380,99 +5362,6 @@ ALTER TABLE "delivery_methods" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3)
 ALTER TABLE "delivery_methods" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
 
 -- CreateTable
-CREATE TABLE IF NOT EXISTS "WallPost" (
-    "id" SERIAL NOT NULL,
-    "ownerKind" "SocialActorKind" NOT NULL,
-    "ownerId" INTEGER NOT NULL,
-    "authorKind" "SocialActorKind" NOT NULL,
-    "authorId" INTEGER NOT NULL,
-    "body" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "WallPost_pkey" PRIMARY KEY ("id")
-);
-ALTER TABLE "WallPost" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
-ALTER TABLE "WallPost" ADD COLUMN IF NOT EXISTS "ownerKind" "SocialActorKind" NOT NULL;
-ALTER TABLE "WallPost" ADD COLUMN IF NOT EXISTS "ownerId" INTEGER NOT NULL;
-ALTER TABLE "WallPost" ADD COLUMN IF NOT EXISTS "authorKind" "SocialActorKind" NOT NULL;
-ALTER TABLE "WallPost" ADD COLUMN IF NOT EXISTS "authorId" INTEGER NOT NULL;
-ALTER TABLE "WallPost" ADD COLUMN IF NOT EXISTS "body" TEXT NOT NULL;
-ALTER TABLE "WallPost" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
-
--- CreateTable
-CREATE TABLE IF NOT EXISTS "WallPostLike" (
-    "id" SERIAL NOT NULL,
-    "postId" INTEGER NOT NULL,
-    "likerKind" "SocialActorKind" NOT NULL,
-    "likerId" INTEGER NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "WallPostLike_pkey" PRIMARY KEY ("id")
-);
-ALTER TABLE "WallPostLike" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
-ALTER TABLE "WallPostLike" ADD COLUMN IF NOT EXISTS "postId" INTEGER NOT NULL;
-ALTER TABLE "WallPostLike" ADD COLUMN IF NOT EXISTS "likerKind" "SocialActorKind" NOT NULL;
-ALTER TABLE "WallPostLike" ADD COLUMN IF NOT EXISTS "likerId" INTEGER NOT NULL;
-ALTER TABLE "WallPostLike" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
-
--- CreateTable
-CREATE TABLE IF NOT EXISTS "WallPostComment" (
-    "id" SERIAL NOT NULL,
-    "postId" INTEGER NOT NULL,
-    "authorKind" "SocialActorKind" NOT NULL,
-    "authorId" INTEGER NOT NULL,
-    "body" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "WallPostComment_pkey" PRIMARY KEY ("id")
-);
-ALTER TABLE "WallPostComment" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
-ALTER TABLE "WallPostComment" ADD COLUMN IF NOT EXISTS "postId" INTEGER NOT NULL;
-ALTER TABLE "WallPostComment" ADD COLUMN IF NOT EXISTS "authorKind" "SocialActorKind" NOT NULL;
-ALTER TABLE "WallPostComment" ADD COLUMN IF NOT EXISTS "authorId" INTEGER NOT NULL;
-ALTER TABLE "WallPostComment" ADD COLUMN IF NOT EXISTS "body" TEXT NOT NULL;
-ALTER TABLE "WallPostComment" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
-
--- CreateTable
-CREATE TABLE IF NOT EXISTS "SocialConnection" (
-    "id" SERIAL NOT NULL,
-    "requesterId" INTEGER NOT NULL,
-    "addresseeId" INTEGER NOT NULL,
-    "status" "ConnectionStatus" NOT NULL DEFAULT 'PENDING',
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "respondedAt" TIMESTAMP(3),
-
-    CONSTRAINT "SocialConnection_pkey" PRIMARY KEY ("id")
-);
-ALTER TABLE "SocialConnection" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
-ALTER TABLE "SocialConnection" ADD COLUMN IF NOT EXISTS "requesterId" INTEGER NOT NULL;
-ALTER TABLE "SocialConnection" ADD COLUMN IF NOT EXISTS "addresseeId" INTEGER NOT NULL;
-ALTER TABLE "SocialConnection" ADD COLUMN IF NOT EXISTS "status" "ConnectionStatus" NOT NULL DEFAULT 'PENDING';
-ALTER TABLE "SocialConnection" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
-ALTER TABLE "SocialConnection" ADD COLUMN IF NOT EXISTS "respondedAt" TIMESTAMP(3);
-ALTER TABLE "SocialConnection" ALTER COLUMN "respondedAt" DROP NOT NULL;
-
--- CreateTable
-CREATE TABLE IF NOT EXISTS "CustomerSocialProfile" (
-    "id" SERIAL NOT NULL,
-    "personId" INTEGER NOT NULL,
-    "handle" TEXT NOT NULL,
-    "coverUrl" TEXT,
-    "bio" TEXT,
-    "joinedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "CustomerSocialProfile_pkey" PRIMARY KEY ("id")
-);
-ALTER TABLE "CustomerSocialProfile" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
-ALTER TABLE "CustomerSocialProfile" ADD COLUMN IF NOT EXISTS "personId" INTEGER NOT NULL;
-ALTER TABLE "CustomerSocialProfile" ADD COLUMN IF NOT EXISTS "handle" TEXT NOT NULL;
-ALTER TABLE "CustomerSocialProfile" ADD COLUMN IF NOT EXISTS "coverUrl" TEXT;
-ALTER TABLE "CustomerSocialProfile" ALTER COLUMN "coverUrl" DROP NOT NULL;
-ALTER TABLE "CustomerSocialProfile" ADD COLUMN IF NOT EXISTS "bio" TEXT;
-ALTER TABLE "CustomerSocialProfile" ALTER COLUMN "bio" DROP NOT NULL;
-ALTER TABLE "CustomerSocialProfile" ADD COLUMN IF NOT EXISTS "joinedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
-
--- CreateTable
 CREATE TABLE IF NOT EXISTS "Ticket" (
     "id" SERIAL NOT NULL,
     "pipelineId" TEXT,
@@ -6899,39 +6788,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS "Review_platform_externalId_key" ON "Review"("
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "delivery_methods_kind_idx" ON "delivery_methods"("kind");
-
--- CreateIndex
-CREATE INDEX IF NOT EXISTS "WallPost_ownerKind_ownerId_createdAt_idx" ON "WallPost"("ownerKind", "ownerId", "createdAt");
-
--- CreateIndex
-CREATE INDEX IF NOT EXISTS "WallPost_authorKind_authorId_idx" ON "WallPost"("authorKind", "authorId");
-
--- CreateIndex
-CREATE INDEX IF NOT EXISTS "WallPostLike_postId_idx" ON "WallPostLike"("postId");
-
--- CreateIndex
-CREATE UNIQUE INDEX IF NOT EXISTS "WallPostLike_postId_likerKind_likerId_key" ON "WallPostLike"("postId", "likerKind", "likerId");
-
--- CreateIndex
-CREATE INDEX IF NOT EXISTS "WallPostComment_postId_createdAt_idx" ON "WallPostComment"("postId", "createdAt");
-
--- CreateIndex
-CREATE INDEX IF NOT EXISTS "SocialConnection_addresseeId_status_idx" ON "SocialConnection"("addresseeId", "status");
-
--- CreateIndex
-CREATE INDEX IF NOT EXISTS "SocialConnection_requesterId_status_idx" ON "SocialConnection"("requesterId", "status");
-
--- CreateIndex
-CREATE UNIQUE INDEX IF NOT EXISTS "SocialConnection_requesterId_addresseeId_key" ON "SocialConnection"("requesterId", "addresseeId");
-
--- CreateIndex
-CREATE UNIQUE INDEX IF NOT EXISTS "CustomerSocialProfile_personId_key" ON "CustomerSocialProfile"("personId");
-
--- CreateIndex
-CREATE UNIQUE INDEX IF NOT EXISTS "CustomerSocialProfile_handle_key" ON "CustomerSocialProfile"("handle");
-
--- CreateIndex
-CREATE INDEX IF NOT EXISTS "CustomerSocialProfile_handle_idx" ON "CustomerSocialProfile"("handle");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "Ticket_parentTicketId_idx" ON "Ticket"("parentTicketId");
@@ -8420,41 +8276,6 @@ END $$;
 
 -- AddForeignKey
 DO $$ BEGIN
-    ALTER TABLE "WallPostLike" ADD CONSTRAINT "WallPostLike_postId_fkey" FOREIGN KEY ("postId") REFERENCES "WallPost"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;
-
--- AddForeignKey
-DO $$ BEGIN
-    ALTER TABLE "WallPostComment" ADD CONSTRAINT "WallPostComment_postId_fkey" FOREIGN KEY ("postId") REFERENCES "WallPost"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;
-
--- AddForeignKey
-DO $$ BEGIN
-    ALTER TABLE "SocialConnection" ADD CONSTRAINT "SocialConnection_requesterId_fkey" FOREIGN KEY ("requesterId") REFERENCES "Person"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;
-
--- AddForeignKey
-DO $$ BEGIN
-    ALTER TABLE "SocialConnection" ADD CONSTRAINT "SocialConnection_addresseeId_fkey" FOREIGN KEY ("addresseeId") REFERENCES "Person"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;
-
--- AddForeignKey
-DO $$ BEGIN
-    ALTER TABLE "CustomerSocialProfile" ADD CONSTRAINT "CustomerSocialProfile_personId_fkey" FOREIGN KEY ("personId") REFERENCES "Person"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;
-
--- AddForeignKey
-DO $$ BEGIN
     ALTER TABLE "Ticket" ADD CONSTRAINT "Ticket_assignedPositionId_fkey" FOREIGN KEY ("assignedPositionId") REFERENCES "Position"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 EXCEPTION
     WHEN duplicate_object THEN NULL;
@@ -9170,13 +8991,6 @@ DO $$ BEGIN
     END IF;
 END $$;
 DO $$ BEGIN
-    IF to_regclass('public."CustomerSocialProfile"') IS NOT NULL THEN
-        DROP TRIGGER IF EXISTS "_outbox_capture" ON "CustomerSocialProfile";
-        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "CustomerSocialProfile"
-            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
-    END IF;
-END $$;
-DO $$ BEGIN
     IF to_regclass('public."CustomerTier"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "CustomerTier";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "CustomerTier"
@@ -9738,13 +9552,6 @@ DO $$ BEGIN
     END IF;
 END $$;
 DO $$ BEGIN
-    IF to_regclass('public."SocialConnection"') IS NOT NULL THEN
-        DROP TRIGGER IF EXISTS "_outbox_capture" ON "SocialConnection";
-        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "SocialConnection"
-            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
-    END IF;
-END $$;
-DO $$ BEGIN
     IF to_regclass('public."staff_profiles"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "staff_profiles";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "staff_profiles"
@@ -9967,27 +9774,6 @@ DO $$ BEGIN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "VoucherSeriesCounter";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "VoucherSeriesCounter"
             FOR EACH ROW EXECUTE FUNCTION _outbox_capture('kind', 'counterNumber');
-    END IF;
-END $$;
-DO $$ BEGIN
-    IF to_regclass('public."WallPost"') IS NOT NULL THEN
-        DROP TRIGGER IF EXISTS "_outbox_capture" ON "WallPost";
-        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "WallPost"
-            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
-    END IF;
-END $$;
-DO $$ BEGIN
-    IF to_regclass('public."WallPostComment"') IS NOT NULL THEN
-        DROP TRIGGER IF EXISTS "_outbox_capture" ON "WallPostComment";
-        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "WallPostComment"
-            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
-    END IF;
-END $$;
-DO $$ BEGIN
-    IF to_regclass('public."WallPostLike"') IS NOT NULL THEN
-        DROP TRIGGER IF EXISTS "_outbox_capture" ON "WallPostLike";
-        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "WallPostLike"
-            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
     END IF;
 END $$;
 DO $$ BEGIN

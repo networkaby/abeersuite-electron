@@ -19,7 +19,7 @@ import { APP } from "@/modules/external/shopApp/appPaths";
 
 /**
  * Who you are — photo, name, main address (edited on the Addresses page). The photo is the customer's one profile
- * picture: it is also their Social DP. Edits are optimistic and roll back on
+ * picture. Edits are optimistic and roll back on
  * failure, so the page never blanks while saving.
  */
 export default function ProfileIdentityCard({ profile }: { profile: PortalProfile }) {
@@ -137,9 +137,6 @@ export default function ProfileIdentityCard({ profile }: { profile: PortalProfil
                                             <span className="italic">No address yet — add one for faster checkout.</span>
                                         )}
                                     </Link>
-                                    {profile.social ? (
-                                        <p className="mt-1 text-xs text-muted-foreground">Social: @{profile.social.handle}</p>
-                                    ) : null}
                                 </div>
                                 <div className="flex gap-2">
                                     {profile.avatarUrl ? (

@@ -80,9 +80,6 @@ model Person {
   portalCredential    PersonPortalCredential?
   pushSubscriptions   PushSubscription[]
   pushMessages        PushMessage[]
-  socialProfile       CustomerSocialProfile?  @relation("PersonSocialProfile")
-  sentConnections     SocialConnection[]      @relation("ConnectionRequester")
-  receivedConnections SocialConnection[]      @relation("ConnectionAddressee")
   dealTickets         TicketDeal[] // deals (Ticket flavour "deal") linked to this person
   orderTickets        TicketOrder[] // orders (Ticket flavour "order") linked to this person
   helpTickets         TicketHelp[] // help/enquiry tickets (Ticket flavour "help") linked to this person

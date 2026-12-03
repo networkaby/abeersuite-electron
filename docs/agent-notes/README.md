@@ -123,3 +123,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Counter PIN lives on the PC only](project_counter_pin_on_pc_only.md) — sealed file + signed password note since 2026-11-27; never a DB PIN; user_counter_pins to be dropped after counters update.
 - [WA Channel share stays manual](project_wa_channel_share_manual_ok.md) — WhatsApp's Send-to never lists channels; owner declined a helper 2026-12-01, do not re-propose.
 - [GBP "entity not found" = stale account id](project_gbp_listing_account_goes_stale.md) — listing id stays, account part moves; googleListingApi re-reads it on 404 since 2026-12-01.
+- [Own Social network removed](project_own_social_removed.md) — walls/friends/customer Social dropped 2026-12-04 on purpose; Campaigns posts are a different thing; never rebuild.

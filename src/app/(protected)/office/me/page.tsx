@@ -5,7 +5,7 @@ import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import EmployeePortal from "@/modules/hr/components/portal/EmployeePortal";
 
 // /office/me — the Employee Portal. The one page every staff member has about
-// themselves: work, leave, pay, their own details, and the social wall last.
+// themselves: work, leave, pay, and their own details.
 //
 // No permission tick and none is missing: it is open to every signed-in staff
 // member, it shows the signed-in person's own record and offers no action on anybody

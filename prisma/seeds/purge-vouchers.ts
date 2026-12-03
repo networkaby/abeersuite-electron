@@ -17,8 +17,7 @@
 //
 // With --comms it ALSO clears the communication history, which is NOT
 // transaction data and is never touched by default:
-//   • Call logs, internal chat (ChatRoom + members + messages), and the social
-//     wall (WallPost + likes + comments).
+//   • Call logs and internal chat (ChatRoom + members + messages).
 // Opt-in because these are irreplaceable — a voucher can be re-entered from a
 // paper invoice; a conversation cannot be re-had.
 //
@@ -113,9 +112,6 @@ const COMMS_TABLES = [
     "ChatMessage",
     "ChatRoomMember",
     "ChatRoom",
-    "WallPostLike",
-    "WallPostComment",
-    "WallPost",
 ];
 
 async function main(): Promise<void> {

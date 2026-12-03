@@ -189,7 +189,6 @@ export function PartyDetailPane({
                 email={detail.email}
                 extra={companyDetail?.companyReg ? <span className="text-xs text-muted-foreground">Reg: {companyDetail.companyReg}</span> : null}
                 createdAt={detail.createdAt}
-                socialHref={`/office/user/${detail.id}`}
                 chips={[
                     linkChip,
                     { key: "devices", icon: <Smartphone size={11} />, text: plural(detail.devices.length, "device") },

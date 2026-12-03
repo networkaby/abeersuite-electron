@@ -45,8 +45,6 @@ model User {
   ownedChatRooms                   ChatRoom[]                 @relation("OwnedChatRooms")
   chatRoomMembers                  ChatRoomMember[]
   chatMessages                     ChatMessage[]
-  // WallPost owner/author are now FK-free polymorphic (SocialActor USER|PERSON);
-  // resolved via socialActor.ts, so no back-relation here.
   userPositions                    UserPosition[]
   userPermissions                  UserPermission[]
   // POS shift relations

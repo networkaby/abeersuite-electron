@@ -4,7 +4,7 @@ import axios from "axios";
 // default; pass the portal one for customers) and upload the file to Cloudinary.
 // `file` may be a local File or a remote image URL string — Cloudinary fetches
 // remote URLs server-side and stores its own copy either way. Returns the secure
-// URL. Shared by the staff profile editor, the portal social profile editor, and
+// URL. Shared by the staff profile editor, the portal profile photo, and
 // the ecommerce product gallery.
 /** HEIC/HEIF (iPhone and some Android cameras) — by MIME type, else by extension. */
 function isHeif(file: File | string): boolean {

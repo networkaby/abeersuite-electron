@@ -41,13 +41,11 @@ export type PartyRefCounts = {
     shopOrders: number;
     /** Person only: the customer's portal login. */
     portalCredential: number;
-    /** Person only: the customer's social profile (and friend links) go with the row. */
-    socialProfile: number;
 };
 
 const ZERO_COUNTS: PartyRefCounts = {
     phones: 0, emails: 0, deals: 0, helpTickets: 0, timelineLogs: 0, vouchers: 0,
-    personCompanyLinks: 0, shopOrders: 0, portalCredential: 0, socialProfile: 0,
+    personCompanyLinks: 0, shopOrders: 0, portalCredential: 0,
 };
 
 async function countPartyRefs(db: Db, at: PartyAt): Promise<PartyRefCounts> {
@@ -65,8 +63,7 @@ async function countPartyRefs(db: Db, at: PartyAt): Promise<PartyRefCounts> {
     if (at.kind === "person") {
         const shopOrders = await db.ticketOrder.count({ where: { personId: at.id } });
         const portalCredential = await db.personPortalCredential.count({ where: { personId: at.id } });
-        const socialProfile = await db.customerSocialProfile.count({ where: { personId: at.id } });
-        Object.assign(counts, { shopOrders, portalCredential, socialProfile });
+        Object.assign(counts, { shopOrders, portalCredential });
     }
     return counts;
 }
@@ -313,8 +310,8 @@ async function personToCompany(
             data: { personId: null },
         });
 
-        // Gone with the row (ON DELETE CASCADE): the portal credential, the
-        // social profile and friend links — a company has none of these.
+        // Gone with the row (ON DELETE CASCADE): the portal credential — a
+        // company has none.
         await tx.person.delete({ where: { id: sourceId } });
 
         return {
@@ -710,8 +707,8 @@ export async function mergeParty(
         // 7. Drop the loser's Account (now orphaned — every FK was moved).
         await tx.account.delete({ where: { id: loserAccountId } });
 
-        // 8. Delete the loser row. Portal credential, social profile and
-        //    friend links go with it (ON DELETE CASCADE) — the winner keeps its own.
+        // 8. Delete the loser row. Its portal credential goes with it
+        //    (ON DELETE CASCADE) — the winner keeps its own.
         if (kind === "person") {
             await tx.person.delete({ where: { id: loserId } });
         } else {

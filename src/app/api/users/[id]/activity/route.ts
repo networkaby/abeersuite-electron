@@ -2,12 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { requireAuth } from "@/shared/lib/auth/permissions";
 import { handleApiError } from "@/shared/lib/api";
-import { resolveSocialActors, socialKey } from "@/shared/lib/social/socialActor";
 
 type ActivityType =
     | "ticket_created"
     | "ticket_updated"
-    | "wall_post"
     | "user_joined"
     | "login_untracked"
     | "logout_untracked";
@@ -20,8 +18,6 @@ interface ActivityItem {
     createdAt: string;
     meta?: {
         ticketId?: number;
-        wallUserId?: number;
-        wallUserName?: string;
     };
 }
 
@@ -58,7 +54,7 @@ export async function GET(
         const limit = Math.min(200, Math.max(10, Number(searchParams.get("limit") ?? 80)));
         const range = getWindow(period);
 
-        const [user, logs, wallPosts] = await Promise.all([
+        const [user, logs] = await Promise.all([
             prisma.user.findUnique({
                 where: { id: userId },
                 select: { id: true, name: true, createdAt: true },
@@ -74,21 +70,7 @@ export async function GET(
                 orderBy: { createdAt: "desc" },
                 take: limit,
             }),
-            prisma.wallPost.findMany({
-                where: { authorKind: "USER", authorId: userId, createdAt: { gte: range.gte, lte: range.lte } },
-                select: {
-                    id: true,
-                    createdAt: true,
-                    ownerKind: true,
-                    ownerId: true,
-                },
-                orderBy: { createdAt: "desc" },
-                take: Math.max(30, Math.floor(limit / 2)),
-            }),
         ]);
-
-        // Resolve the wall owners (staff or customer) for the "Posted on X's wall" line.
-        const wallOwners = await resolveSocialActors(wallPosts.map((p) => ({ kind: p.ownerKind, id: p.ownerId })));
 
         if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
@@ -108,20 +90,7 @@ export async function GET(
                 };
             });
 
-        const wallActivities: ActivityItem[] = wallPosts.map((post) => {
-            const owner = wallOwners.get(socialKey(post.ownerKind, post.ownerId));
-            const ownerName = owner?.name ?? "someone";
-            return {
-                id: `wall-post-${post.id}`,
-                type: "wall_post",
-                title: "Posted on wall",
-                description: `Posted on ${ownerName}'s wall`,
-                createdAt: post.createdAt.toISOString(),
-                meta: { wallUserId: post.ownerId, wallUserName: ownerName },
-            };
-        });
-
-        const activities = [...ticketActivities, ...wallActivities];
+        const activities = [...ticketActivities];
 
         if (user.createdAt >= range.gte && user.createdAt <= range.lte) {
             activities.push({

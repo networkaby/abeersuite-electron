@@ -12,7 +12,6 @@ import {
     ShoppingBag,
     Ticket,
     UserRound,
-    Users,
     Wallet,
 } from "lucide-react";
 
@@ -37,7 +36,6 @@ export default async function PortalHomePage() {
             <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
                 <PortalCard href="/portal/orders" icon={ShoppingBag} title="My Orders" desc="Track purchases and statuses." />
                 <PortalCard href="/portal/repairs" icon={Ticket} title="My Repairs" desc="Follow service and repair progress." />
-                <PortalCard href="/portal/social" icon={Users} title="Social" desc="Join and connect with the customer network." />
                 <PortalCard href="/portal/coupons" icon={Percent} title="My Coupons" desc="View available discount offers." />
                 {loyaltyOn && <PortalCard href="/portal/wallet" icon={Wallet} title="My Wallet" desc="Check wallet balance and transactions." />}
                 <PortalCard href="/portal/wishlist" icon={Heart} title="Wishlist" desc="Saved items ready to buy." />

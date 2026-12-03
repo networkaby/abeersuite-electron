@@ -1,12 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { ExternalLink, MapPin, Phone } from "lucide-react";
+import { MapPin, Phone } from "lucide-react";
 import { formatDate } from "@/shared/lib/format/formatDate";
 import { initials } from "@/shared/lib/format/initials";
 import { moduleColor, moduleInk, moduleTint } from "@/shared/lib/format/moduleTheme";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 
 /** One count chip — "3 devices", "2 companies", "0 tickets". */
 export type PartyHeaderChip = { key: string; icon?: React.ReactNode; text: string };
@@ -30,7 +28,6 @@ export function PartyDetailHeader({
     email,
     extra,
     createdAt,
-    socialHref,
     chips,
 }: {
     /** Module key from constants/nav.ts — decides the hue. */
@@ -42,7 +39,6 @@ export function PartyDetailHeader({
     /** Anything else for the contact line, e.g. a company's "Reg: …". */
     extra?: React.ReactNode;
     createdAt: string;
-    socialHref: string;
     chips: PartyHeaderChip[];
 }) {
     const hue = moduleColor(module);
@@ -71,11 +67,6 @@ export function PartyDetailHeader({
                         </div>
                     </div>
                 </div>
-                <Button asChild type="button" variant="outline" size="icon-sm">
-                    <Link href={socialHref} title="Social profile">
-                        <ExternalLink size={14} />
-                    </Link>
-                </Button>
             </div>
 
             <div className="mt-3 flex flex-wrap gap-2">

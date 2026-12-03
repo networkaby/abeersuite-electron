@@ -22,7 +22,7 @@ export type Topic =
     | "tickets"     // the work pipeline: tickets, works, workers, deals, help
     | "parties"     // customers: person, company, contacts, tiers
     | "catalogue"   // products, brands, categories, pricing, coupons
-    | "tasks"       // admin tasks, notes, notifications, wall posts
+    | "tasks"       // admin tasks, notes, notifications
     | "settings"    // org config, users, roles, positions, branches
     | "chat"        // a new DM room came into existence (messages ride their own broadcast)
     | "messages";   // customer messages (WhatsApp …) + their ticks — CRM → Messages only.
@@ -92,7 +92,7 @@ const RULES: ReadonlyArray<readonly [RegExp, readonly Topic[]]> = [
     [/^\/api\/customer-tools/,                      ["parties", "ledger", "tickets"]],
 
     // ── Desk clutter ─────────────────────────────────────────────────────────
-    [/^\/api\/(admin-tasks|admin-task-recurrences|quick-notes|quick-log|notifications|wall-posts)/, ["tasks"]],
+    [/^\/api\/(admin-tasks|admin-task-recurrences|quick-notes|quick-log|notifications)/, ["tasks"]],
     // An admin task IS a Ticket row — same model, admin pipeline — so a write here
     // moves the tickets bucket as much as `/api/tickets` does. Saying only "tasks"
     // left the two surfaces that watch Ticket rows deaf to it: the Work Board (every
@@ -184,7 +184,7 @@ export const TOPIC_MODELS: Readonly<Record<Topic, readonly string[]>> = {
         "WorkGroupWork", "Pipeline", "Call", "DeliveryMethod",
     ],
     parties: [
-        "Person", "Company", "PersonCompany", "Phone", "Email", "SocialConnection", "CustomerGroup",
+        "Person", "Company", "PersonCompany", "Phone", "Email", "CustomerGroup",
         "CustomerTier", "CustomerTierPeriod", "CreditLimitConfig", "Account", "ShopCart",
     ],
     catalogue: [
@@ -193,7 +193,7 @@ export const TOPIC_MODELS: Readonly<Record<Topic, readonly string[]>> = {
         "StrategyPoint", "PosService", "LoyaltyConfig", "LoyaltyEarnRule", "LoyaltyMilestone",
         "InvAttributeMasterGroup", "InvProductCollection",
     ],
-    tasks: ["TaskRecurrence", "WallPost", "User"],
+    tasks: ["TaskRecurrence", "User"],
     settings: [
         "OrgDefaults", "BooksConfig", "Branch", "Department", "DepartmentPermission", "Role",
         "RolePermission", "Permission", "Position", "User", "UserPermission", "UserPosition",

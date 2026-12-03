@@ -1,16 +1,19 @@
 "use client";
 
 // Me — the job as HR keeps it (read-only), the personal and bank details the
-// person keeps current, the ID card, the public profile, and security.
+// person keeps current, the ID card, the public profile, how colleagues see it
+// (About), their own activity timeline, and security.
 
 import { GitBranch } from "lucide-react";
 import { QueryStateBlock } from "@/shared/components/QueryStateBlock";
 import { Section } from "@/shared/components/StatCard";
 import { useApiResource } from "@/shared/hooks";
-import EditProfileTab from "@/modules/social/components/EditProfileTab";
-import OrgPositionTab from "@/modules/social/components/OrgPositionTab";
-import SecurityTab from "@/modules/social/components/SecurityTab";
-import type { UserProfile } from "@/modules/social/components/profileTypes";
+import AboutTab from "@/modules/hr/components/profile/AboutTab";
+import ActivityTimelineTab from "@/modules/hr/components/profile/ActivityTimelineTab";
+import EditProfileTab from "@/modules/hr/components/profile/EditProfileTab";
+import OrgPositionTab from "@/modules/hr/components/profile/OrgPositionTab";
+import SecurityTab from "@/modules/hr/components/profile/SecurityTab";
+import type { UserProfile } from "@/modules/hr/components/profile/profileTypes";
 import type { StaffDetail } from "../../lib/staffTypes";
 import StaffIdCardTab from "../StaffIdCardTab";
 import StaffJobTab from "../StaffJobTab";
@@ -53,6 +56,10 @@ export default function PortalMe({ userId, profile, staff, nav, canOpenHr, onPro
             {view === "id card" && <StaffIdCardTab userId={userId} />}
 
             {view === "profile" && <EditProfileTab profile={profile} onSaved={onProfileSaved} />}
+
+            {view === "about" && <AboutTab profile={profile} />}
+
+            {view === "timeline" && <ActivityTimelineTab profileId={userId} />}
 
             {view === "security" && <SecurityTab profileId={userId} isSelf />}
         </div>

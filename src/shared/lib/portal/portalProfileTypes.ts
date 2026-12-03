@@ -25,6 +25,5 @@ export type PortalProfile = {
     /** Personal + linked companies; `activeAccountId` says which one is in use. */
     profiles: PortalAccountOption[];
     activeAccountId: number;
-    social: { handle: string } | null;
     hasPassword: boolean;
 };

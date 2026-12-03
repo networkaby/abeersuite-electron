@@ -1,8 +1,9 @@
-// The portal's map: six groups across the top, a few views inside the bigger
-// ones. Career first, social last (owner, 2026-09-26: "it should not distract
-// user from official career information"). Keys are what `?tab=&view=` carry.
+// The portal's map: five groups across the top, a few views inside the bigger
+// ones. Career first. The Social group (wall, friends) was removed 2026-12-04
+// with the whole social network; its About and Timeline views live under Me.
+// Keys are what `?tab=&view=` carry — an old `?tab=social` link lands on Overview.
 
-export const GROUPS = ["overview", "work", "leave", "pay", "me", "social"] as const;
+export const GROUPS = ["overview", "work", "leave", "pay", "me"] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const VIEWS: Record<Group, readonly string[]> = {
@@ -10,8 +11,7 @@ export const VIEWS: Record<Group, readonly string[]> = {
     work: ["attendance", "activity", "penalties"],
     leave: [],
     pay: ["payslips", "salary", "money", "target"],
-    me: ["job", "personal", "id card", "profile", "security"],
-    social: ["wall", "friends", "activity", "about"],
+    me: ["job", "personal", "id card", "profile", "about", "timeline", "security"],
 };
 
 export interface PortalNav {

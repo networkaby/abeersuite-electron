@@ -422,7 +422,7 @@ office means the request runs here with `live`'s existing outage fallback. Three
    `sync_touch_parent` trigger (migration `20261012230000_sync_touch_parent`) that
    moves the parent on any insert, update or delete, and `pnpm sync:tables:check`
    fails when a child table lacks one. Children under an `append` parent
-   (`BankStatementLine`, `WallPostComment`, `WallPostLike`) are still reached only
+   (`BankStatementLine`) are still reached only
    by reconciliation.
 3. **Every write is forwarded.** There is no segment allowlist: any non-GET `/api/*`
    call goes to the office, minus this machine's own routes (`auth`, `counter`, `health`,

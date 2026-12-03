@@ -30,23 +30,13 @@ export interface UserProfile {
     departments: { id: string; name: string }[];
     branches: { id: string; name: string }[];
 }
-export interface WallPost {
-    id: number; body: string; createdAt: string;
-    // Resolved SocialActor — author may be a staff User or a customer Person.
-    author: {
-        kind: "USER" | "PERSON"; id: number; name: string; avatarUrl: string | null;
-        href: string; role: string | null;
-        roleBadge: { label: string; color: string } | null;
-        isCustomer: boolean;
-    };
-}
 export interface UserActivity {
     id: string;
-    type: "ticket_created" | "ticket_updated" | "wall_post" | "user_joined" | "login_untracked" | "logout_untracked";
+    type: "ticket_created" | "ticket_updated" | "user_joined" | "login_untracked" | "logout_untracked";
     title: string;
     description: string;
     createdAt: string;
-    meta?: { ticketId?: number; wallUserId?: number; wallUserName?: string };
+    meta?: { ticketId?: number };
 }
 export type ActivityPeriod = "today" | "7d" | "30d";
 

@@ -1,6 +1,6 @@
 "use client";
 
-// /office/user/[id] — a colleague's profile: the wall, who they are, where
+// /office/user/[id] — a colleague's profile: who they are, where
 // they sit, and (for an admin) the security, personal and pay tabs HR keeps.
 //
 // Your OWN id does not belong here: it sends you to the Employee Portal at
@@ -14,8 +14,8 @@ import { GatedLink } from "@/shared/components/GatedLink";
 import axios from "axios";
 import { toast } from "sonner";
 import {
-    Activity, ArrowLeft, CreditCard, GitBranch, Home, IdCard, Info, Lock, MessageSquare,
-    PanelRightClose, PanelRightOpen, Receipt, Users,
+    Activity, ArrowLeft, CreditCard, GitBranch, Home, IdCard, Info, Lock,
+    PanelRightClose, PanelRightOpen, Receipt,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -24,22 +24,18 @@ import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import StaffPersonalForm from "@/modules/hr/components/StaffPersonalForm";
 import StaffPayslips from "@/modules/hr/components/StaffPayslips";
 import StaffIdCardTab from "@/modules/hr/components/StaffIdCardTab";
-import ProfileHeader from "@/modules/social/components/ProfileHeader";
-import ProfileSidebar from "@/modules/social/components/ProfileSidebar";
-import WallTab from "@/modules/social/components/WallTab";
-import AboutTab from "@/modules/social/components/AboutTab";
-import ActivityTimelineTab from "@/modules/social/components/ActivityTimelineTab";
-import SecurityTab from "@/modules/social/components/SecurityTab";
-import OrgPositionTab from "@/modules/social/components/OrgPositionTab";
-import FriendsTab from "@/modules/social/components/FriendsTab";
-import { MY_PORTAL_HREF, type UserProfile } from "@/modules/social/components/profileTypes";
+import ProfileHeader from "@/modules/hr/components/profile/ProfileHeader";
+import ProfileSidebar from "@/modules/hr/components/profile/ProfileSidebar";
+import AboutTab from "@/modules/hr/components/profile/AboutTab";
+import ActivityTimelineTab from "@/modules/hr/components/profile/ActivityTimelineTab";
+import SecurityTab from "@/modules/hr/components/profile/SecurityTab";
+import OrgPositionTab from "@/modules/hr/components/profile/OrgPositionTab";
+import { MY_PORTAL_HREF, type UserProfile } from "@/modules/hr/components/profile/profileTypes";
 
 const TABS = [
-    { id: "wall", label: "Wall", icon: MessageSquare, access: "all" },
     { id: "about", label: "About", icon: Info, access: "all" },
     { id: "activity", label: "Activity Timeline", icon: Activity, access: "all" },
     { id: "org", label: "Org Position", icon: GitBranch, access: "all" },
-    { id: "friends", label: "Friends", icon: Users, access: "all" },
     // The printable staff identity card carries nothing About does not show.
     { id: "id-card", label: "ID Card", icon: CreditCard, access: "all" },
     // What an admin (users:edit) may keep for a colleague.
@@ -55,9 +51,8 @@ export default function UserProfilePage() {
     const { data: session } = useSession();
     const [profile, setProfile] = useState<UserProfile | null>(null);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<TabId>("wall");
+    const [activeTab, setActiveTab] = useState<TabId>("about");
     const [sidebarOpen, setSidebarOpen] = useState(true);
-    const [focusWall, setFocusWall] = useState(false);
 
     const sessionUserId = session?.user ? Number((session.user as { id?: string }).id) : undefined;
     const isSelf = sessionUserId !== undefined && sessionUserId === Number(id);
@@ -71,18 +66,13 @@ export default function UserProfilePage() {
 
     useEffect(() => {
         let alive = true;
-        Promise.resolve().then(() => { if (alive) { setLoading(true); setActiveTab("wall"); } });
+        Promise.resolve().then(() => { if (alive) { setLoading(true); setActiveTab("about"); } });
         axios.get<UserProfile>(`/api/users/${id}`)
             .then(r => { if (alive) setProfile(r.data); })
             .catch(e => { if (!axios.isAxiosError(e) || e.response?.status !== 404) toast.error("Failed to load profile"); })
             .finally(() => { if (alive) setLoading(false); });
         return () => { alive = false; };
     }, [id]);
-
-    function handleWriteOnWall() {
-        setActiveTab("wall");
-        setFocusWall(true); setTimeout(() => setFocusWall(false), 300);
-    }
 
     const visibleTabs = TABS.filter(t => t.access === "all" || isAdmin);
 
@@ -105,7 +95,7 @@ export default function UserProfilePage() {
                 </Button>
             </div>
 
-            <ProfileHeader profile={profile} isSelf={false} onWriteOnWall={handleWriteOnWall} />
+            <ProfileHeader profile={profile} isSelf={false} />
 
             <div className="print:hidden">
                 <div className="mb-5 flex items-start border-b border-border">
@@ -145,11 +135,9 @@ export default function UserProfilePage() {
 
             <div className="flex gap-5 items-start">
                 <div className="flex-1 min-w-0">
-                    {activeTab === "wall" && <WallTab profile={profile} sessionUserId={sessionUserId} focusInput={focusWall} />}
                     {activeTab === "about" && <AboutTab profile={profile} />}
                     {activeTab === "activity" && <ActivityTimelineTab profileId={profile.id} />}
                     {activeTab === "org" && <OrgPositionTab />}
-                    {activeTab === "friends" && <FriendsTab userId={profile.id} />}
                     {activeTab === "id-card" && <StaffIdCardTab userId={profile.id} />}
                     {activeTab === "security" && isAdmin && <SecurityTab profileId={profile.id} isSelf={false} />}
                     {activeTab === "personal" && isAdmin && (

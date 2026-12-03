@@ -36,9 +36,9 @@ export function makeSeedPool(): Pool {
 // Transaction tables. Every one either holds a RESTRICT FK to InvProduct /
 // Person / Company, or hangs off something that does.
 //
-// Deliberately NOT here (unlike hard-clean): WallPost, ChatMessage,
-// ChatRoomMember, ChatRoom — they reference User only, so nothing forces their
-// removal and the staff social/chat demo survives.
+// Deliberately NOT here (unlike hard-clean): ChatMessage, ChatRoomMember,
+// ChatRoom — they reference User only, so nothing forces their removal and the
+// staff chat demo survives.
 export const TRANSACTION_TABLES = [
     // POS movement — pos_counters + pos_counter_payment_accounts are config and survive.
     "pos_handovers", "pos_cash_drops", "pos_expenditures", "pos_receipts", "pos_shifts",

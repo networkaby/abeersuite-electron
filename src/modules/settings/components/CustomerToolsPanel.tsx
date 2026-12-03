@@ -244,7 +244,6 @@ function ConvertSection() {
                             <ul className="mt-1 space-y-0.5">
                                 <li>PersonCompany links: <strong>{preview.counts.personCompanyLinks}</strong></li>
                                 <li>Portal credential: <strong>{preview.counts.portalCredential ? "yes" : "none"}</strong></li>
-                                <li>Social profile: <strong>{preview.counts.socialProfile ? "yes" : "none"}</strong></li>
                                 <li>Lost fields: <span className="text-muted-foreground">{preview.lostFields.length > 0 ? preview.lostFields.join(", ") : "—"}</span></li>
                                 <li>The source {sourceLabel.toLowerCase()} record itself (deleted for good)</li>
                             </ul>
@@ -453,9 +452,6 @@ function MergeSection() {
                                 ) : null}
                                 {kind === "person" ? (
                                     <li>Portal login on loser: <strong>{preview.partyRefs.portalCredential ? "yes — will be dropped" : "none"}</strong></li>
-                                ) : null}
-                                {kind === "person" ? (
-                                    <li>Social profile on loser: <strong>{preview.partyRefs.socialProfile ? "yes — will be dropped" : "none"}</strong></li>
                                 ) : null}
                                 <li>The loser {sourceLabel.toLowerCase()} record itself (deleted for good)</li>
                             </ul>

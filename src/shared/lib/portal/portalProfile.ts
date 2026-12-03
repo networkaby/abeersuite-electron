@@ -29,7 +29,6 @@ export async function loadPortalProfile(customerId: number, activeAccountId: num
                 avatarUrl: true,
                 phones: { orderBy: contactOrder, select: { id: true, phone: true, isPrimary: true, verifiedAt: true } },
                 emails: { orderBy: contactOrder, select: { id: true, email: true, isPrimary: true, verifiedAt: true } },
-                socialProfile: { select: { handle: true } },
                 portalCredential: { select: { phoneNormalized: true, emailNormalized: true } },
             },
         }),
@@ -59,7 +58,6 @@ export async function loadPortalProfile(customerId: number, activeAccountId: num
         })),
         profiles,
         activeAccountId,
-        social: person.socialProfile ? { handle: person.socialProfile.handle } : null,
         hasPassword: cred !== null,
     };
 }
