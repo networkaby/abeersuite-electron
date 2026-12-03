@@ -5,13 +5,13 @@ import PortalWalletView from "@/modules/external/portal/PortalWalletView";
 import { loadPortalWallet } from "@/modules/external/portal/portalWallet";
 import { requireAppCustomerProfile } from "@/modules/external/shopApp/appSession";
 import { APP } from "@/modules/external/shopApp/appPaths";
-import { SHOP_APP_PLAY_REVIEW } from "@/shared/lib/device/shopApp";
 
-/** My Wallet in the app — reward points and gift cards, the same as the portal. */
+/** My Wallet in the app — reward points and gift cards, the same as the portal.
+ *  Loyalty switched off → the screen is off the Account list and sends back there. */
 export default async function CustomerAppWalletPage() {
-    if (SHOP_APP_PLAY_REVIEW) redirect(`${APP}/account`);
     const { active } = await requireAppCustomerProfile(`${APP}/wallet`);
     const wallet = await loadPortalWallet(active.accountId);
+    if (!wallet.loyaltyOn) redirect(`${APP}/account`);
     return (
         <>
             <MobileHeader title="My wallet" back={`${APP}/account`} actions={<PortalProfileSwitch className="mr-1" />} />

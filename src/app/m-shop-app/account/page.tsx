@@ -5,20 +5,22 @@ import MobileHeader from "@/modules/mobile/components/MobileHeader";
 import AppSignOutButton from "@/modules/external/shopApp/AppSignOutButton";
 import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
 import { PORTAL_NAV_ITEMS } from "@/modules/external/portal/portalNav";
+import { loadLoyaltyOn } from "@/modules/external/portal/portalWallet";
 import { APP, appLoginPath } from "@/modules/external/shopApp/appPaths";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { chromeLinkTo } from "@/shared/lib/device/openInChrome";
 import { LEGAL_LINKS } from "@/shared/lib/legal/legalContent";
 import { AppVersionLine } from "@/shared/components/AppUpdateBar";
 import { SHOP_APP_RELEASE } from "@/shared/lib/constants/appVersions";
-import { SHOP_APP_APK, SHOP_APP_PLAY_REVIEW, SHOP_APP_INSTALL, SHOP_APP_ON_PLAY, SHOP_APP_PLAY_URL, SHOP_NATIVE_UA } from "@/shared/lib/device/shopApp";
+import { SHOP_APP_APK, SHOP_APP_INSTALL, SHOP_APP_ON_PLAY, SHOP_APP_PLAY_URL, SHOP_NATIVE_UA } from "@/shared/lib/device/shopApp";
 
 const ROW = "flex items-center gap-3 px-4 py-3.5 text-[15px] active:bg-muted";
 const CARD = "overflow-hidden rounded-2xl border border-border/70 bg-background divide-y divide-border/60";
 
 /** Every portal screen has an app screen of the same name: /portal/bills → /m-shop-app/bills. */
 const appHref = (portalHref: string) => `${APP}${portalHref.slice("/portal".length)}`;
-const SCREENS = PORTAL_NAV_ITEMS.filter((i) => i.href !== "/portal" && !(SHOP_APP_PLAY_REVIEW && (i.href === "/portal/wallet" || i.href === "/portal/social")));
+/** My Wallet shows only while the loyalty programme is on. */
+const screensFor = (loyaltyOn: boolean) => PORTAL_NAV_ITEMS.filter((i) => i.href !== "/portal" && (loyaltyOn || i.href !== "/portal/wallet"));
 /** The four most used, as tiles on top (as in Flipkart); the rest as a list. */
 const TILES = ["/portal/orders", "/portal/bills", "/portal/repairs", "/portal/wishlist"];
 
@@ -31,6 +33,7 @@ export default async function CustomerAppAccountPage() {
     const session = await auth();
     const user = session?.user as { kind?: string; name?: string | null } | undefined;
     const signedIn = user?.kind === "customer";
+    const SCREENS = signedIn ? screensFor(await loadLoyaltyOn()) : [];
     const { phone, whatsapp } = COMPANY_DETAILS.contact;
 
     return (

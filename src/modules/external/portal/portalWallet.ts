@@ -86,3 +86,13 @@ async function compute(accountId: number): Promise<PortalWallet> {
  * customer app both read it.
  */
 export const loadPortalWallet = unstable_cache(compute, ["portal:wallet"], { revalidate: 60 });
+
+/**
+ * Is the loyalty programme switched on? The customer app shows My Wallet only
+ * while it is. One tiny row, kept a minute — the same freshness as the wallet.
+ */
+export const loadLoyaltyOn = unstable_cache(
+    async () => !!(await prisma.loyaltyConfig.findUnique({ where: { id: 1 }, select: { enabled: true } }))?.enabled,
+    ["portal:loyalty-on"],
+    { revalidate: 60 },
+);

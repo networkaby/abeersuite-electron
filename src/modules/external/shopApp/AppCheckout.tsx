@@ -14,7 +14,6 @@ import { formatAddress } from "@/shared/lib/address/address";
 import { useShopCheckout } from "@/modules/external/shop/useShopCheckout";
 import { APP, appLoginPath } from "@/modules/external/shopApp/appPaths";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
-import { SHOP_APP_PLAY_REVIEW } from "@/shared/lib/device/shopApp";
 
 const STEPS = ["Address", "Delivery", "Summary"] as const;
 
@@ -289,7 +288,7 @@ function CouponAndPoints({ c }: { c: ReturnType<typeof useShopCheckout> }) {
             {c.couponDiscount > 0 && c.tierPreview?.coupon?.droppedTier && (
                 <p className="text-xs text-muted-foreground">This coupon doesn&apos;t combine with the level discount — the better deal applies.</p>
             )}
-            {!SHOP_APP_PLAY_REVIEW && loyalty && loyalty.balance > 0 && (
+            {loyalty && loyalty.balance > 0 && (
                 <label className="flex items-center justify-between gap-3 text-sm">
                     <span>
                         Use my points

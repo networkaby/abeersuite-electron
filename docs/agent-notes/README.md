@@ -89,7 +89,7 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [GBP API approved](project_gbp_api_application.md) — 2026-10-27, project 975956928914, 300 QPM; enable APIs in Cloud Console, then test a post.
 - [96996: approval first, then app + API](project_wa_96996_coexistence_plan.md) — on Cloud API now; after business_management approval remove from API → Business app → coexistence connect (2026-10-23).
 - [Commit author = devloper email](project_commit_author_devloper_email.md) — repo-local since 2026-10-24 so origin Hobby Vercel builds; production Vercel now blocks; unset to revert.
-- [Play Console waits on D-U-N-S](project_play_console_duns_pending.md) — D&B ref filed 2026-10-26; shop app rejected 10-27 for rewards=financial, wallet/points/ledger/social hidden via SHOP_APP_PLAY_REVIEW until approved.
+- [Play Console waits on D-U-N-S](project_play_console_duns_pending.md) — D&B ref filed 2026-10-26; shop app rejected 10-27 for rewards=financial; review hiding removed 2026-12-04, wallet/points now follow the loyalty switch — keep loyalty off until Org + Financial-features re-declared.
 - [Office / shop / counter vocabulary](user_deployment_vocabulary.md) — counter app = counter = desktop app (office-mode), never "till"; counter variant retired, docs kept for revival.
 - [Shop app Google sign-in needs SHA-1 in Firebase](project_shop_app_google_signin_fingerprint.md) — "cancelled" = missing fingerprint; Play signing key SHA-1 still to add (2026-10-28).
 - [Review-reply schedule runs in cloud](project_review_reply_runs_in_cloud.md) — /schedule cloud agent, key in cloud env secrets; not Cowork/local (2026-10-30).
