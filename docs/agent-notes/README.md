@@ -124,3 +124,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [WA Channel share stays manual](project_wa_channel_share_manual_ok.md) — WhatsApp's Send-to never lists channels; owner declined a helper 2026-12-01, do not re-propose.
 - [GBP "entity not found" = stale account id](project_gbp_listing_account_goes_stale.md) — listing id stays, account part moves; googleListingApi re-reads it on 404 since 2026-12-01.
 - [Own Social network removed](project_own_social_removed.md) — walls/friends/customer Social dropped 2026-12-04 on purpose; Campaigns posts are a different thing; never rebuild.
+- [In-app chat = Message channel APP](project_app_chat_channel.md) — portal + shop app "Chat with us", keyed by phone, no table; app replies push only, never WhatsApp fallback (2026-12-04).

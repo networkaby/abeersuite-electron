@@ -34,6 +34,7 @@ import { getOrganisation } from "@/shared/lib/org/getOrganisation";
 import { isWaRefused } from "@/shared/lib/whatsapp/waSendOutcome";
 import { isSupplierAccount, notifyDealCreated, notifyHelpCreated } from "@/shared/lib/whatsapp/notifyBill";
 import { otpWaNumber } from "@/shared/lib/whatsapp/waNumbers";
+import { chatChannelLabel, isChatLogChannel } from "@/modules/message/lib/ticketChatRuns";
 
 /**
  * Customer messages — the logic behind the Meta webhook and the Messages screen.
@@ -181,7 +182,7 @@ export async function currentConversation(phone: string, opts: { ignoreTimeout?:
     return null;
 }
 
-function openConversation(phone: string, topic: ConversationTopic, at: Date, menuTicketIds: number[] = []) {
+export function openConversation(phone: string, topic: ConversationTopic, at: Date, menuTicketIds: number[] = []) {
     return prisma.messageConversation.create({
         data: { phone, topic, menuTicketIds, startedAt: at, lastMessageAt: at },
         select: CONVERSATION_SELECT,
@@ -226,11 +227,11 @@ export async function closeConversation(phone: string, reason: "STAFF" | "CUSTOM
 
 /** The conversation a staff-side row (reply, note) belongs to: the open one,
  *  else a fresh NEW one — staff writing first starts a conversation. */
-async function conversationForStaff(phone: string, at: Date): Promise<ConversationRow> {
+export async function conversationForStaff(phone: string, at: Date): Promise<ConversationRow> {
     return (await currentConversation(phone, { ignoreTimeout: true })) ?? openConversation(phone, "NEW", at);
 }
 
-async function touchConversation(id: number, at: Date) {
+export async function touchConversation(id: number, at: Date) {
     await prisma.messageConversation.updateMany({ where: { id, lastMessageAt: { lt: at } }, data: { lastMessageAt: at } });
 }
 
@@ -244,7 +245,7 @@ export async function attachConversationToTicket(conversationId: number, ticketI
     const loose = await prisma.message.findMany({
         where: { conversationId, ticketId: null, direction: { in: ["IN", "OUT"] } },
         orderBy: { occurredAt: "asc" },
-        select: { id: true, direction: true, body: true, senderName: true, sentByUserId: true, occurredAt: true },
+        select: { id: true, channel: true, direction: true, body: true, senderName: true, sentByUserId: true, occurredAt: true },
     });
     if (!loose.length) return;
     const staffIds = Array.from(new Set(loose.map((m) => m.sentByUserId).filter((v): v is number => v != null)));
@@ -263,6 +264,7 @@ export async function attachConversationToTicket(conversationId: number, ticketI
             occurredAt: m.occurredAt,
             userId: m.sentByUserId ?? undefined,
             messageId: m.id,
+            channel: m.channel,
         });
     });
     try {
@@ -689,23 +691,27 @@ type TicketLine = {
     userId?: number;
     /** The Message row — lets the ticket timeline show its photo / file. */
     messageId?: number;
+    /** WHATSAPP (default) | APP — the in-app chat writes "💬 App (…)". */
+    channel?: string;
 };
 
-/** One WhatsApp line for a ticket's timeline, ready to save. */
+/** One chat line (WhatsApp or in-app) for a ticket's timeline, ready to save. */
 function ticketLogRow(args: TicketLine): Prisma.TicketLogCreateManyInput {
-    const prefix = args.direction === "OUT" ? `💬 WhatsApp (Staff - ${args.authorName}): ` : `💬 WhatsApp (${args.authorName}): `;
+    const channel = args.channel === "APP" ? "APP" : "WHATSAPP";
+    const label = chatChannelLabel(channel);
+    const prefix = args.direction === "OUT" ? `💬 ${label} (Staff - ${args.authorName}): ` : `💬 ${label} (${args.authorName}): `;
     return {
         ticketId: args.ticketId,
         kind: "NOTE",
         visibility: "PUBLIC",
         note: `${prefix}${args.text}`,
-        author: { userName: args.authorName, userId: args.userId, channel: "WHATSAPP" },
+        author: { userName: args.authorName, userId: args.userId, channel },
         ...(args.messageId ? { data: { messageId: args.messageId } } : {}),
         createdAt: args.occurredAt ?? new Date(),
     };
 }
 
-async function logMessageToTicket(args: TicketLine): Promise<void> {
+export async function logMessageToTicket(args: TicketLine): Promise<void> {
     if (!args.ticketId || !args.text) return;
     try {
         await prisma.ticketLog.create({ data: ticketLogRow(args) });
@@ -1214,26 +1220,31 @@ export async function sendReply(args: { phone: string; text: string; userId: num
             messageId: row.id,
         });
     }
+    await afterStaffReply(args.phone, args.userId);
+    return row;
+}
+
+/** What every staff reply does, on any channel, once its row is stored. */
+export async function afterStaffReply(phone: string, userId: number): Promise<void> {
     // A reply answers what the customer wrote: their messages are read for the
     // whole shop, so the new-message popup closes everywhere.
     await prisma.message.updateMany({
-        where: { phone: args.phone, direction: { in: ["IN", "NOTE"] }, seenAt: null },
+        where: { phone, direction: { in: ["IN", "NOTE"] }, seenAt: null },
         data: { seenAt: new Date() },
     });
     // Replying puts you in the conversation: the first to reply owns it, anyone
     // else who replies joins as a helper, so the customer's next message pops
     // up for them too.
-    const claim = await prisma.messageClaim.findUnique({ where: { phone: args.phone } });
+    const claim = await prisma.messageClaim.findUnique({ where: { phone } });
     if (!claim) {
-        await prisma.messageClaim.create({ data: { phone: args.phone, ownerUserId: args.userId } });
-    } else if (claim.ownerUserId !== args.userId && !claim.helperUserIds.includes(args.userId)) {
+        await prisma.messageClaim.create({ data: { phone, ownerUserId: userId } });
+    } else if (claim.ownerUserId !== userId && !claim.helperUserIds.includes(userId)) {
         await prisma.messageClaim.update({
-            where: { phone: args.phone },
-            data: { helperUserIds: [...claim.helperUserIds, args.userId] },
+            where: { phone },
+            data: { helperUserIds: [...claim.helperUserIds, userId] },
         });
     }
     void publishChangeServer(["messages"]);
-    return row;
 }
 
 /**
@@ -1520,7 +1531,7 @@ export async function ticketLogMedia(
     logs: { id: number; createdAt: Date; author: unknown; data?: unknown }[],
 ): Promise<Map<number, LogMedia>> {
     const out = new Map<number, LogMedia>();
-    const wa = logs.filter((l) => (l.author as { channel?: string } | null)?.channel === "WHATSAPP");
+    const wa = logs.filter((l) => isChatLogChannel((l.author as { channel?: string } | null)?.channel));
     if (!wa.length) return out;
     const files = await prisma.message.findMany({
         where: { ticketId, mediaKey: { not: null } },
@@ -1554,7 +1565,7 @@ export async function ticketLogAvatars<T extends { author: unknown }>(logs: T[],
     const missing = logs.filter((l) => !authorOf(l).avatarUrl);
     if (!missing.length) return logs;
     const staffIds = [...new Set(missing.map((l) => authorOf(l).userId).filter((v): v is number => v != null))];
-    const customerLines = personId != null && missing.some((l) => { const a = authorOf(l); return a.channel === "WHATSAPP" && a.userId == null && a.userName !== "System"; });
+    const customerLines = personId != null && missing.some((l) => { const a = authorOf(l); return isChatLogChannel(a.channel) && a.userId == null && a.userName !== "System"; });
     const [users, person] = await Promise.all([
         staffIds.length ? prisma.user.findMany({ where: { id: { in: staffIds } }, select: { id: true, avatarUrl: true } }) : [],
         customerLines ? prisma.person.findUnique({ where: { id: personId! }, select: { avatarUrl: true } }) : null,
@@ -1564,7 +1575,7 @@ export async function ticketLogAvatars<T extends { author: unknown }>(logs: T[],
         const a = authorOf(l);
         if (a.avatarUrl) return l;
         const url = a.userId != null ? photo.get(a.userId)
-            : a.channel === "WHATSAPP" && a.userName !== "System" ? person?.avatarUrl : null;
+            : isChatLogChannel(a.channel) && a.userName !== "System" ? person?.avatarUrl : null;
         return url ? { ...l, author: { ...a, avatarUrl: url } } : l;
     });
 }

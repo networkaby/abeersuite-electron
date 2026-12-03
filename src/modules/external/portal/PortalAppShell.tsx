@@ -28,8 +28,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { LEGAL_LINKS } from "@/shared/lib/legal/legalContent";
 import UserAvatar from "@/shared/components/UserAvatar";
-import { portalNavItems } from "@/modules/external/portal/portalNav";
+import { PORTAL_CHAT_HREF, portalNavItems } from "@/modules/external/portal/portalNav";
 import PortalShopButton from "@/modules/external/portal/PortalShopButton";
+import ChatHeaderButton from "@/modules/external/portal/chat/ChatHeaderButton";
 import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
 import { usePortalAccountStore } from "@/store/external/portalAccountStore";
 
@@ -139,6 +140,7 @@ export default function PortalAppShell({ children, loyaltyOn }: PortalAppShellPr
                         <PortalShopButton compact />
                         {isCustomer ? (
                             <>
+                                <ChatHeaderButton href={PORTAL_CHAT_HREF} className="size-9 hover:bg-muted" />
                                 <PortalProfileSwitch />
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>

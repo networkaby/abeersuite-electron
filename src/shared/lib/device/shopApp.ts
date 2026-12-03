@@ -95,6 +95,8 @@ export function appScreenFor(pathname: string): string | null {
     if (bill) return `${SHOP_NATIVE_HOME}/bill/${bill[1]}`;
     const receipt = pathname.match(/^\/portal\/receipts\/(\d+)$/);
     if (receipt) return `${SHOP_NATIVE_HOME}/receipt/${receipt[1]}`;
+    // A staff reply's notification (appChat.ts) opens the chat screen.
+    if (pathname === "/portal/chat") return `${SHOP_NATIVE_HOME}/chat`;
     return null;
 }
 

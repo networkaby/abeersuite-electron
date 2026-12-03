@@ -24,7 +24,17 @@ export type TimelineItem<L> = { kind: "log"; log: L } | ChatRun<L>;
 
 /** A new card starts after this much quiet between two lines of a run. */
 const RUN_GAP_MS = 30 * 60 * 1000;
-const WA_PREFIX = /^💬 WhatsApp \((Staff - )?([^)]*)\):\s?/;
+const WA_PREFIX = /^💬 (?:WhatsApp|App) \((Staff - )?([^)]*)\):\s?/;
+
+/** Customer-chat channels whose lines a ticket timeline carries: WhatsApp and
+ *  the in-app chat (portal / shop app, no WhatsApp cost). */
+export function isChatLogChannel(channel: string | null | undefined): boolean {
+    return channel === "WHATSAPP" || channel === "APP";
+}
+/** "WhatsApp" | "App" — how a channel is named on timelines, popups and pushes. */
+export function chatChannelLabel(channel: string | null | undefined): string {
+    return channel === "APP" ? "App" : "WhatsApp";
+}
 
 /** Name the app writes under for messages it sends by itself. */
 export const AUTO_SENDER = "System";
@@ -37,7 +47,7 @@ export function groupTicketChat<L extends ChatLogLike>(logs: L[]): TimelineItem<
     for (const log of logs) {
         const note = log.note ?? log.body ?? "";
         const a = (log.author ?? null) as { channel?: string; userName?: string } | null;
-        const m = a?.channel === "WHATSAPP" ? note.match(WA_PREFIX) : null;
+        const m = isChatLogChannel(a?.channel) ? note.match(WA_PREFIX) : null;
         if (!m) { out.push({ kind: "log", log }); run = null; continue; }
         const staff = !!m[1];
         const name = m[2] || a?.userName || "Customer";

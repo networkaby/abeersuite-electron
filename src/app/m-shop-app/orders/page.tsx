@@ -6,6 +6,7 @@ import { loadPortalOrders } from "@/modules/external/portal/portalOrders";
 import { requireAppCustomer } from "@/modules/external/shopApp/appSession";
 import { orderHeadline } from "@/modules/external/shopApp/appOrderStatus";
 import { APP } from "@/modules/external/shopApp/appPaths";
+import ChatHeaderButton from "@/modules/external/portal/chat/ChatHeaderButton";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
 
@@ -23,7 +24,7 @@ export default async function CustomerAppOrdersPage() {
 
     return (
         <>
-            <MobileHeader title="My orders" menu={false} />
+            <MobileHeader title="My orders" menu={false} actions={<ChatHeaderButton href={`${APP}/chat`} className="mr-1 active:bg-muted" />} />
             {orders.length === 0 ? (
                 <div className="flex flex-col items-center gap-3 px-8 py-20 text-center">
                     <span className="flex size-20 items-center justify-center rounded-full bg-primary/10 text-primary">

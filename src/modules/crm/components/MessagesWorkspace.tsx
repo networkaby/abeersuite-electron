@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import {
     Mail, PhoneIncoming, PhoneOutgoing, PhoneMissed, Ticket, Check, CheckCheck,
     AlertCircle, Search, Send, Paperclip, X, UserPlus, ShieldAlert, RefreshCw, Lock, FileText, Hand, Users, ArrowRightLeft,
-    AtSign, Hash, MessageSquarePlus, ChevronLeft, Briefcase, LifeBuoy, ListOrdered,
+    AtSign, Hash, MessageSquarePlus, ChevronLeft, Briefcase, LifeBuoy, ListOrdered, Smartphone, BellOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,7 +81,18 @@ interface Thread {
     /** That held-back chat qualifies for the ticket menu (active jobs, menu on). */
     menuAvailable?: boolean;
     replyWindow: { open: boolean; closesAt: string | null };
+    /** In-app chat (portal / shop app): reachable there, notifications on, where they last wrote from. */
+    appChat?: { available: boolean; notify: boolean; lastInChannel: string | null };
     items: (ThreadMessage | ThreadCall)[];
+}
+
+type ReplyChannel = "WHATSAPP" | "APP";
+/** Where a reply goes unless staff switch: where the customer last wrote from;
+ *  the app when WhatsApp's 24 hours are over and the customer has the app. */
+function defaultReplyChannel(t: Thread): ReplyChannel {
+    if (!t.appChat?.available) return "WHATSAPP";
+    if (t.appChat.lastInChannel === "APP" || !t.replyWindow.open) return "APP";
+    return "WHATSAPP";
 }
 
 type Filter = "all" | "unread" | "open" | "unknown" | "team" | "groups";
@@ -129,6 +140,7 @@ function numberColor(num?: string | null): string {
 /** The source logo every message carries — distinct brand color per business number. */
 function ChannelIcon({ channel, businessNumber, className }: { channel: string; businessNumber?: string | null; className?: string }) {
     if (channel === "EMAIL") return <Mail className={cn("size-3.5", className)} aria-label="Email" />;
+    if (channel === "APP") return <Smartphone className={cn("size-3.5 text-violet-600", className)} aria-label="App" />;
     return <WhatsAppIcon className={cn("size-3.5", className)} color={numberColor(businessNumber)} />;
 }
 
@@ -225,6 +237,10 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
     const [closing, setClosing] = useState(false);
     // A photo / file picked with the paperclip; the draft becomes its caption.
     const [attach, setAttach] = useState<File | null>(null);
+    /** Staff's App / WhatsApp pick for one chat; any other chat starts on its default. */
+    const [channelPick, setChannelPick] = useState<{ phone: string; channel: ReplyChannel } | null>(null);
+    const replyChannel: ReplyChannel = !thread ? "WHATSAPP"
+        : channelPick?.phone === thread.phone ? channelPick.channel : defaultReplyChannel(thread);
     const fileRef = useRef<HTMLInputElement>(null);
     const [newPartyPhone, setNewPartyPhone] = useState<string | null>(null);
     const [showProfile, setShowProfile] = useState(false);
@@ -394,7 +410,7 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
         // Show it straight away (a local preview for a file); the server copy replaces it on reload.
         const localUrl = file ? URL.createObjectURL(file) : null;
         const temp: ThreadMessage = {
-            type: "message", id: -Date.now(), at: new Date().toISOString(), channel: "WHATSAPP", direction: "OUT",
+            type: "message", id: -Date.now(), at: new Date().toISOString(), channel: replyChannel, direction: "OUT",
             kind: "text", body: text, senderName: null, sentBy: "You", billKind: null, billRefId: null,
             ticketId: thread.ticket?.id ?? null, status: null, deliveredAt: null, readAt: null, error: null, pending: true,
             ...(file ? { mediaUrl: localUrl, mediaType: file.type || "application/octet-stream", fileName: file.name, mediaSize: file.size } : {}),
@@ -413,7 +429,7 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
                 await putToSignedUrl(data.putUrl, file, type);
                 media = { key: data.key, type, name: file.name, size: file.size };
             }
-            await axios.post("/api/messages/reply", { phone: thread.phone, text, media });
+            await axios.post("/api/messages/reply", { phone: thread.phone, text, media, channel: replyChannel });
             void loadThread(thread.phone);
             void loadList(1);
         } catch (e) {
@@ -955,8 +971,8 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
                                                 <div className="whitespace-pre-wrap break-words">{captionOf(it.body, !!(it.mediaUrl || it.mediaType))}</div>
                                             )}
                                             <div className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-60 select-none">
-                                                {!out && (
-                                                    <span title={it.businessNumber ? `via …${it.businessNumber.slice(-5)}` : (it.channel === "EMAIL" ? "Email" : "WhatsApp")}>
+                                                {(!out || it.channel === "APP") && (
+                                                    <span title={it.channel === "APP" ? "In the app" : it.businessNumber ? `via …${it.businessNumber.slice(-5)}` : (it.channel === "EMAIL" ? "Email" : "WhatsApp")}>
                                                         <ChannelIcon channel={it.channel} businessNumber={it.businessNumber} className="size-3 inline-block" />
                                                     </span>
                                                 )}
@@ -976,7 +992,34 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
                         <footer className="shrink-0 border-t bg-background px-2.5 py-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] md:px-4 md:py-2.5">
                             {!canReply ? (
                                 <p className="text-xs text-muted-foreground">You can read these messages. Replying needs the &ldquo;Reply to customer messages&rdquo; tick on your role.</p>
-                            ) : thread.replyWindow.open ? (
+                            ) : (
+                                <>
+                                {thread.appChat?.available && (
+                                    <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                        <span>Reply via</span>
+                                        {(["APP", "WHATSAPP"] as const).map((ch) => (
+                                            <button
+                                                key={ch}
+                                                type="button"
+                                                onClick={() => setChannelPick({ phone: thread.phone, channel: ch })}
+                                                aria-pressed={replyChannel === ch}
+                                                className={cn(
+                                                    "inline-flex items-center gap-1 rounded-md border px-2 py-0.5",
+                                                    replyChannel === ch ? "border-primary bg-primary/10 font-medium text-primary" : "hover:bg-muted",
+                                                )}
+                                            >
+                                                <ChannelIcon channel={ch} className="size-3" />
+                                                {ch === "APP" ? "App · free" : "WhatsApp"}
+                                            </button>
+                                        ))}
+                                        {replyChannel === "APP" && !thread.appChat.notify && (
+                                            <span className="inline-flex items-center gap-1 text-amber-700" title="This customer has no device with notifications on">
+                                                <BellOff className="size-3" /> No notifications — seen when they open the chat
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
+                                {replyChannel === "APP" || thread.replyWindow.open ? (
                                 <>
                                     {attach && (
                                         <div className="mb-1.5 inline-flex max-w-full items-center gap-1 rounded-md border bg-muted px-2 py-0.5 text-xs">
@@ -987,7 +1030,7 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
                                         </div>
                                     )}
                                     <div className="flex items-end gap-1.5 md:gap-2">
-                                        <span className="mb-2 hidden sm:inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground"><ChannelIcon channel="WHATSAPP" /> WhatsApp</span>
+                                        {!thread.appChat?.available && <span className="mb-2 hidden sm:inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground"><ChannelIcon channel="WHATSAPP" /> WhatsApp</span>}
                                         <input
                                             ref={fileRef}
                                             type="file"
@@ -1009,7 +1052,7 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
                                         </Button>
                                     </div>
                                     <p className="mt-1 flex items-center justify-between gap-1 text-[11px] text-muted-foreground">
-                                        <span>Free reply: {hoursLeft(thread.replyWindow.closesAt)} h left.</span>
+                                        <span>{replyChannel === "APP" ? "In the app: free, no time limit." : `Free reply: ${hoursLeft(thread.replyWindow.closesAt)} h left.`}</span>
                                         <span className="hidden md:inline"> Enter sends, Shift+Enter adds a line.</span>
                                         <span>@name = staff note</span>
                                     </p>
@@ -1018,6 +1061,8 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
                                 <p className="flex items-center gap-1 text-xs text-muted-foreground">
                                     <Lock className="size-3.5 shrink-0" /> More than 24 hours since customer last wrote. WhatsApp only allows approved templates.
                                 </p>
+                            )}
+                                </>
                             )}
                         </footer>
                     </>

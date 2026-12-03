@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Heart, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import MobileHeader from "@/modules/mobile/components/MobileHeader";
+import ChatHeaderButton from "@/modules/external/portal/chat/ChatHeaderButton";
 import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
 import { APP, appProductPath } from "@/modules/external/shopApp/appPaths";
 import { noSubscribe } from "@/modules/mobile/components/installPlace";
@@ -20,6 +21,9 @@ import { useShopWishlistStore } from "@/store/external/shopWishlistStore";
  * the tabs with the total and Place order. An item the shop has since hidden
  * shows as unavailable instead of a ₹0 line.
  */
+/** Top bar's "Chat with us" — the same on every state of the cart screen. */
+const chatButton = <ChatHeaderButton href={`${APP}/chat`} className="mr-1 active:bg-muted" />;
+
 export default function AppCart({ products }: { products: ShopProductPublic[] }) {
     const router = useRouter();
     const lines = useShopCartStore((s) => s.lines);
@@ -39,12 +43,12 @@ export default function AppCart({ products }: { products: ShopProductPublic[] })
     const savedPaise = mrpPaise - pricePaise;
     const blocked = rows.some((r) => !r.product?.orderable);
 
-    if (!ready) return <MobileHeader title="Cart" menu={false} />;
+    if (!ready) return <MobileHeader title="Cart" menu={false} actions={chatButton} />;
 
     if (lines.length === 0) {
         return (
             <>
-                <MobileHeader title="Cart" menu={false} />
+                <MobileHeader title="Cart" menu={false} actions={chatButton} />
                 <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 py-20 text-center">
                     <span className="flex size-20 items-center justify-center rounded-full bg-primary/10 text-primary">
                         <ShoppingCart className="size-9" />
@@ -61,7 +65,7 @@ export default function AppCart({ products }: { products: ShopProductPublic[] })
 
     return (
         <>
-            <MobileHeader title={`Cart (${lines.reduce((n, l) => n + l.quantity, 0)})`} menu={false} />
+            <MobileHeader title={`Cart (${lines.reduce((n, l) => n + l.quantity, 0)})`} menu={false} actions={chatButton} />
             <ul className="space-y-2 py-2">
                 {rows.map(({ line, product: p }) => (
                     <li key={line.productId} className="bg-background px-4 py-3">

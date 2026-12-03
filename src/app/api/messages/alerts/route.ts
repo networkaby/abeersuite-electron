@@ -1,3 +1,4 @@
+import { isChatLogChannel } from "@/modules/message/lib/ticketChatRuns";
 import { NextResponse } from "next/server";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { requireAuth } from "@/shared/lib/auth/permissions";
@@ -203,7 +204,7 @@ async function ticketWorkByPhone(rows: { phone: string | null; ticketId: number 
     });
     for (const l of logs) {
         const a = (l.author ?? {}) as { userId?: number | null; channel?: string };
-        if (a.userId == null || a.channel === "WHATSAPP") continue;
+        if (a.userId == null || isChatLogChannel(a.channel)) continue;
         const t = l.createdAt.getTime();
         for (const phone of phonesOf.get(l.ticketId!) ?? []) if (t > (out.get(phone) ?? 0)) out.set(phone, t);
     }

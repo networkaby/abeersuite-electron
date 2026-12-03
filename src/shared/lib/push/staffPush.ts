@@ -4,6 +4,7 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { PHONE_APP_HOME } from "@/shared/lib/device/phone";
 import { isFcmConfigured, sendFcm } from "@/shared/lib/push/fcm";
 import { isWebPushConfigured } from "@/shared/lib/push/sendPush";
+import { chatChannelLabel } from "@/modules/message/lib/ticketChatRuns";
 
 /**
  * Staff notifications — customer WhatsApp messages, and reminders such as a post
@@ -23,7 +24,8 @@ import { isWebPushConfigured } from "@/shared/lib/push/sendPush";
  * time the app opens; a sign-out or role change (User.tokensValidFrom) silences it.
  */
 
-export type InboundForPush = { phone: string; name: string; text: string };
+/** `channel`: WHATSAPP (default) or APP — the in-app chat from the portal / shop app. */
+export type InboundForPush = { phone: string; name: string; text: string; channel?: string };
 
 const PHONE_UA = /Android|iPhone|iPad|Mobile/i;
 
@@ -90,7 +92,7 @@ export async function pushInboundToStaff(items: InboundForPush[]): Promise<void>
                     .filter((d) => !people || people.has(d.userId))
                     .map(async (d) => {
                         const out = await sendTo(d, {
-                            title: `WhatsApp · ${m.name}`,
+                            title: `${chatChannelLabel(m.channel)} · ${m.name}`,
                             body: m.text.slice(0, 200),
                             url: chatUrl(m.phone, !d.p256dh, d.userAgent),
                             tag: `wa-${m.phone}`,

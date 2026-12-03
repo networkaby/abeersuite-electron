@@ -4,7 +4,8 @@ import { auth } from "@/auth";
 import MobileHeader from "@/modules/mobile/components/MobileHeader";
 import AppSignOutButton from "@/modules/external/shopApp/AppSignOutButton";
 import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
-import { portalNavItems } from "@/modules/external/portal/portalNav";
+import { PORTAL_CHAT_HREF, portalNavItems } from "@/modules/external/portal/portalNav";
+import ChatHeaderButton, { ChatUnreadCount } from "@/modules/external/portal/chat/ChatHeaderButton";
 import { loadLoyaltyOn } from "@/modules/external/portal/portalWallet";
 import { APP, appLoginPath } from "@/modules/external/shopApp/appPaths";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
@@ -31,12 +32,13 @@ export default async function CustomerAppAccountPage() {
     const session = await auth();
     const user = session?.user as { kind?: string; name?: string | null } | undefined;
     const signedIn = user?.kind === "customer";
-    const SCREENS = signedIn ? portalNavItems(await loadLoyaltyOn()).filter((i) => i.href !== "/portal") : [];
+    // Chat with us sits in the help card below, beside Call and WhatsApp.
+    const SCREENS = signedIn ? portalNavItems(await loadLoyaltyOn()).filter((i) => i.href !== "/portal" && i.href !== PORTAL_CHAT_HREF) : [];
     const { phone, whatsapp } = COMPANY_DETAILS.contact;
 
     return (
         <>
-            <MobileHeader title="Account" menu={false} />
+            <MobileHeader title="Account" menu={false} actions={<ChatHeaderButton href={appHref(PORTAL_CHAT_HREF)} className="mr-1 active:bg-muted" />} />
             <main className="space-y-4 px-4 py-4">
                 {signedIn ? (
                     <>
@@ -85,6 +87,17 @@ export default async function CustomerAppAccountPage() {
                 )}
 
                 <ul className={CARD}>
+                    <li>
+                        <Link href={appHref(PORTAL_CHAT_HREF)} className={ROW}>
+                            <MessageCircle className="size-5 text-primary" />
+                            <span className="flex-1">
+                                Chat with us
+                                <span className="block text-xs text-muted-foreground">Free, in the app — we reply here</span>
+                            </span>
+                            <ChatUnreadCount />
+                            <ChevronRight className="size-4 text-muted-foreground" />
+                        </Link>
+                    </li>
                     <li>
                         <a href={`tel:${phone.replace(/\s/g, "")}`} className={ROW}>
                             <Phone className="size-5 text-primary" />

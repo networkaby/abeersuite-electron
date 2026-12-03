@@ -7,6 +7,7 @@ import { phoneMatchKey } from "@/shared/lib/format";
 import { isMissedCall } from "@/shared/lib/calls";
 import { ASSIGNED_POSITION_SELECT } from "@/shared/lib/api/ticketSelects";
 import { officeLinksFor, officeTicketHref } from "@/modules/message/lib/messageLinks";
+import { appReachability } from "@/modules/message/lib/appChat";
 import { claimsByPhone, conversationsByPhone, mediaLink, menuAfterTemplateApplies, ownersByPhone, partyPhones, replyWindowOpen, setNumberSpam } from "@/modules/message/lib/customerMessages";
 
 // /api/messages/thread?phone=<10 digits>
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
             take: THREAD_LIMIT,
         });
         const oldest = messages[messages.length - 1]?.occurredAt;
-        const [calls, window, claims, conversations] = await Promise.all([
+        const [calls, window, claims, conversations, app] = await Promise.all([
             prisma.call.findMany({
                 where: { phone: { in: phones }, spam: false, ...(oldest && messages.length === THREAD_LIMIT ? { occurredAt: { gte: oldest } } : {}) },
                 orderBy: { occurredAt: "desc" },
@@ -48,6 +49,7 @@ export async function GET(req: Request) {
             replyWindowOpen(phone),
             claimsByPhone([phone]),
             conversationsByPhone([phone]),
+            appReachability(phone),
         ]);
         // The reply picker: each number that has messages, with when the
         // customer last wrote from it (the default reply goes to the latest).
@@ -158,6 +160,14 @@ export async function GET(req: Request) {
             afterTemplate,
             menuAvailable,
             replyWindow: { open: window.open, closesAt: window.closesAt?.toISOString() ?? null },
+            /** In-app chat: the number is a customer's (Person) — staff may reply in the app;
+             *  `notify` = the customer allowed notifications on some device; `lastInChannel`
+             *  = where the customer last wrote from (the reply switch starts there). */
+            appChat: {
+                available: app.personId != null,
+                notify: app.notify,
+                lastInChannel: messages.find((m) => m.phone === phone && m.direction === "IN")?.channel ?? null,
+            },
             items,
         });
     } catch (e) {

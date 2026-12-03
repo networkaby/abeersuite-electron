@@ -8,6 +8,7 @@ import AppBottomSheet from "@/modules/external/shopApp/AppBottomSheet";
 import { useCartCount } from "@/modules/external/shopApp/CustomerAppShell";
 import { savePincode, useSavedPincode } from "@/modules/external/shopApp/appDevicePrefs";
 import { APP } from "@/modules/external/shopApp/appPaths";
+import ChatHeaderButton from "@/modules/external/portal/chat/ChatHeaderButton";
 import { parseDigitsInput } from "@/shared/lib/format";
 
 const iconButton = "relative flex size-10 items-center justify-center rounded-full text-primary-foreground active:bg-white/15";
@@ -41,6 +42,7 @@ export default function AppHomeHeader() {
                     <span className="truncate">{pin ? <>Deliver to <b>{pin}</b></> : "Set delivery pincode"}</span>
                     <ChevronDown className="size-3.5 shrink-0" />
                 </button>
+                <ChatHeaderButton href={`${APP}/chat`} className={iconButton} />
                 <Link href={`${APP}/wishlist`} className={iconButton} aria-label="Wishlist">
                     <Heart className="size-5" />
                 </Link>
