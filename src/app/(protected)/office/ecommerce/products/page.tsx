@@ -26,7 +26,6 @@ import {
 import { useShopMasters } from "@/modules/mobile/hooks/useShopMasters";
 import { cachedAdminProducts, fetchAdminProducts, /* handOffAiPick — back with Write with AI */ } from "@/modules/ecommerce/lib/productListCache";
 import { ProductFilterButton, ProductFilterPanel } from "@/modules/ecommerce/components/ProductFilterPanel";
-import { InvProductDialog } from "@/modules/inventory/components/InvProductDialog";
 import { PaginationBar } from "@/shared/components/PaginationBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -230,7 +229,6 @@ export default function EcommerceProductsPage() {
     // "Open in new window" — the app's own menu, as on the sidebar and registers.
     const { menu: linkMenu, close: closeLinkMenu, onContainerContextMenu } = useLinkContextMenu();
     const [products, setProducts] = useState<ShopProductAdmin[]>(() => cachedAdminProducts() ?? []);
-    const [open, setOpen] = useState(false);
     const [tab, setTab] = useState<TabKey>("all");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZE);
@@ -508,7 +506,7 @@ export default function EcommerceProductsPage() {
                                 >
                                     <button type="button" title={STAGE_HINT[key]?.[0]} onClick={() => setTab(key)}
                                         className={`py-1.5 ${on ? "underline decoration-2 underline-offset-4" : ""}`}>
-                                        {last ? "✓" : i} {t.label} <span className="tabular-nums">{t.count}</span>
+                                        {last ? "✓ " : ""}{t.label} <span className="tabular-nums">{t.count}</span>
                                     </button>
                                     {last ? (
                                         <button type="button" title={STAGE_HINT.pending?.[0]} onClick={() => setTab("pending")}
@@ -537,23 +535,12 @@ export default function EcommerceProductsPage() {
                     })}
                 </div>
                 <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-2">
-                        {/* <Button type="button" variant="outline" className="gap-2" asChild>
-                            <Link href="/office/settings/ecommerce">
-                                <SlidersHorizontal className="size-4" />
-                                Publish rules
-                            </Link>
-                        </Button> */}
-                        <Button type="button" onClick={() => setOpen(true)}>
-                            Add product
-                        </Button>
-                        <InvProductDialog
-                            open={open}
-                            onOpenChange={setOpen}
-                            editId={null}
-                            onSaved={load}
-                        />
-                    </div>
+                    {/* <Button type="button" variant="outline" className="gap-2" asChild>
+                        <Link href="/office/settings/ecommerce">
+                            <SlidersHorizontal className="size-4" />
+                            Publish rules
+                        </Link>
+                    </Button> */}
                     <div className="relative w-full sm:w-64">
                         <Search className="text-muted-foreground absolute left-2.5 top-1/2 size-4 -translate-y-1/2" />
                         <Input
