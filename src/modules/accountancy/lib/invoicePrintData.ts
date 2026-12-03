@@ -1,4 +1,5 @@
 import { prisma } from "@/shared/lib/prisma/prismaClient";
+import type { PrismaClient } from "@/generated/prisma/client";
 import { voucherDisplayNo } from "@/shared/lib/accountancy/uvNo";
 import { readPartyAddress, readPartyName } from "@/shared/lib/accountancy/partySnapshot";
 import { readSettlement } from "@/shared/lib/accountancy/settlement";
@@ -35,10 +36,15 @@ export async function loadInvoicePrint({
     id,
     kindParam = "SALE",
     placeOfSupplyParam = "",
+    db = prisma,
 }: {
     id: number;
     kindParam?: string;
     placeOfSupplyParam?: string;
+    /** Where the bill is read from — `prismaWhereSaved()` for the slip printed
+     *  right after Save (a live-write counter's replica may not have it yet).
+     *  Master data (template, org, tax, tiers) always reads the default. */
+    db?: PrismaClient;
 }): Promise<{
     template:        VoucherTemplateDefaults;
     sample:          ThermalReceiptSample;
@@ -54,7 +60,7 @@ export async function loadInvoicePrint({
     // → intra-state → single "Tax" row (legacy behaviour).
     const placeOfSupplyClean = placeOfSupplyParam.trim();
 
-    const voucherRow = await prisma.voucherDetail.findUnique({
+    const voucherRow = await db.voucherDetail.findUnique({
         where: { id },
         include: { universalVoucher: { select: {
             partyAccountId: true, voucherNo: true, date: true,   // 5D-4 party + 5D-6 ref + 5D-10 date
@@ -65,7 +71,7 @@ export async function loadInvoicePrint({
     });
     if (!voucherRow) return null;
     // Phase 5 5C: goods lines hang off the spine.
-    const invLines = await prisma.voucherInventoryLine.findMany({
+    const invLines = await db.voucherInventoryLine.findMany({
         where:   { universalVoucherId: voucherRow.universalVoucherId ?? -1 },
         include: {
             product: { select: { sku: true, name: true } },
@@ -75,7 +81,7 @@ export async function loadInvoicePrint({
     });
     // 5D-4: resolve the party ledger from the spine's partyAccountId.
     const account = voucherRow.universalVoucher?.partyAccountId != null
-        ? await prisma.account.findUnique({
+        ? await db.account.findUnique({
             where:  { id: voucherRow.universalVoucher.partyAccountId },
             select: {
                 id: true, name: true,
@@ -89,7 +95,7 @@ export async function loadInvoicePrint({
     // G4b: additional-charge rows come from settlementJson (with account names).
     const settlement = readSettlement(voucher.settlementJson);
     const chargeAcctById = new Map(
-        (settlement.charges.length === 0 ? [] : await prisma.account.findMany({ where: { id: { in: [...new Set(settlement.charges.map((c) => c.accountId))] } }, select: { id: true, name: true } }))
+        (settlement.charges.length === 0 ? [] : await db.account.findMany({ where: { id: { in: [...new Set(settlement.charges.map((c) => c.accountId))] } }, select: { id: true, name: true } }))
             .map((a) => [a.id, a]),
     );
     const charges = settlement.charges.map((c) => ({ ...c, account: chargeAcctById.get(c.accountId) ?? null }));
@@ -127,6 +133,8 @@ export async function loadInvoicePrint({
             partyAccountId: voucher.universalVoucher?.partyAccountId ?? null,
             total:          Number(voucher.totalAmount),
             partyBalance:   owner != null && (t.showPartyBalance || t.showPartyBalanceThermal),
+            tenderMethods:  settlement.tenders,
+            db,
         })),
     ]);
 
@@ -387,6 +395,10 @@ export async function loadInvoicePrint({
         charges:        ladder ? ladder.charges.map((c) => ({ label: c.label, amount: c.amount })) : [],
         savings:        ladder && ladder.savingsTotal > 0 ? { amount: ladder.savingsTotal, pct: ladder.savingsPct } : null,
         hsnSummary:     ladder?.hsn ?? null,
+        // Total GST in the bill (goods + shipping / tax-bearing charges) — the
+        // slip's "incl. GST" note; without it the bridge sums the HSN rows,
+        // which leave the charges' GST out.
+        taxTotal:       ladder?.taxTotal ?? null,
         warranty,
     } : null;
 
@@ -404,13 +416,13 @@ export async function loadInvoicePrint({
  * Subtotal / CGST / SGST voucher slip. Null for every other voucher type (and
  * a missing one), so the caller falls back to `buildVoucherBridgePayload`.
  */
-export async function loadLadderSlipPayload(id: number): Promise<Record<string, unknown> | null> {
-    const row = await prisma.voucherDetail.findUnique({
+export async function loadLadderSlipPayload(id: number, db: PrismaClient = prisma): Promise<Record<string, unknown> | null> {
+    const row = await db.voucherDetail.findUnique({
         where:  { id },
         select: { universalVoucher: { select: { type: true } } },
     });
     const type = row?.universalVoucher?.type;
     if (!type || !LADDER_SLIP_TYPES.has(type)) return null;
-    const data = await loadInvoicePrint({ id, kindParam: type });
+    const data = await loadInvoicePrint({ id, kindParam: type, db });
     return data?.posRelayPayload ?? null;
 }

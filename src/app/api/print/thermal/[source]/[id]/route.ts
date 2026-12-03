@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { requireAuth } from "@/shared/lib/auth/permissions";
+import { prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import { buildVoucherBridgePayload, type VoucherReceiptSource } from "@/modules/accountancy/lib/voucherReceiptSample";
 import { loadLadderSlipPayload } from "@/modules/accountancy/lib/invoicePrintData";
 
@@ -31,7 +32,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ sou
     }
 
     if (source === "inv") {
-        const posSlip = await loadLadderSlipPayload(rawId);
+        // Read where the bill was saved: the POS prints this right after Save,
+        // and a live-write counter's replica may not have the bill yet.
+        const posSlip = await loadLadderSlipPayload(rawId, prismaWhereSaved());
         if (posSlip) return NextResponse.json({ cmd: "print/pos", payload: posSlip });
     }
 

@@ -28,17 +28,13 @@ import type { ActiveShift } from "@/modules/pos/components/ActiveShiftBar";
 import type { CartLine } from "@/modules/pos/lib/posDraftTypes";
 import type { VoucherBundleSnapshotDoc } from "@/modules/inventory/lib/bundles";
 import { qrDisplay } from "@/modules/pos/lib/qrDisplay";
-import { bridgeOk, bridgeRequest } from "@/shared/lib/bridge/hardwareBridge";
-import { openCashDrawer, printVoucherThermal } from "@/shared/lib/print/silentThermalPrint";
-import { computePriceLadder } from "@/modules/pos/lib/priceLadder";
-import type { VoucherTemplateDefaults } from "@/shared/lib/print/voucherTemplateDefaults";
+import { openCashDrawer, printSavedVoucherThermal, printVoucherThermal } from "@/shared/lib/print/silentThermalPrint";
 import type { VoucherBridgePayload } from "@/modules/accountancy/lib/voucherReceiptSample";
 import { extractApiError } from "@/shared/lib/api";
 import { formatInr, round2, todayIso, toDateOnly } from "@/shared/lib/format";
 import { cleanLineNote, composeLineDescription, readLineText } from "@/shared/lib/print/lineDescription";
 import type { PartySearchAndCreateHandle } from "@/shared/components/PartySearchAndCreate";
 import { usePosDraftStore } from "@/store/posDraftStore";
-import { buildWarrantyGroups, type WarrantyTermLike } from "@/shared/lib/warranty/warrantyTerms";
 
 // The saved charge rows an edit sends back as they were — manual charges and the
 // coupon. Service rows stay on the server (the PATCH keeps the stored ones when no
@@ -303,7 +299,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
     }, [fromId, isEdit]);
 
     const generateInvoice = async (printAfter = false) => {
-        const { snapshot, cart, lineRows, pay, splits, payAccountById } = b;
+        const { snapshot, cart, pay, splits, payAccountById } = b;
         if (!snapshot?.account) return;
 
         // What was collected, as the note the cashier reads back. Cash net =
@@ -436,7 +432,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
             // leftover = customer advance) so the bank/UPI statement matches 1:1.
 
             const validCharges = b.charges.filter((c) => c.accountId !== null && Math.abs(parseAmt(c.amount)) >= 0.005);
-            const { data } = await axios.post<{ voucherId: number; voucherRef: string; pointsEarned: number; pointsRedeemed: number; milestoneBonus: number; milestoneCoupons: string[]; loyaltyBalance: number; couponDiscount: number; couponCode: string | null; freeCouponId: number | null; freeCouponCode: string | null; freeItems: { productId: number; freeQty: number; productName: string }[]; posTemplate: VoucherTemplateDefaults; receiptPrint: VoucherBridgePayload | null; surplusCollected: number; arrearCleared: number; advanceCredited: number; receiptVoucherId: number | null; receiptVoucherRef: string | null; partyBalance: { before: string; after: string } | null; warrantyTerms: Record<number, WarrantyTermLike | null> | null } | AlreadySavedReply>("/api/pos/sale", {
+            const { data } = await axios.post<{ voucherId: number; voucherRef: string; pointsEarned: number; pointsRedeemed: number; milestoneBonus: number; milestoneCoupons: string[]; loyaltyBalance: number; couponDiscount: number; couponCode: string | null; freeCouponId: number | null; freeCouponCode: string | null; freeItems: { productId: number; freeQty: number; productName: string }[]; receiptPrint: VoucherBridgePayload | null; surplusCollected: number; arrearCleared: number; advanceCredited: number; receiptVoucherId: number | null; receiptVoucherRef: string | null; } | AlreadySavedReply>("/api/pos/sale", {
                 // Same key on every Save of this bill (posDraftStore `billKey`).
                 requestKey: usePosDraftStore.getState().takeBillKey(),
                 accountId: snapshot.account.id,
@@ -537,120 +533,21 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
             // Cash taken with Print off → open the drawer without a slip.
             if (!printAfter && movesCash(pay)) void openCashDrawer();
             if (printAfter) {
-                if (await bridgeOk("thermal", 1000)) {
-                    // Customer "Today's discount" ladder for the thermal slip (B
-                    // density). Additive — the external relay renders these new
-                    // fields; older relays ignore them.
-                    const printLadder = computePriceLadder({
-                        lines: cart.map((l, i) => ({
-                            description: l.name,
-                            qty: l.qty,
-                            mrpPaise: l.mrpPaise,
-                            barcodePaise: l.barcodePaise,
-                            taxRatePct: l.taxRate,
-                            taxAmount: lineRows[i]?.taxAmount ?? 0,
-                            amount: lineRows[i]?.amount ?? l.qty * l.unitPrice,
-                        })),
-                        tierDiscount: b.effDiscountAmount,
-                        loyaltyDiscount: b.effRedemptionRupees,
-                        couponDiscount: b.couponRupees,
-                        extraCharges: b.posExtraCharges,
-                        total: b.total,
-                    }, { tier: b.posTierLabel });
-                    void bridgeRequest("thermal", "print/pos", {
-                        invoiceNumber: data.voucherRef,
-                        date: today,
-                        customerName: snapshot?.party.name ?? "Walk-in",
-                        customerPhone: snapshot?.party.phone ?? null,
-                        customerAddress: snapshot?.party.address ?? null,
-                        customerGstin: snapshot?.party.gstin ?? null,
-                        // Resolved POS print template → the relay renders the
-                        // header/address/toggles/terms/footer + ladder so the
-                        // printed slip matches /receipt/invoice/[id]?kind=POS.
-                        template: data.posTemplate,
-                        lines: cart.map((l, i) => {
-                            // Per-unit tag from the ladder (single source of truth) so the
-                            // MRP-fallback hides the real price even with no barcode. The
-                            // relay multiplies by qty to rebuild the line total.
-                            const ll = printLadder.lines[i];
-                            // The bill's own pre-tax line value — after any customer-
-                            // group rebate, which is never printed as its own row.
-                            const gross = lineRows[i]?.gross ?? l.qty * l.unitPrice;
-                            return {
-                                name: l.name,
-                                // Serial no. / colour typed in the line's Note box.
-                                note: l.description.trim() || null,
-                                qty: l.qty,
-                                unitPrice: l.qty ? gross / l.qty : l.unitPrice,
-                                amount: gross,
-                                taxRate: l.taxRate,
-                                mrp: ll?.mrp != null && l.qty ? ll.mrp / l.qty : null,
-                                barcode: ll?.barcode != null && l.qty ? ll.barcode / l.qty : null,
-                                kitGroupId: l.kitGroupId ?? null,
-                                bundleName: l.bundleName ?? null,
-                                bundleDiscountAmt: b.lineBundleDiscMap.get(l) ?? 0,
-                            };
-                        }),
-                        subtotal: b.subtotal,
-                        discountPct: b.discountPct,
-                        discountAmount: b.discountAmount,
-                        tax: b.tax,
-                        total: b.total,
-                        // Overpayment: the tenders live on the separate Receipt
-                        // voucher (RV-…), so the sale slip shows only that
-                        // receipt's link to the bill — the one row the reprint
-                        // prints for it (`billSettlementPrint`). Exact-pay sales
-                        // print one row per tender ledger, same as the preview /
-                        // reprint (`sample.receipts`).
-                        receipts: b.overpaid > 0
-                            ? [{ label: data.receiptVoucherRef ? `Payment adjusted (${data.receiptVoucherRef})` : "Payment adjusted", amount: b.total }]
-                            : [
-                                ...(b.cashNet > 0 ? [{ label: "Cash", amount: b.cashNet }] : []),
-                                ...splits
-                                    .filter((s) => s.amount > 0)
-                                    .map((s) => ({ label: payAccountById.get(s.paymentAccountId ?? -1)?.label ?? "Payment", amount: s.amount })),
-                            ],
-                        // What the counter did not collect rides the customer's
-                        // account — printed as Balance due, same as the reprint.
-                        // An overpaid bill is settled by its RV-…, so owes nothing.
-                        balanceDue: b.overpaid <= 0 && b.onCredit > 0.01 ? round2(b.onCredit) : null,
-                        // Previous / Closing balance — the sale API sends them only
-                        // when the template's Party balance toggle is on.
-                        balanceBefore: data.partyBalance?.before ?? null,
-                        balanceAfter:  data.partyBalance?.after ?? null,
-                        // "Today's discount" ladder (additive).
-                        grossAtTag: printLadder.barcodeTotal,
-                        discounts: printLadder.discounts.map((d) => ({ label: d.label, amount: d.amount })),
-                        charges: printLadder.charges.map((c) => ({ label: c.label, amount: c.amount })),
-                        savings: printLadder.savingsTotal > 0 ? { amount: printLadder.savingsTotal, pct: printLadder.savingsPct } : null,
-                        hsnSummary: printLadder.hsn,
-                        // Items grouped by the warranty the sale froze on them
-                        // (numbered on the slip) — the same groups a reprint shows.
-                        warranty: data.warrantyTerms
-                            ? buildWarrantyGroups(cart.map((l) => data.warrantyTerms?.[l.productId] ?? null), data.posTemplate)
-                            : null,
-                        // Total GST embedded in the bill (goods + shipping/tax-bearing
-                        // charges) — additive field, older relays ignore it.
-                        taxTotal: printLadder.taxTotal,
-                        // Cash taken → the slip opens the drawer (if this PC has one).
-                        openDrawer: movesCash(pay),
-                    }).catch(() => toast.error("Thermal print failed"));
-                    // Overpayment booked a separate Receipt voucher (RV-…). On a
-                    // relay setup it prints on the SAME thermal printer — the tender
-                    // breakdown lives here, not on the sale slip above. The drawer
-                    // already opened with the sale slip, so this one never asks.
-                    if (data.receiptPrint) {
-                        void bridgeRequest("thermal", "print/voucher", data.receiptPrint)
-                            .catch(() => toast.error("Receipt voucher print failed"));
-                    }
-                } else {
-                    // No thermal printer → the format-selection page (opens on the
-                    // 80mm view; the cashier picks the format + printer and prints).
-                    window.open(`/receipt/invoice/${data.voucherId}?kind=POS&paper=THERMAL_80MM&autoprint=0`, "_blank", "noopener");
+                // The slip is built from the SAVED bill (loadInvoicePrint, via
+                // /api/print/thermal) — the one source every POS slip prints
+                // from, so the slip at Save and any reprint are the same paper.
+                // Bridge down → the 80mm page; a failed print → toast + Reprint.
+                // Not awaited: the cashier is free the moment the bill is saved.
+                const cashMoved = movesCash(pay);
+                void (async () => {
+                    await printSavedVoucherThermal("inv", data.voucherId, "POS", null, { openDrawer: cashMoved });
+                    // Overpayment booked a separate Receipt voucher (RV-…); it
+                    // prints after the bill on the same printer. The drawer
+                    // already opened with the bill, so this one never asks.
                     if (data.receiptVoucherId) {
-                        window.open(`/receipt/voucher/gl/${data.receiptVoucherId}?paper=THERMAL_80MM&autoprint=0`, "_blank", "noopener");
+                        await printSavedVoucherThermal("gl", data.receiptVoucherId, "RECEIPT", data.receiptPrint);
                     }
-                }
+                })();
             }
         } catch (e: unknown) {
             toast.error(extractApiError(e, "Failed to generate invoice"));

@@ -479,3 +479,32 @@ test("POS & voucher bundles: HEADING prints heading + components; SET_ONLY print
     assert.ok(voucherSetOnly.includes("9,000.00"));
     assert.ok(!voucherSetOnly.includes("HD Camera"));
 });
+
+test("POS: incl. GST prints the bill's taxTotal (shipping / service GST included), else the HSN rows", async () => {
+    const withTotal = text(await buildPosBuffer({ ...posPayload(), taxTotal: 150.5 }));
+    assert.match(withTotal, /incl\. GST \(CGST\+SGST\)\s+150\.50/);
+    const fromHsn = text(await buildPosBuffer(posPayload()));
+    assert.match(fromHsn, /incl\. GST \(CGST\+SGST\)\s+139\.62/);
+});
+
+test("one invoice middle: a POS slip and the same bill via print/voucher print the same goods + totals", async () => {
+    const pos = posPayload();
+    const voucher = {
+        kind: "POS",
+        template: pos.template,
+        sample: {
+            reference: pos.invoiceNumber,
+            date: pos.date,
+            partyName: pos.customerName,
+            lines: pos.lines.map((l) => ({ description: l.name, quantity: l.qty, amount: l.barcode * l.qty, mrp: l.mrp * l.qty, barcode: l.barcode * l.qty })),
+            total: pos.total,
+            discounts: { grossAtTag: pos.grossAtTag, rows: pos.discounts, charges: pos.charges, savingsTotal: pos.savings.amount, savingsPct: pos.savings.pct, taxTotal: null },
+            hsnSummary: pos.hsnSummary,
+            receipts: pos.receipts,
+        },
+    };
+    const middle = (s) => s.slice(s.indexOf(pos.invoiceNumber), s.lastIndexOf(pos.invoiceNumber) > s.indexOf(pos.invoiceNumber) ? s.lastIndexOf(pos.invoiceNumber) : undefined);
+    const a = middle(text(await buildPosBuffer(pos)));
+    const b = middle(text(await buildVoucherBuffer(voucher)));
+    assert.equal(a, b);
+});

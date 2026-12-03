@@ -9,7 +9,6 @@
 
 import type { Prisma } from "@/generated/prisma/client";
 import { CUSTOMER_SALE_VOUCHER_TYPES } from "@/shared/lib/constants/accounting";
-import { prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 
 type Db = Pick<Prisma.TransactionClient, "invProduct">;
 
@@ -50,20 +49,3 @@ export async function stampWarrantyTerms<T extends { productId: number }>(
 export const WARRANTY_PRINT_SELECT = {
     name: true, durationDays: true, warrantyType: true, sellerDays: true, extraCondition: true,
 } as const;
-
-/**
- * productId → the term frozen on a saved bill's lines (null when none). Rides
- * the POS sale reply so the counter slip groups the cart exactly as a reprint
- * of the same bill will.
- */
-export async function saleWarrantyTerms(universalVoucherId: number) {
-    // Read where the sale was written (a live-mode counter writes to Supabase).
-    const lines = await prismaWhereSaved().voucherInventoryLine.findMany({
-        where: { universalVoucherId },
-        select: { productId: true, warrantyTerm: { select: WARRANTY_PRINT_SELECT } },
-        orderBy: { id: "asc" },
-    });
-    const out: Record<number, (typeof lines)[number]["warrantyTerm"]> = {};
-    for (const l of lines) if (!(l.productId in out)) out[l.productId] = l.warrantyTerm;
-    return out;
-}

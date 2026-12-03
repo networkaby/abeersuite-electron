@@ -339,6 +339,7 @@ async function buildInvSample(id: number): Promise<VoucherReceiptData> {
         partyAccountId: v.universalVoucher?.partyAccountId ?? null,
         total,
         partyBalance:   true,
+        tenderMethods:  settlement.tenders,
     });
 
     const creditDays = v.creditPeriodDays ?? 0;

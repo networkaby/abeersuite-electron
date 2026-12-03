@@ -683,6 +683,98 @@ function newSlipPrinter(width, opts) {
     });
 }
 
+// ── Invoice middle — ONE body for the POS slip and every goods voucher ────────
+//
+// Reference + party → Item / Qty / Amount → totals ("Today's discount" ladder or
+// Subtotal + tax rows) → Total → incl. GST → You saved → tenders / balances.
+// buildPosBuffer (print/pos) and buildVoucherBuffer's goods kinds (print/voucher)
+// each map their payload onto `inv` and print through here, so a POS sale, its
+// reprint and an office Sale cannot drift apart on paper. What still differs
+// rides in on `inv`: the POS slip prints the customer address and gates the
+// GSTIN (PRINT_PARTY_GSTIN); an office voucher prints its GSTIN and names a
+// supplier "Supplier:".
+//
+//   inv = { reference, dateText, partyLabel, partyName, partyPhone, partyAddress,
+//           partyGstin, lines, warranty, tag,
+//           ladder: null | { grossAtTag, rows, charges },
+//           totalsRows: [{ label, text }]  (no ladder; printed before Total),
+//           total: number | null, gst: null | { label, amount },
+//           savings: null | { amount, pct }, settlement }
+async function printInvoiceMiddle(printer, t, fmtAmt, inv) {
+    printer.alignLeft();
+    printer.tableCustom([
+        { text: String(inv.reference || ""), align: "LEFT",  width: 0.6 },
+        { text: inv.dateText,                align: "RIGHT", width: 0.4 },
+    ]);
+    printer.tableCustom([
+        { text: inv.partyLabel,                     align: "LEFT",  width: 0.4 },
+        { text: String(inv.partyName || "Walk-in"), align: "RIGHT", width: 0.6 },
+    ]);
+    if (inv.partyPhone) { printer.alignRight(); printer.println(String(inv.partyPhone)); printer.alignLeft(); }
+    if (inv.partyAddress && String(inv.partyAddress).trim()) {
+        printer.alignRight();
+        for (const ln of String(inv.partyAddress).split(/\r?\n/)) if (ln.trim()) printer.println(ln.trim());
+        printer.alignLeft();
+    }
+    if (inv.partyGstin) {
+        printer.tableCustom([
+            { text: "GSTIN:",                align: "LEFT",  width: 0.4 },
+            { text: String(inv.partyGstin), align: "RIGHT", width: 0.6 },
+        ]);
+    }
+    printer.drawLine();
+
+    printer.tableCustom([
+        { text: "Item",   align: "LEFT",  width: 0.5 },
+        { text: "Qty",    align: "RIGHT", width: 0.15 },
+        { text: "Amount", align: "RIGHT", width: 0.35 },
+    ]);
+    printer.drawLine();
+    const numbered = hasWarranty(t, inv.warranty);
+    await printGroupedThermalLines(printer, t, inv.lines, { ladderMode: !!inv.ladder, numbered, fmtAmt, tag: inv.tag });
+    printer.drawLine();
+
+    const row = (label, text, lw = 0.55) => printer.tableCustom([
+        { text: label, align: "LEFT",  width: lw },
+        { text,        align: "RIGHT", width: 1 - lw },
+    ]);
+    if (inv.ladder) {
+        // Gross-at-tag → "Counter discount" + tier / loyalty / coupon rows →
+        // bill-level adjustments (shipping / round-off / manual, signed).
+        row("Gross", fmtAmt(inv.ladder.grossAtTag));
+        for (const d of inv.ladder.rows || []) row(String(d.label || "Discount").slice(0, 22), `-${fmtAmt(d.amount)}`);
+        for (const c of inv.ladder.charges || []) {
+            row(String(c.label || "Charge").slice(0, 22), `${c.amount < 0 ? "-" : "+"}${fmtAmt(Math.abs(c.amount))}`);
+        }
+    } else {
+        for (const r of inv.totalsRows || []) row(r.label, r.text);
+    }
+    if (inv.total != null) {
+        printer.drawLine();
+        printer.bold(true);
+        row("Total", fmtAmt(inv.total));
+        printer.bold(false);
+    }
+    // GST is INCLUDED in the inclusive amounts above — a note on the total, not
+    // a column row, so the running math reads correctly.
+    if (inv.gst && inv.gst.amount > 0.005) row(inv.gst.label, fmtAmt(inv.gst.amount), 0.6);
+    if (inv.savings && inv.savings.amount > 0) {
+        printer.bold(true);
+        row("You saved", `${fmtAmt(inv.savings.amount)} (${inv.savings.pct}%)`);
+        printer.bold(false);
+    }
+
+    // Tenders (one row per payment) + balance due + party balance.
+    printReceiptsBlock(printer, inv.settlement, fmtAmt, t);
+}
+
+/** The ladder slip's "incl. GST" — the payload's own total, else the HSN rows. */
+function ladderGst(taxTotal, hsnSummary, label) {
+    if (!Array.isArray(hsnSummary) || hsnSummary.length === 0) return null;
+    const amount = taxTotal != null ? Number(taxTotal) : hsnSummary.reduce((s, h) => s + (h.cgst || 0) + (h.sgst || 0), 0);
+    return { label, amount };
+}
+
 // ── POS receipt builder ───────────────────────────────────────────────────────
 
 // Customer GSTIN is not printed for now — mirror of PRINT_PARTY_GSTIN in
@@ -693,8 +785,9 @@ async function buildPosBuffer(data, opts) {
     const { invoiceNumber, date, customerName, customerPhone, customerAddress, customerGstin, lines, subtotal, discountPct, discountAmount, tax, total, receipts, balanceDue, balanceBefore, balanceAfter, branchAddress, grossAtTag, discounts, charges, savings, hsnSummary, taxTotal, warranty, template: tpl } = data;
 
     // Thermal-resolved POS print template (header/address/toggles/terms/footer).
-    // Sent by PosScreen (via /api/pos/sale → posTemplate) and by the invoice
-    // reprint page, so this slip matches /receipt/invoice/[id]?kind=POS.
+    // The whole payload — template included — is built by the app's
+    // loadInvoicePrint (/api/print/thermal and the /receipt/invoice page), the
+    // one POS slip builder, so the slip at Save and every reprint match.
     const t = { paperWidthMm: 80, ...(tpl || {}) };
 
     // Usable columns from the paper size. An "80mm" head prints ~72mm wide = 48
@@ -720,112 +813,28 @@ async function buildPosBuffer(data, opts) {
 
     await printHeader(printer, t, branchAddress, "pos");
 
-    // ── Reference + party — mirrors DefaultThermalMiddle ──────────────────
-    printer.alignLeft();
-    printer.tableCustom([
-        { text: String(invoiceNumber || ""), align: "LEFT",  width: 0.6 },
-        { text: displayDate(date),           align: "RIGHT", width: 0.4 },
-    ]);
-    printer.tableCustom([
-        { text: "Customer:",                       align: "LEFT",  width: 0.4 },
-        { text: String(customerName || "Walk-in"), align: "RIGHT", width: 0.6 },
-    ]);
-    if (customerPhone) { printer.alignRight(); printer.println(String(customerPhone)); printer.alignLeft(); }
-    if (customerAddress && String(customerAddress).trim()) {
-        printer.alignRight();
-        for (const ln of String(customerAddress).split(/\r?\n/)) if (ln.trim()) printer.println(ln.trim());
-        printer.alignLeft();
-    }
-    if (PRINT_PARTY_GSTIN && customerGstin) {
-        printer.tableCustom([
-            { text: "GSTIN:",               align: "LEFT",  width: 0.4 },
-            { text: String(customerGstin),  align: "RIGHT", width: 0.6 },
-        ]);
-    }
-    printer.drawLine();
-
-    printer.tableCustom([
-        { text: "Item",   align: "LEFT",  width: 0.5 },
-        { text: "Qty",    align: "RIGHT", width: 0.15 },
-        { text: "Amount", align: "RIGHT", width: 0.35 },
-    ]);
-    printer.drawLine();
-
-    const numbered = hasWarranty(t, warranty);
-    await printGroupedThermalLines(printer, t, lines, { ladderMode, numbered, fmtAmt, tag: "pos" });
-
-    printer.drawLine();
-
-    if (ladderMode) {
-        // Gross-at-tag → "Counter discount" + tier/loyalty/coupon rows → (HSN) → Total.
-        printer.tableCustom([
-            { text: "Gross",            align: "LEFT",  width: 0.55 },
-            { text: fmtAmt(grossAtTag), align: "RIGHT", width: 0.45 },
-        ]);
-        for (const d of discounts) {
-            printer.tableCustom([
-                { text: String(d.label || "Discount").slice(0, 22), align: "LEFT",  width: 0.55 },
-                { text: `-${fmtAmt(d.amount)}`,                      align: "RIGHT", width: 0.45 },
-            ]);
-        }
-        // Bill-level adjustments (shipping/round-off/manual) — signed.
-        if (Array.isArray(charges)) {
-            for (const c of charges) {
-                printer.tableCustom([
-                    { text: String(c.label || "Charge").slice(0, 22),                   align: "LEFT",  width: 0.55 },
-                    { text: `${c.amount < 0 ? "-" : "+"}${fmtAmt(Math.abs(c.amount))}`,  align: "RIGHT", width: 0.45 },
-                ]);
-            }
-        }
-    } else {
-        printer.tableCustom([
-            { text: "Subtotal", align: "LEFT",  width: 0.55 },
-            { text: fmtAmt(subtotal), align: "RIGHT", width: 0.45 },
-        ]);
-        if (discountPct > 0) {
-            printer.tableCustom([
-                { text: `Discount (${discountPct}%)`, align: "LEFT",  width: 0.55 },
-                { text: `-${fmtAmt(discountAmount)}`, align: "RIGHT", width: 0.45 },
-            ]);
-        }
-        if (tax > 0) {
-            printer.tableCustom([
-                { text: "Tax",        align: "LEFT",  width: 0.55 },
-                { text: fmtAmt(tax), align: "RIGHT", width: 0.45 },
-            ]);
-        }
-    }
-    printer.drawLine();
-    printer.bold(true);
-    printer.tableCustom([
-        { text: "Total",       align: "LEFT",  width: 0.55 },
-        { text: fmtAmt(total), align: "RIGHT", width: 0.45 },
-    ]);
-    printer.bold(false);
-    // GST is INCLUDED in the inclusive amounts above — shown as a note on the
-    // total (not a column row, so the running math reads correctly). Part of
-    // the total block, so it always prints (matches the preview).
-    if (ladderMode && Array.isArray(hsnSummary) && hsnSummary.length > 0) {
-        const gst = taxTotal != null ? Number(taxTotal) : hsnSummary.reduce((s, h) => s + (h.cgst || 0) + (h.sgst || 0), 0);
-        if (gst > 0.005) {
-            printer.tableCustom([
-                { text: "incl. GST (CGST+SGST)", align: "LEFT",  width: 0.6 },
-                { text: fmtAmt(gst),              align: "RIGHT", width: 0.4 },
-            ]);
-        }
-    }
-    printer.bold(true);
-    if (ladderMode && savings && savings.amount > 0) {
-        printer.tableCustom([
-            { text: "You saved", align: "LEFT",  width: 0.55 },
-            { text: `${fmtAmt(savings.amount)} (${savings.pct}%)`, align: "RIGHT", width: 0.45 },
-        ]);
-    }
-    printer.bold(false);
-
-    // Tenders (one row per ledger) + balance due + party balance — same block
-    // as the preview.
-    printReceiptsBlock(printer, { receipts, balanceDue, balanceBefore, balanceAfter }, fmtAmt, t);
+    await printInvoiceMiddle(printer, t, fmtAmt, {
+        reference:    invoiceNumber,
+        dateText:     displayDate(date),
+        partyLabel:   "Customer:",
+        partyName:    customerName,
+        partyPhone:   customerPhone,
+        partyAddress: customerAddress,
+        partyGstin:   PRINT_PARTY_GSTIN ? customerGstin : null,
+        lines,
+        warranty,
+        tag:          "pos",
+        ladder:       ladderMode ? { grossAtTag, rows: discounts, charges: Array.isArray(charges) ? charges : [] } : null,
+        totalsRows: [
+            { label: "Subtotal", text: fmtAmt(subtotal) },
+            ...(discountPct > 0 ? [{ label: `Discount (${discountPct}%)`, text: `-${fmtAmt(discountAmount)}` }] : []),
+            ...(tax > 0 ? [{ label: "Tax", text: fmtAmt(tax) }] : []),
+        ],
+        total,
+        gst:          ladderMode ? ladderGst(taxTotal, hsnSummary, "incl. GST (CGST+SGST)") : null,
+        savings:      ladderMode ? savings : null,
+        settlement:   { receipts, balanceDue, balanceBefore, balanceAfter },
+    });
 
     printWarranty(printer, t, warranty);
     await printFooter(printer, t, invoiceNumber, "pos");
@@ -1270,106 +1279,35 @@ async function buildVoucherBuffer(data, opts) {
     } else if (kind === "RECEIPT" || kind === "PAYMENT") {
         printMoneyMiddle(printer, sample, t, fmtAmt, formattedDate);
     } else {
-    // ── Reference + party ─────────────────────────────────────────────────
-    printer.alignLeft();
-    printer.tableCustom([
-        { text: String(sample.reference || ""), align: "LEFT",  width: 0.6 },
-        { text: formattedDate,                  align: "RIGHT", width: 0.4 },
-    ]);
-    printer.tableCustom([
-        { text: SUPPLIER_PARTY_KINDS.has(kind) ? "Supplier:" : "Customer:", align: "LEFT",  width: 0.4 },
-        { text: String(sample.partyName || "Walk-in"),                       align: "RIGHT", width: 0.6 },
-    ]);
-    if (sample.partyPhone) { printer.alignRight(); printer.println(String(sample.partyPhone)); printer.alignLeft(); }
-    if (sample.partyGstin) {
-        printer.tableCustom([
-            { text: "GSTIN:",                  align: "LEFT",  width: 0.4 },
-            { text: String(sample.partyGstin), align: "RIGHT", width: 0.6 },
-        ]);
-    }
-    printer.drawLine();
-
-    // ── Line items ────────────────────────────────────────────────────────
-    printer.tableCustom([
-        { text: "Item",   align: "LEFT",  width: 0.5 },
-        { text: "Qty",    align: "RIGHT", width: 0.15 },
-        { text: "Amount", align: "RIGHT", width: 0.35 },
-    ]);
-    printer.drawLine();
-    const numbered = hasWarranty(t, sample.warranty);
-    const ladderMode = !!sample.discounts;
-    await printGroupedThermalLines(printer, t, sample.lines, { ladderMode, numbered, fmtAmt, tag: "voucher" });
-    printer.drawLine();
-
-    // ── Totals — "Today's discount" ladder OR subtotal/tax/total ───────────
-    if (sample.discounts) {
         const d = sample.discounts;
-        printer.tableCustom([
-            { text: "Gross",            align: "LEFT",  width: 0.55 },
-            { text: fmtAmt(d.grossAtTag), align: "RIGHT", width: 0.45 },
-        ]);
-        for (const r of d.rows || [])
-            printer.tableCustom([
-                { text: String(r.label || "Discount").slice(0, 22), align: "LEFT",  width: 0.55 },
-                { text: `-${fmtAmt(r.amount)}`,                     align: "RIGHT", width: 0.45 },
-            ]);
-        for (const c of d.charges || [])
-            printer.tableCustom([
-                { text: String(c.label || "Charge").slice(0, 22),                  align: "LEFT",  width: 0.55 },
-                { text: `${c.amount < 0 ? "-" : "+"}${fmtAmt(Math.abs(c.amount))}`, align: "RIGHT", width: 0.45 },
-            ]);
-        printer.drawLine();
-        printer.bold(true);
-        printer.tableCustom([
-            { text: "Total", align: "LEFT", width: 0.55 },
-            { text: fmtAmt(sample.total != null ? sample.total : d.grossAtTag - d.total), align: "RIGHT", width: 0.45 },
-        ]);
-        printer.bold(false);
-        if (Array.isArray(sample.hsnSummary) && sample.hsnSummary.length > 0) {
-            const inter = sample.taxBreakdown && sample.taxBreakdown.kind === "INTER";
-            const gst   = d.taxTotal != null ? Number(d.taxTotal) : sample.hsnSummary.reduce((s, h) => s + (h.cgst || 0) + (h.sgst || 0), 0);
-            if (gst > 0.005)
-                printer.tableCustom([
-                    { text: `incl. ${inter ? "GST (IGST)" : "GST (CGST+SGST)"}`, align: "LEFT",  width: 0.6 },
-                    { text: fmtAmt(gst),                                         align: "RIGHT", width: 0.4 },
-                ]);
-        }
-        if (d.savingsTotal > 0) {
-            printer.bold(true);
-            printer.tableCustom([
-                { text: "You saved", align: "LEFT", width: 0.5 },
-                { text: `${fmtAmt(d.savingsTotal)} (${d.savingsPct}%)`, align: "RIGHT", width: 0.5 },
-            ]);
-            printer.bold(false);
-        }
-    } else {
-        if (sample.subtotal != null) {
-            printer.tableCustom([
-                { text: "Subtotal",       align: "LEFT",  width: 0.55 },
-                { text: fmtAmt(sample.subtotal), align: "RIGHT", width: 0.45 },
-            ]);
-            if (sample.taxBreakdown && sample.taxBreakdown.kind === "INTRA") {
-                printer.tableCustom([{ text: "CGST", align: "LEFT", width: 0.55 }, { text: fmtAmt(sample.taxBreakdown.cgst), align: "RIGHT", width: 0.45 }]);
-                printer.tableCustom([{ text: "SGST", align: "LEFT", width: 0.55 }, { text: fmtAmt(sample.taxBreakdown.sgst), align: "RIGHT", width: 0.45 }]);
-            } else if (sample.taxBreakdown && sample.taxBreakdown.kind === "INTER") {
-                printer.tableCustom([{ text: "IGST", align: "LEFT", width: 0.55 }, { text: fmtAmt(sample.taxBreakdown.igst), align: "RIGHT", width: 0.45 }]);
-            } else if (sample.taxAmount != null && sample.taxAmount > 0) {
-                printer.tableCustom([{ text: "Tax", align: "LEFT", width: 0.55 }, { text: fmtAmt(sample.taxAmount), align: "RIGHT", width: 0.45 }]);
-            }
-        }
-        if (sample.total != null) {
-            printer.drawLine();
-            printer.bold(true);
-            printer.tableCustom([
-                { text: "Total",            align: "LEFT",  width: 0.55 },
-                { text: fmtAmt(sample.total), align: "RIGHT", width: 0.45 },
-            ]);
-            printer.bold(false);
-        }
+        const inter = sample.taxBreakdown && sample.taxBreakdown.kind === "INTER";
+        const tb = sample.taxBreakdown;
+        await printInvoiceMiddle(printer, t, fmtAmt, {
+            reference:    sample.reference,
+            dateText:     formattedDate,
+            partyLabel:   SUPPLIER_PARTY_KINDS.has(kind) ? "Supplier:" : "Customer:",
+            partyName:    sample.partyName,
+            partyPhone:   sample.partyPhone,
+            partyAddress: null,
+            partyGstin:   sample.partyGstin,
+            lines:        sample.lines,
+            warranty:     sample.warranty,
+            tag:          "voucher",
+            ladder:       d ? { grossAtTag: d.grossAtTag, rows: d.rows, charges: d.charges } : null,
+            totalsRows: d || sample.subtotal == null ? [] : [
+                { label: "Subtotal", text: fmtAmt(sample.subtotal) },
+                ...(tb && tb.kind === "INTRA" ? [{ label: "CGST", text: fmtAmt(tb.cgst) }, { label: "SGST", text: fmtAmt(tb.sgst) }]
+                    : tb && tb.kind === "INTER" ? [{ label: "IGST", text: fmtAmt(tb.igst) }]
+                    : sample.taxAmount != null && sample.taxAmount > 0 ? [{ label: "Tax", text: fmtAmt(sample.taxAmount) }]
+                    : []),
+            ],
+            total:        d ? (sample.total != null ? sample.total : d.grossAtTag - d.total) : sample.total,
+            gst:          d ? ladderGst(d.taxTotal, sample.hsnSummary, `incl. ${inter ? "GST (IGST)" : "GST (CGST+SGST)"}`) : null,
+            savings:      d && d.savingsTotal > 0 ? { amount: d.savingsTotal, pct: d.savingsPct } : null,
+            // Tenders received + balance due (reprint shows payments as of now).
+            settlement:   sample,
+        });
     }
-    // Tenders received + balance due (reprint shows payments as of now).
-    printReceiptsBlock(printer, sample, fmtAmt, t);
-    } // end generic Item/Qty invoice middle
 
     // No narration on the counter slip — internal bookkeeping text (the
     // preview skips it too). Journal / money middles print their own.

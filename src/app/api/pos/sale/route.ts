@@ -20,9 +20,7 @@ import { resolveCounterPayments, giftCardTenderRef } from "@/modules/pos/lib/cou
 import { Prisma, type PaymentMethod } from "@/generated/prisma/client";
 import { buildPartyJson, readPartyName } from "@/shared/lib/accountancy/partySnapshot";
 import { getOpenSaleBillsForFifo } from "@/modules/accountancy/lib/outstandings";
-import { getThermalTemplate } from "@/shared/lib/print/voucherTemplate";
 import { buildVoucherBridgePayload } from "@/modules/accountancy/lib/voucherReceiptSample";
-import { partyBalanceAroundVoucher } from "@/shared/lib/accountancy/partyLedgerBalance";
 import * as Sentry from "@sentry/nextjs";
 import { validateRequest } from "@/shared/lib/api";
 import { checkCreditLimit, CreditLimitError } from "@/shared/lib/accountancy/checkCreditLimit";
@@ -60,7 +58,7 @@ import { findHeldRedemptions, executeRedemptions, RedemptionHoldChangedError } f
 import { loadPartyPricing } from "@/modules/pricing-strategy/lib/groupPricingServer";
 import { groupRebatesExcl, rebatedRate, ruleForGroup } from "@/modules/pricing-strategy/lib/groupPricing";
 import { knownApiError } from "@/shared/lib/api";
-import { saleWarrantyTerms, stampWarrantyTerms } from "@/modules/inventory/lib/warrantyStamp";
+import { stampWarrantyTerms } from "@/modules/inventory/lib/warrantyStamp";
 // Note: branch context comes from the cashier's active shift, NOT from the
 // session cookie. This allows multiple browsers / users to bill in parallel
 // from different counters without their active-branch cookie interfering.
@@ -1186,34 +1184,14 @@ export async function POST(req: Request) {
             });
         });
 
-        // Thermal-resolved POS print template — the cashier lacks `settings:manage`,
-        // so PosScreen can't fetch it directly. It rides the sale response and is
-        // forwarded to the thermal relay so the printed slip obeys the template's
-        // *Thermal* toggles and matches /receipt/invoice/[id]?kind=POS. The
-        // overpayment Receipt voucher (RV-…) rides along the same way, built by
-        // the same helper as every other Receipt print. Display-only.
-        const posTemplateP = getThermalTemplate("POS");
-        const [posTemplate, receiptPrint, ledgerBalance, warrantyTerms] = await Promise.all([
-            posTemplateP,
-            result.receiptVoucherId ? buildVoucherBridgePayload("gl", result.receiptVoucherId) : null,
-            // The customer's running account for the slip's Previous / Closing
-            // balance — read only when the template prints it, and never for the
-            // walk-in ledger (it pools every walk-in). The bill and its RV-… are
-            // one visit, exactly as the reprint counts them (billSettlementPrint).
-            isIdentified
-                ? posTemplateP.then((t) => t.showPartyBalance
-                    ? partyBalanceAroundVoucher(customerAccount.id, [result.universalVoucherId, ...(result.receiptVoucherId ? [result.receiptVoucherId] : [])])
-                    : null)
-                : null,
-            // The warranty each product was frozen with, for the slip's Warranty
-            // section (PosScreen groups the cart by it) — only when it prints.
-            posTemplateP.then((t) => t.showWarranty ? saleWarrantyTerms(result.universalVoucherId) : null),
-        ]);
-        const partyBalance = ledgerBalance
-            ? { before: ledgerBalance.format(ledgerBalance.before), after: ledgerBalance.format(ledgerBalance.after) }
-            : null;
+        // The overpayment Receipt voucher (RV-…) slip rides the reply, built by
+        // the same helper as every other Receipt print. The sale's own slip is
+        // NOT built here: PosScreen fetches it from /api/print/thermal after the
+        // reply (loadInvoicePrint — the one POS slip builder), so Save never
+        // waits on print reads.
+        const receiptPrint = result.receiptVoucherId ? await buildVoucherBridgePayload("gl", result.receiptVoucherId) : null;
         console.log(`[pos-timing] ${result.invoiceNumber}: preTx=${Math.round(_tPreTx - _t0)}ms tx=${Math.round(_tTx - _tPreTx)}ms post=${Math.round(performance.now() - _tTx)}ms total=${Math.round(performance.now() - _t0)}ms (lines=${body.lines.length})`);
-        return NextResponse.json({ ...result, posTemplate, receiptPrint, partyBalance, warrantyTerms }, { status: 201 });
+        return NextResponse.json({ ...result, receiptPrint }, { status: 201 });
     } catch (err) {
         if (err instanceof CreditLimitError) {
             return NextResponse.json({ error: err.message, code: err.code }, { status: 422 });
