@@ -8,7 +8,7 @@ export const PORTAL_CHAT_HREF = "/portal/chat";
  *  both list from here, so a new screen shows up in both. */
 export const PORTAL_NAV_ITEMS = [
     { href: "/portal", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/portal/orders", label: "My Orders", icon: ShoppingBag },
+    { href: "/portal/orders", label: "My Online Orders", icon: ShoppingBag },
     { href: "/portal/bills", label: "My Bills", icon: Receipt },
     { href: "/portal/repairs", label: "My Repairs", icon: Ticket },
     { href: PORTAL_CHAT_HREF, label: "Chat with us", icon: MessageCircle },

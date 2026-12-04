@@ -432,7 +432,7 @@ export const SHIPPING_POLICY: LegalDoc = {
         {
             heading: "Tracking your order",
             body: [
-                "Once dispatched, we send you the courier name and tracking number by SMS and email. You can also see the status any time in your customer portal under My Orders.",
+                "Once dispatched, we send you the courier name and tracking number by SMS and email. You can also see the status any time in your customer portal under My Online Orders.",
             ],
         },
         {

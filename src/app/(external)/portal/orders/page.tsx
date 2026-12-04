@@ -27,7 +27,7 @@ export default async function PortalOrdersPage() {
         <main className="px-3 py-4 sm:px-4 sm:py-6 md:px-6 md:py-8">
             <div className="mx-auto max-w-5xl space-y-5">
                 <PortalSectionHeader
-                    title="My Orders"
+                    title="My Online Orders"
                     description="Track your purchases across personal and company profiles."
                     icon={ShoppingBag}
                     rightSlot={<Button variant="outline" asChild><Link href="/shop">New order</Link></Button>}
