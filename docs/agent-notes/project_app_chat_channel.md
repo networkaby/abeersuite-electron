@@ -15,4 +15,6 @@ Owner choices, taken as the recommended defaults when the plan was approved:
 
 **Why:** the owner wants to save WhatsApp API cost while keeping one staff inbox.
 
+Two places reply to a customer: the CRM → Messages composer (App / WhatsApp switch) and the floating `MessageAlertPopup`. The popup replies on the channel of the customer's newest message (`lastInChannel` from `/api/messages/alerts`) and shows no 24 h lock for APP. It sent app chats on WhatsApp until 2026-12-04, which failed with Meta #131070 on the owner's test. The counter runs its own bundled copy, so a counter release is needed before counters can answer app chats.
+
 **How to apply:** a new chat channel adds a `channel` value, not a table. Every place that reads ticket-log `author.channel` must use `isChatLogChannel()` (ticketChatRuns.ts), never `=== "WHATSAPP"`. Do not add a WhatsApp fallback to app replies unless the owner asks for one.

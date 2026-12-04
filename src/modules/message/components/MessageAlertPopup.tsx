@@ -51,7 +51,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import axios from "axios";
 import { toast } from "sonner";
-import { MessageCircle, X, Send, Users, ArrowRightLeft, ExternalLink, Minus, Ticket, HandCoins, PhoneCall } from "lucide-react";
+import { MessageCircle, X, Send, Users, ArrowRightLeft, ExternalLink, Minus, Ticket, HandCoins, PhoneCall, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { useDraggableFab } from "@/shared/hooks/useDraggableFab";
@@ -142,6 +142,8 @@ type Alert = {
     lastAt: string;
     /** Newest customer message — the 24-hour reply window runs from it. */
     lastInAt: string | null;
+    /** Channel of the newest customer message — "APP" is answered in the app: free, no 24-hour window. */
+    lastInChannel: string | null;
     /** Oldest waiting customer message — null when none waits. */
     firstAt: string | null;
     /** Some customer message is not answered yet — the card cannot be closed. */
@@ -363,8 +365,10 @@ export default function MessageAlertPopup({ href = MESSAGES_HREF, mayOpen, banne
         setDismissed(next);
     };
 
-    /** Past WhatsApp's 24 hours since their last message — only a call reaches them now. */
-    const locked = (a: Alert) => !!a.lastInAt && now - new Date(a.lastInAt).getTime() >= MESSAGE_REPLY_WINDOW_MS;
+    /** The customer last wrote from the shop app / portal — the reply goes back there. */
+    const viaApp = (a: Alert) => a.lastInChannel === "APP";
+    /** Past WhatsApp's 24 hours since their last message — only a call reaches them now. The app has no window. */
+    const locked = (a: Alert) => !viaApp(a) && !!a.lastInAt && now - new Date(a.lastInAt).getTime() >= MESSAGE_REPLY_WINDOW_MS;
 
     const send = async (a: Alert) => {
         const text = (drafts[a.phone] ?? "").trim();
@@ -380,7 +384,7 @@ export default function MessageAlertPopup({ href = MESSAGES_HREF, mayOpen, banne
                 await axios.post("/api/messages/note", { phone: a.phone, text, mentionIds: target.ids });
                 toast.success(`Passed to ${target.label} — not sent to the customer`);
             } else {
-                await axios.post("/api/messages/reply", { phone: a.phone, text });
+                await axios.post("/api/messages/reply", { phone: a.phone, text, channel: viaApp(a) ? "APP" : "WHATSAPP" });
                 toast.success(`Replied to ${a.name}`);
             }
             setDrafts((d) => ({ ...d, [a.phone]: "" }));
@@ -513,7 +517,10 @@ export default function MessageAlertPopup({ href = MESSAGES_HREF, mayOpen, banne
                             {a.count > 1 && <span className="rounded-full bg-green-600 px-1.5 text-[11px] text-white">{a.count}</span>}
                         </div>
                         <p className="text-[11px] text-muted-foreground">
-                            {a.waiting && (
+                            {a.waiting && viaApp(a) && (
+                                <span className="font-medium text-violet-600"><Smartphone className="mr-0.5 inline size-3" />App · free{" · "}</span>
+                            )}
+                            {a.waiting && !viaApp(a) && (
                                 <span className={isLocked ? "font-medium text-red-600" : leftMs < 3 * 3_600_000 ? "font-medium text-amber-600" : ""}>
                                     {isLocked ? "24h passed — call the customer" : leftLabel}{" · "}
                                 </span>
@@ -575,7 +582,7 @@ export default function MessageAlertPopup({ href = MESSAGES_HREF, mayOpen, banne
                                 placeholder={isLocked ? "Reply closed — @name for a staff note" : "Reply, or @name for a staff note"}
                                 className="text-sm"
                             />
-                            <Button size="icon" disabled={sending === a.phone || !(drafts[a.phone] ?? "").trim()} onClick={() => void send(a)} title="Send on WhatsApp">
+                            <Button size="icon" disabled={sending === a.phone || !(drafts[a.phone] ?? "").trim()} onClick={() => void send(a)} title={viaApp(a) ? "Send in the app — free" : "Send on WhatsApp"}>
                                 <Send className="size-4" />
                             </Button>
                         </div>

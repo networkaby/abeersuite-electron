@@ -43,6 +43,8 @@ type Chat = {
     lastAt: Date;
     /** Newest customer message's time — WhatsApp's 24-hour reply window runs from it. */
     lastInAt: Date | null;
+    /** Newest customer message's channel — the popup replies on it (APP = free, no 24 h window). */
+    lastInChannel: string | null;
     /** Oldest customer message still waiting — null when none is. */
     firstAt: Date | null;
     count: number;
@@ -60,7 +62,7 @@ export async function GET() {
                 where: { direction: "IN", spam: false, phone: { not: null }, occurredAt: { gte: from } },
                 orderBy: { occurredAt: "desc" },
                 take: SCAN,
-                select: { id: true, phone: true, body: true, senderName: true, occurredAt: true, ticketId: true, mediaKey: true, mediaType: true, fileName: true, mediaSize: true },
+                select: { id: true, phone: true, body: true, senderName: true, occurredAt: true, channel: true, ticketId: true, mediaKey: true, mediaType: true, fileName: true, mediaSize: true },
             }),
             prisma.message.findMany({
                 where: { direction: "NOTE", kind: { not: "ticket" }, seenAt: null, phone: { not: null }, occurredAt: { gte: new Date(now - MESSAGE_REPLY_WINDOW_MS) } },
@@ -94,7 +96,7 @@ export async function GET() {
         const chatOf = (phone: string, id: number, at: Date) => {
             let c = byPhone.get(phone);
             if (!c) {
-                c = { phone, lastId: id, lastInId: null, recent: [], senderName: null, lastAt: at, lastInAt: null, firstAt: null, count: 0, note: null };
+                c = { phone, lastId: id, lastInId: null, recent: [], senderName: null, lastAt: at, lastInAt: null, lastInChannel: null, firstAt: null, count: 0, note: null };
                 byPhone.set(phone, c);
             } else if (id > c.lastId) { c.lastId = id; c.lastAt = at; }
             return c;
@@ -106,7 +108,7 @@ export async function GET() {
             const fresh = now - r.occurredAt.getTime() < MESSAGE_REPLY_WINDOW_MS;
             if (answered && !byPhone.has(phone) && !fresh) continue; // answered long ago — nothing to show
             const c = chatOf(phone, r.id, r.occurredAt);
-            if (c.lastInId == null) { c.lastInId = r.id; c.lastInAt = r.occurredAt; }
+            if (c.lastInId == null) { c.lastInId = r.id; c.lastInAt = r.occurredAt; c.lastInChannel = r.channel; }
             if (!answered) { c.count++; c.firstAt = r.occurredAt; }
             if (c.recent.length < RECENT && (!answered || c.count === 0)) c.recent.unshift({
                 body: r.body,
@@ -146,6 +148,7 @@ export async function GET() {
             count: c.count,
             lastAt: c.lastAt.toISOString(),
             lastInAt: c.lastInAt?.toISOString() ?? null,
+            lastInChannel: c.lastInChannel,
             firstAt: c.firstAt?.toISOString() ?? null,
             waiting: c.count > 0,
             note: c.note ? { ...c.note, by: authorName.get(noteBy.get(c.phone) ?? 0) ?? "Staff" } : null,
