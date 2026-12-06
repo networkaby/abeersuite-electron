@@ -832,6 +832,7 @@ import { startNextServer, stopNextServer, onNextServerRestarted, warmRoutes, typ
 import { helperNotes, onHelperNotesChanged } from "./helperSupervisor";
 import { setupAutoUpdater, stopAutoUpdater, getUpdateState, onUpdateState, install, checkNow, setCartBusy, clearUpdateSplash } from "./updateManager";
 import { repairAfterSwap } from "./stagedUpdate";
+import { attachSpellCheckMenu, setupSpellCheckLanguages } from "./spellCheck";
 import { attachZoom, fitToScreen, stepZoom, readDisplayPreference, writeDisplayPreference, applyPreferenceToAllWindows, resolveZoomFactor, ZOOM_STEPS } from "./displayPreference";
 
 // ── Route warming ─────────────────────────────────────────────────────────────
@@ -1213,6 +1214,7 @@ function attachWindowOpenPolicy(win: BrowserWindow): void {
         child.on("closed", () => childWindows.delete(child));
         attachWindowOpenPolicy(child);
         attachZoom(child);
+        attachSpellCheckMenu(child);
     });
 }
 
@@ -1247,6 +1249,7 @@ function createShellWindow(initiallyHidden = false): BrowserWindow {
 
     attachWindowOpenPolicy(win);
     attachZoom(win);
+    attachSpellCheckMenu(win);
     // On a screen too small for the design size, the fitted window already fills the
     // work area — maximising makes that the window's real state, so Windows snaps and
     // restores it correctly instead of treating a full-screen-sized window as floating.
@@ -1380,6 +1383,7 @@ app.whenReady().then(async () => {
     // id that matches the installed shortcut — electron-builder's build.appId.
     if (process.platform === "win32") app.setAppUserModelId("com.abeersuite.desktop");
     buildApplicationMenu();
+    setupSpellCheckLanguages();
     createSystemTray();
 
     if (app.isPackaged) {

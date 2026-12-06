@@ -79,6 +79,8 @@ export function NumericInput({ value, onValueChange, mode = "digits", min, max, 
             value={shown}
             inputMode={inputMode ?? (mode === "digits" ? "numeric" : "decimal")}
             autoComplete="off"
+            // Amounts and quantities are not words — no red spelling line.
+            spellCheck={false}
             onFocus={(e) => {
                 setDraft(bound);
                 setFocused(true);

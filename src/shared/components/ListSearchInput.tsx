@@ -18,6 +18,8 @@ export function ListSearchInput({
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <Input
                 type="search"
+                // Search text is party / product names — a red line there is only noise.
+                spellCheck={false}
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 onKeyDown={(e) => {
