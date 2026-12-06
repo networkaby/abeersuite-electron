@@ -204,6 +204,7 @@ export const TOPIC_MODELS: Readonly<Record<Topic, readonly string[]>> = {
         "IncomingApi", "UserCounterPin", "DueReminderRule", "DueReminderSettings", "DueReminderLog",
         "Campaign", "Post", "Review", "EmailTemplate", "EmailOptOut", "FacebookPageLink",
         "GoogleBusinessLink", "WhatsAppNumber", "WhatsAppTemplate", "WhatsAppTemplateApproval",
+        "QuickReply",
     ],
     chat: ["ChatRoom", "ChatRoomMember"],
     messages: ["Message", "MessageClaim", "MessageConversation"],

@@ -4000,6 +4000,29 @@ ALTER TABLE "MessageClaim" ADD COLUMN IF NOT EXISTS "claimedAt" TIMESTAMP(3) NOT
 ALTER TABLE "MessageClaim" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "QuickReply" (
+    "id" SERIAL NOT NULL,
+    "shortcut" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "updatedById" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "QuickReply_pkey" PRIMARY KEY ("id")
+);
+ALTER TABLE "QuickReply" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
+ALTER TABLE "QuickReply" ADD COLUMN IF NOT EXISTS "shortcut" TEXT NOT NULL;
+ALTER TABLE "QuickReply" ADD COLUMN IF NOT EXISTS "body" TEXT NOT NULL;
+ALTER TABLE "QuickReply" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "QuickReply" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "QuickReply" ADD COLUMN IF NOT EXISTS "updatedById" INTEGER;
+ALTER TABLE "QuickReply" ALTER COLUMN "updatedById" DROP NOT NULL;
+ALTER TABLE "QuickReply" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "QuickReply" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "WhatsAppTemplate" (
     "kind" TEXT NOT NULL,
     "name" TEXT,
@@ -6641,6 +6664,9 @@ CREATE INDEX IF NOT EXISTS "MessageConversation_updatedAt_idx" ON "MessageConver
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "MessageClaim_updatedAt_idx" ON "MessageClaim"("updatedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "QuickReply_shortcut_key" ON "QuickReply"("shortcut");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "WhatsAppNumber_phoneNumberId_key" ON "WhatsAppNumber"("phoneNumberId");
@@ -9508,6 +9534,13 @@ DO $$ BEGIN
     IF to_regclass('public."QuickNote"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "QuickNote";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "QuickNote"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('public."QuickReply"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "QuickReply";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "QuickReply"
             FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
     END IF;
 END $$;

@@ -65,6 +65,7 @@ const GUARD_PATTERNS = [
     // Reviews: named helpers — reviewsAccess.ts.
     /\brequireReviewsPage\b/,
     /\brequireReviewsReply\b/,
+    /\brequireQuickReplyEditor\b/,
     // NOT a bare `auth()`: it answers "is anyone signed in", portal customers
     // included, and skips the released-counter stop. Staff routes use requireAuth().
     /\bverifyWebhookSignature\b/,

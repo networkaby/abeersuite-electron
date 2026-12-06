@@ -1045,7 +1045,8 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
                                             value={draft}
                                             onChange={setDraft}
                                             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
-                                            placeholder={attach ? "Add a caption (optional)" : "Reply, or @name for note…"}
+                                            placeholder={attach ? "Add a caption (optional)" : "Reply, / for quick reply, @name for note…"}
+                                            quickReplies={{ customerName: thread.customer?.name ?? thread.senderName }}
                                         />
                                         <Button onClick={() => void send()} disabled={sending || (!draft.trim() && !attach)} size="icon" className="size-9 shrink-0" title="Send">
                                             <Send className="size-4" />
@@ -1054,7 +1055,7 @@ export default function MessagesWorkspace({ canReply, canTicket, customers = tru
                                     <p className="mt-1 flex items-center justify-between gap-1 text-[11px] text-muted-foreground">
                                         <span>{replyChannel === "APP" ? "In the app: free, no time limit." : `Free reply: ${hoursLeft(thread.replyWindow.closesAt)} h left.`}</span>
                                         <span className="hidden md:inline"> Enter sends, Shift+Enter adds a line.</span>
-                                        <span>@name = staff note</span>
+                                        <span>/ = quick reply · @name = staff note</span>
                                     </p>
                                 </>
                             ) : (

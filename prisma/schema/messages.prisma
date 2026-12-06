@@ -148,3 +148,21 @@ model MessageClaim {
 
   @@index([updatedAt])
 }
+
+/// A saved reply staff drop into the chat box by typing "/" + `shortcut`
+/// (owner, 2026-12-06: "like WhatsApp's quick replies"). Shared by the whole
+/// team, edited at /office/settings/quick-replies. `body` may hold `{name}` —
+/// the customer's first name, filled in the browser when picked. Nothing is
+/// sent by itself: the text lands in the box for staff to change and send.
+model QuickReply {
+  id          Int      @id @default(autoincrement())
+  /// Lower-case letters, digits, "-" and "_"; typed after "/". Unique.
+  shortcut    String   @unique
+  body        String
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+  /// Staff user who last saved it — plain id, shown on the settings page.
+  updatedById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+}

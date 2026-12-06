@@ -579,8 +579,9 @@ export default function MessageAlertPopup({ href = MESSAGES_HREF, mayOpen, banne
                                 value={drafts[a.phone] ?? ""}
                                 onChange={(text) => setDrafts((d) => ({ ...d, [a.phone]: text }))}
                                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(a); } }}
-                                placeholder={isLocked ? "Reply closed — @name for a staff note" : "Reply, or @name for a staff note"}
+                                placeholder={isLocked ? "Reply closed — @name for a staff note" : "Reply, / for quick reply, @name for a staff note"}
                                 className="text-sm"
+                                quickReplies={isLocked ? undefined : { customerName: a.name }}
                             />
                             <Button size="icon" disabled={sending === a.phone || !(drafts[a.phone] ?? "").trim()} onClick={() => void send(a)} title={viaApp(a) ? "Send in the app — free" : "Send on WhatsApp"}>
                                 <Send className="size-4" />
