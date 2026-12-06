@@ -149,6 +149,8 @@ export type ShopAd = {
     ctaLabel?: string;
     /** Shipped sample — the code default, drawn from a local placeholder image. */
     sample?: boolean;
+    /** Made by Claude through /api/agent/ads (Settings → Incoming API → Claude — Shop ads). Claude may change or delete only these. */
+    byClaude?: boolean;
 };
 
 /** An ad after the picker has chosen it for one spot — everything the renderer needs. */
@@ -206,6 +208,7 @@ function normalizeAd(raw: unknown): ShopAd | null {
     if (isNonEmptyString(r.eyebrow)) ad.eyebrow = r.eyebrow.trim();
     if (isNonEmptyString(r.ctaLabel)) ad.ctaLabel = r.ctaLabel.trim();
     if (r.sample === true) ad.sample = true;
+    if (r.byClaude === true) ad.byClaude = true;
     if (kind === "static") {
         if (isNonEmptyString(r.imageUrl)) ad.imageUrl = r.imageUrl.trim();
         if (isNonEmptyString(r.imageAlt)) ad.imageAlt = r.imageAlt.trim();

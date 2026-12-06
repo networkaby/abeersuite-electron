@@ -125,3 +125,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [GBP "entity not found" = stale account id](project_gbp_listing_account_goes_stale.md) — listing id stays, account part moves; googleListingApi re-reads it on 404 since 2026-12-01.
 - [Own Social network removed](project_own_social_removed.md) — walls/friends/customer Social dropped 2026-12-04 on purpose; Campaigns posts are a different thing; never rebuild.
 - [In-app chat = Message channel APP](project_app_chat_channel.md) — portal + shop app "Chat with us", keyed by phone, no table; app replies push only, never WhatsApp fallback (2026-12-04).
+- [Shop ads: Claude API + version check](project_shop_ads_agent_api.md) — SHOP_ADS key, Draft/Live, own ads only; every storefrontAdsJson write goes through changeShopAds (2026-12-06).

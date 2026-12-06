@@ -19,6 +19,7 @@ import { INCOMING_APIS, type IncomingId } from "@/modules/incoming/lib/incomingC
 const SETTINGS: Partial<Record<IncomingId, z.ZodType<Record<string, unknown>>>> = {
     COWORK: z.object({ replyMode: z.enum(["DRAFT", "POST"]) }),
     SOCIAL_POST: z.object({ postMode: z.enum(["DRAFT", "SCHEDULE"]) }),
+    SHOP_ADS: z.object({ adsMode: z.enum(["DRAFT", "LIVE"]) }),
 };
 
 const schema = z.object({

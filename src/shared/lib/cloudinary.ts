@@ -57,3 +57,26 @@ export async function cloudinarySignature(rawFolder?: string | null, storeAsJpg 
 
     return { timestamp, signature, apiKey, cloudName, folder, ...(storeAsJpg ? { format: "jpg" as const } : {}) };
 }
+
+/**
+ * Server side: store a file in one of our Cloudinary folders — `file` is a link
+ * Cloudinary fetches itself, or the bytes. Null when Cloudinary is not set up or
+ * refused it. Claude's photo edits and ad artwork both come in this way.
+ */
+export async function uploadToCloudinary(file: string | Blob, folder: CloudinaryFolder): Promise<string | null> {
+    const sig = await cloudinarySignature(folder);
+    if (!sig) return null;
+    const form = new FormData();
+    form.append("file", file);
+    form.append("api_key", sig.apiKey);
+    form.append("timestamp", String(sig.timestamp));
+    form.append("signature", sig.signature);
+    form.append("folder", sig.folder);
+    try {
+        const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`, { method: "POST", body: form, signal: AbortSignal.timeout(30_000) });
+        if (!res.ok) return null;
+        return ((await res.json()) as { secure_url?: string }).secure_url ?? null;
+    } catch {
+        return null;
+    }
+}

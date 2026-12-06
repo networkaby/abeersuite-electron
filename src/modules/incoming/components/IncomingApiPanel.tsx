@@ -14,6 +14,7 @@ import {
     INCOMING_APIS,
     INCOMING_GROUPS,
     googleReplyMode,
+    shopAdsMode,
     socialPostMode,
     type IncomingId,
 } from "@/modules/incoming/lib/incomingCatalog";
@@ -33,6 +34,19 @@ type Status = { canLock: boolean; rows: Row[] };
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "never");
 
 /** Where the secret comes from, as the same coloured tag App Settings uses. */
+/** A caller's mode buttons (Draft / Post …): saves the moment one is pressed. */
+function ModeButtons<V extends string>({ options, current, disabled, onPick }: { options: readonly (readonly [V, string])[]; current: V; disabled: boolean; onPick: (v: V) => void }) {
+    return (
+        <div className="mt-2 flex flex-wrap gap-2">
+            {options.map(([v, label]) => (
+                <Button key={v} size="sm" variant={current === v ? "default" : "outline"} disabled={disabled} onClick={() => { if (current !== v) onPick(v); }}>
+                    {label}
+                </Button>
+            ))}
+        </div>
+    );
+}
+
 function SourceTag({ r }: { r: Row }) {
     const [text, tone] =
         r.source === "page"
@@ -231,29 +245,15 @@ export function IncomingApiPanel() {
                                     {r.id === "COWORK" && (
                                         <div className="mt-4 border-t pt-4">
                                             <h4 className="text-sm font-semibold">Review replies</h4>
-                                            <div className="mt-2 flex flex-wrap gap-2">
-                                                {(
-                                                    [
-                                                        ["DRAFT", "Draft — staff check every reply on CRM → Reviews"],
-                                                        ["POST", "Post — goes live on Google at once"],
-                                                    ] as const
-                                                ).map(([v, label]) => {
-                                                    const on = googleReplyMode(r.settings) === v;
-                                                    return (
-                                                        <Button
-                                                            key={v}
-                                                            size="sm"
-                                                            variant={on ? "default" : "outline"}
-                                                            disabled={busy === r.id}
-                                                            onClick={() => {
-                                                                if (!on) void save(r.id, { settings: { replyMode: v } }, v === "POST" ? "Replies now go live on Google" : "Replies now wait for staff");
-                                                            }}
-                                                        >
-                                                            {label}
-                                                        </Button>
-                                                    );
-                                                })}
-                                            </div>
+                                            <ModeButtons
+                                                options={[
+                                                    ["DRAFT", "Draft — staff check every reply on CRM → Reviews"],
+                                                    ["POST", "Post — goes live on Google at once"],
+                                                ] as const}
+                                                current={googleReplyMode(r.settings)}
+                                                disabled={busy === r.id}
+                                                onPick={(v) => void save(r.id, { settings: { replyMode: v } }, v === "POST" ? "Replies now go live on Google" : "Replies now wait for staff")}
+                                            />
                                             <p className="mt-1 text-xs text-muted-foreground">Saves as soon as you press it. 1–2 star reviews are always kept as a draft, whatever this says.</p>
                                         </div>
                                     )}
@@ -274,31 +274,35 @@ export function IncomingApiPanel() {
                                             </p>
 
                                             <h4 className="mt-5 text-sm font-semibold">Post mode</h4>
-                                            <div className="mt-2 flex flex-wrap gap-2">
-                                                {(
-                                                    [
-                                                        ["DRAFT", "Draft — staff check and schedule every post"],
-                                                        ["SCHEDULE", "Schedule — its times stand; posts go out by themselves"],
-                                                    ] as const
-                                                ).map(([v, label]) => {
-                                                    const on = socialPostMode(r.settings) === v;
-                                                    return (
-                                                        <Button
-                                                            key={v}
-                                                            size="sm"
-                                                            variant={on ? "default" : "outline"}
-                                                            disabled={busy === r.id}
-                                                            onClick={() => {
-                                                                if (!on) void save(r.id, { settings: { postMode: v } }, v === "SCHEDULE" ? "Claude's posts now go out at their times" : "Claude's posts now wait for staff");
-                                                            }}
-                                                        >
-                                                            {label}
-                                                        </Button>
-                                                    );
-                                                })}
-                                            </div>
+                                            <ModeButtons
+                                                options={[
+                                                    ["DRAFT", "Draft — staff check and schedule every post"],
+                                                    ["SCHEDULE", "Schedule — its times stand; posts go out by themselves"],
+                                                ] as const}
+                                                current={socialPostMode(r.settings)}
+                                                disabled={busy === r.id}
+                                                onPick={(v) => void save(r.id, { settings: { postMode: v } }, v === "SCHEDULE" ? "Claude's posts now go out at their times" : "Claude's posts now wait for staff")}
+                                            />
                                             <p className="mt-1 text-xs text-muted-foreground">
                                                 Saves as soon as you press it. Draft posts keep the agent&apos;s planned time; open one on Campaigns → Queue and save it to schedule. The agent can change or delete only its own posts, and only before any channel has them.
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {r.id === "SHOP_ADS" && (
+                                        <div className="mt-4 border-t pt-4">
+                                            <h4 className="text-sm font-semibold">Ad mode</h4>
+                                            <ModeButtons
+                                                options={[
+                                                    ["DRAFT", "Draft — saved switched off; staff check and turn on"],
+                                                    ["LIVE", "Live — Claude may switch its own ads on"],
+                                                ] as const}
+                                                current={shopAdsMode(r.settings)}
+                                                disabled={busy === r.id}
+                                                onPick={(v) => void save(r.id, { settings: { adsMode: v } }, v === "LIVE" ? "Claude's ads can now go live by themselves" : "Claude's ads now wait for staff")}
+                                            />
+                                            <p className="mt-1 text-xs text-muted-foreground">
+                                                Saves as soon as you press it. In Draft, any change Claude makes to one of its ads switches that ad off again until staff turn it on on Campaigns → Shop Ads. Claude never changes or deletes staff&apos;s ads.
                                             </p>
                                         </div>
                                     )}

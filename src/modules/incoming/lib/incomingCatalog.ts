@@ -3,12 +3,12 @@
  * Plain data, shared by the server check (incomingApi.ts) and the page.
  */
 
-export type IncomingId = "SOCIAL_POST" | "COWORK" | "PRODUCT_COPY" | "PRICE_WATCH" | "CRON" | "CALLS" | "SHIPROCKET" | "SHIPWAY" | "META_WA_VERIFY" | "META_WA_APP";
+export type IncomingId = "SOCIAL_POST" | "COWORK" | "PRODUCT_COPY" | "PRICE_WATCH" | "SHOP_ADS" | "CRON" | "CALLS" | "SHIPROCKET" | "SHIPWAY" | "META_WA_VERIFY" | "META_WA_APP";
 
 /** The page's sections, in this order; each card names its own. */
 export const INCOMING_GROUPS = [
     { id: "SOCIAL", label: "Social media & Google", about: "Claude makes posts for every channel and answers Google reviews — each with its own key." },
-    { id: "PRODUCTS", label: "Shop products", about: "Claude prepares product pages and watches prices." },
+    { id: "PRODUCTS", label: "Shop products", about: "Claude prepares product pages, watches prices and makes shop ads." },
     { id: "WHATSAPP", label: "WhatsApp", about: "Meta's webhook for incoming WhatsApp messages." },
     { id: "DELIVERY", label: "Delivery", about: "Courier companies tell us when a parcel moves." },
     { id: "SYSTEM", label: "Timers & phone system", about: "Timed jobs and the call log." },
@@ -94,6 +94,18 @@ export const INCOMING_APIS: Record<IncomingId, IncomingDef> = {
         canGenerate: true,
         paths: ["GET /api/agent/prices"],
     },
+    // Its own key too (owner 2026-12-06, "dont mix all"). Ads are one list on
+    // OrgDefaults.storefrontAdsJson; Claude marks its own (`byClaude`) and may
+    // change only those.
+    SHOP_ADS: {
+        label: "Claude — Shop ads",
+        group: "PRODUCTS",
+        about: "Claude (the /shop-ad skill) makes ads for the online shop on Campaigns → Shop Ads — product ads drawn from the catalogue, or its own artwork at the standard sizes. Ads follow the mode below; it changes or deletes only its own ads, never staff's.",
+        howSent: "Header  x-api-key: <key>",
+        envVar: "SHOP_ADS_API_KEY",
+        canGenerate: true,
+        paths: ["GET /api/agent/ads", "POST /api/agent/ads", "PATCH /api/agent/ads/{id}", "DELETE /api/agent/ads/{id}", "POST /api/agent/ads/{id}/image"],
+    },
     CRON: {
         label: "cron-job.org (timed jobs)",
         group: "SYSTEM",
@@ -157,3 +169,7 @@ export const googleReplyMode = (s: Record<string, unknown>): GoogleReplyMode => 
 /** Claude's posts: DRAFT waits for staff to check and schedule; SCHEDULE lets its times stand, and the post goes out by itself. Saved on SOCIAL_POST. */
 export type SocialPostMode = "DRAFT" | "SCHEDULE";
 export const socialPostMode = (s: Record<string, unknown>): SocialPostMode => (s.postMode === "SCHEDULE" ? "SCHEDULE" : "DRAFT");
+
+/** Claude's shop ads: DRAFT saves them switched off for staff to check and turn on; LIVE lets Claude switch its own ads on. Saved on SHOP_ADS. */
+export type ShopAdsMode = "DRAFT" | "LIVE";
+export const shopAdsMode = (s: Record<string, unknown>): ShopAdsMode => (s.adsMode === "LIVE" ? "LIVE" : "DRAFT");

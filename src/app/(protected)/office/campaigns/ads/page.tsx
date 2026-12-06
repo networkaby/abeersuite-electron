@@ -96,6 +96,7 @@ function AdRow({
                           : ad.sizes.map((s) => adSizeDef(s).label).join(", ")}
                     {ad.category ? ` · ${ad.category} only` : ""}
                     {ad.priority !== 0 ? ` · priority ${ad.priority}` : ""}
+                    {ad.byClaude ? " · by Claude" : ""}
                 </p>
             </div>
             <StatusChip ad={ad} todayIso={todayIso} />
@@ -133,6 +134,9 @@ export default function EcommerceAdsPage() {
     const todayIso = businessTodayIso();
     const [ads, setAds] = useState<ShopAd[]>([]);
     const [savedJson, setSavedJson] = useState("");
+    // The saved list's version — sent back on save so a change made meanwhile
+    // (another desk, or Claude through /api/agent/ads) is never overwritten.
+    const [version, setVersion] = useState("");
     const [loaded, setLoaded] = useState(false);
     const [loadError, setLoadError] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -141,10 +145,11 @@ export default function EcommerceAdsPage() {
     const [spotMapOpen, setSpotMapOpen] = useState(false);
     const [products, setProducts] = useState<ShopProductPublic[]>([]);
 
-    const fetchAds = useCallback(() => getWithRetry<{ ads: ShopAd[] }>("/api/ecommerce/ads")
+    const fetchAds = useCallback(() => getWithRetry<{ ads: ShopAd[]; version: string }>("/api/ecommerce/ads")
         .then((data) => {
             setAds(data.ads);
             setSavedJson(JSON.stringify(data.ads));
+            setVersion(data.version);
             setLoaded(true);
         })
         .catch(() => {
@@ -184,7 +189,7 @@ export default function EcommerceAdsPage() {
         const src = ads.find((a) => a.id === id);
         if (!src) return;
         // A copy starts switched off, so copying alone never changes the shop.
-        const copy: ShopAd = { ...src, id: newShopAd(src.kind).id, name: `${src.name} (copy)`, enabled: false, sample: undefined };
+        const copy: ShopAd = { ...src, id: newShopAd(src.kind).id, name: `${src.name} (copy)`, enabled: false, sample: undefined, byClaude: undefined };
         setAds((prev) => [...prev, copy]);
         setSelectedId(copy.id);
     };
@@ -206,12 +211,20 @@ export default function EcommerceAdsPage() {
     const save = async () => {
         setSaving(true);
         try {
-            const { data } = await axios.put<{ ads: ShopAd[] }>("/api/ecommerce/ads", ads);
+            const { data } = await axios.put<{ ads: ShopAd[]; version: string }>("/api/ecommerce/ads", { ads, version });
             setAds(data.ads);
             setSavedJson(JSON.stringify(data.ads));
+            setVersion(data.version);
             toast.success("Ads saved");
-        } catch {
-            toast.error("Failed to save ads");
+        } catch (e) {
+            if (axios.isAxiosError(e) && e.response?.status === 409) {
+                toast.error("The ads were changed somewhere else (another desk or Claude) after you opened this page. Reload to see them — your unsaved changes here will be lost.", {
+                    duration: 15_000,
+                    action: { label: "Reload", onClick: () => void load() },
+                });
+            } else {
+                toast.error("Failed to save ads");
+            }
         } finally {
             setSaving(false);
         }

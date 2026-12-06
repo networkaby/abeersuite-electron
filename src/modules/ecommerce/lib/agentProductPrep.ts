@@ -17,7 +17,7 @@ import { readGivenPages, type PageRead, type PageSearch } from "@/modules/ecomme
 import { checkFact, cmOf, gramsOf, normForCheck } from "@/modules/ecommerce/lib/aiFactCheck";
 import { BOX_TYPES, BOX_TYPE_KEYS, PHOTO_KINDS, PHOTO_REMOVE_REASONS, isEnough, isPhotoKind, kindsInMustLine, missingMust, photoFloor, photoKindLabel, readPhotoChecklist, isKept, splitRemovals, stillInGallery, viewsLost, type BoxType, type PhotoChecklist, type PhotoChecklistItem, type PhotoKind, type PhotoRemoval, type PhotoRemoveReason, type PhotoSuggestion } from "@/modules/ecommerce/lib/photoChecklist";
 import { applyPublished } from "@/modules/ecommerce/lib/applyPublished";
-import { cloudinarySignature } from "@/shared/lib/cloudinary";
+import { uploadToCloudinary } from "@/shared/lib/cloudinary";
 import { isCloudinaryUrl } from "@/shared/lib/cloudinaryImage";
 import { regenerateProductNamesSafe } from "@/modules/inventory/lib/regenerateNames";
 import { AgentCopyError, pickableMasters, productForAgent, specsOf } from "@/modules/ecommerce/lib/agentProductCopy";
@@ -268,23 +268,7 @@ async function originLine(id: number): Promise<string> {
 const suggestedNext = (runs: PrepRun[] | undefined) => Number([...aiRuns(runs)].reverse().find((r) => !r.part.includes("refused"))?.next ?? 0) || null;
 
 /** Copy a page photo (a URL Cloudinary fetches itself) or an edited photo's bytes into our Cloudinary (shop/products). Null when it fails. */
-async function copyToOurPhotos(file: string | Blob): Promise<string | null> {
-    const sig = await cloudinarySignature("shop/products");
-    if (!sig) return null;
-    const form = new FormData();
-    form.append("file", file);
-    form.append("api_key", sig.apiKey);
-    form.append("timestamp", String(sig.timestamp));
-    form.append("signature", sig.signature);
-    form.append("folder", sig.folder);
-    try {
-        const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`, { method: "POST", body: form, signal: AbortSignal.timeout(30_000) });
-        if (!res.ok) return null;
-        return ((await res.json()) as { secure_url?: string }).secure_url ?? null;
-    } catch {
-        return null;
-    }
-}
+const copyToOurPhotos = (file: string | Blob) => uploadToCloudinary(file, "shop/products");
 
 // ── Edited photo (cut-out / blanked MRP / crop / straighten) ──────────────────────────────────────
 
