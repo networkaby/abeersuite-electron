@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Filter, X } from "lucide-react";
 import { NumericInput } from "@/shared/components/NumericInput";
 import { Button } from "@/components/ui/button";
@@ -93,7 +93,13 @@ export function ProductFilterPanel({
 function PhotoFilterBox({ value, onChange }: { value: PhotoFilter; onChange: (v: PhotoFilter) => void }) {
     const rule = photoRule(value);
     const [num, setNum] = useState(String(rule?.n ?? 1));
-    useEffect(() => { if (rule) setNum(String(rule.n)); }, [rule?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Follow the filter's number when it changes from outside (Clear, saved view):
+    // adjust during render, not in an effect (react-hooks/set-state-in-effect).
+    const [seenN, setSeenN] = useState(rule?.n);
+    if (rule?.n !== seenN) {
+        setSeenN(rule?.n);
+        if (rule) setNum(String(rule.n));
+    }
     const apply = (op: PhotoOp | "all", n: string) =>
         onChange(op === "all" ? "all" : `${op}:${Number(n) || 0}`);
     return (
