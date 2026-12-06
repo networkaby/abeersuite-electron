@@ -76,6 +76,7 @@ export async function loadPortalOrders(customerId: number, onlyOrderId?: number)
             ticketStatus: { select: { label: true, color: true } },
             order: {
                 select: {
+                    personId: true,
                     legacyStatus: true,
                     paymentMethod: true,
                     paidAt: true,
@@ -190,6 +191,7 @@ export async function loadPortalOrders(customerId: number, onlyOrderId?: number)
             invoice: invoiceByOrder.get(t.id) ?? null,
             onlineProvider: addr.onlineProvider ?? null,
             awaitingPayment: o.paymentMethod === "ONLINE" && o.legacyStatus === "PENDING_PAYMENT",
+            placedByMe: o.personId === customerId,
         };
     });
 }

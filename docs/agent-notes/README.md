@@ -126,3 +126,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Own Social network removed](project_own_social_removed.md) — walls/friends/customer Social dropped 2026-12-04 on purpose; Campaigns posts are a different thing; never rebuild.
 - [In-app chat = Message channel APP](project_app_chat_channel.md) — portal + shop app "Chat with us", keyed by phone, no table; app replies push only, never WhatsApp fallback (2026-12-04).
 - [Shop ads: Claude API + version check](project_shop_ads_agent_api.md) — SHOP_ADS key, Draft/Live, own ads only; every storefrontAdsJson write goes through changeShopAds (2026-12-06).
+- [GA4: App vs Website](project_ga4_app_vs_website.md) — Firebase property abeersuite-4f676, id G-5JTPF5PTKH; split reports by the "Customer channel" dimension (2026-12-07).

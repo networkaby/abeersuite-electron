@@ -39,6 +39,8 @@ export type PortalOrderDto = {
     // Online payment still to finish (the app's order screen offers Pay now)
     onlineProvider: string | null;
     awaitingPayment: boolean;
+    /** This customer placed it (not a company colleague) — only the buyer sends the Purchase event. */
+    placedByMe: boolean;
 };
 
 // Forward journey; index = how far the order has come (S42 New … S47 Delivered).

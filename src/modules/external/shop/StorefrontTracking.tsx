@@ -1,9 +1,22 @@
 import Script from "next/script";
 import { loadTrackingCodes } from "@/shared/lib/shop/trackingCodes.server";
+import { SHOP_NATIVE_UA } from "@/shared/lib/device/shopApp";
 import CustomTrackingHtml from "./CustomTrackingHtml";
 
 /**
- * Settings → Tracking Codes, on the shop pages only (StorefrontChrome). The ids
+ * `customer_channel` = "app" inside the customer app's WebView (its user agent
+ * carries SHOP_NATIVE_UA), else "website". Worked out in the browser, not from
+ * a prop, because gateway returns land the app on website pages (/shop/order/…)
+ * and the shop pages stay cached.
+ */
+const CHANNEL_JS = `var cc=navigator.userAgent.indexOf('${SHOP_NATIVE_UA}')>-1?'app':'website';`;
+
+/**
+ * Settings → Tracking Codes, on the shop pages (StorefrontChrome) and the
+ * customer app's screens (m-shop-app layout). Every GA4 hit carries
+ * `customer_channel` (event parameter + user property) and Tag Manager gets it
+ * in the dataLayer, so App vs Website is one dimension in GA4 (Admin → Custom
+ * definitions → `customer_channel`). The ids
  * are already checked against TRACKING_ID_PATTERNS by normalizeTrackingCodes, so
  * putting them inside inline script is safe. Codes are cached
  * (loadTrackingCodes), so this adds no DB read per visit.
@@ -22,13 +35,13 @@ export default async function StorefrontTracking() {
                 <>
                     <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga4}`} strategy="afterInteractive" />
                     <Script id="tc-ga4" strategy="afterInteractive">
-                        {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${ga4}');`}
+                        {`${CHANNEL_JS}window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('set','user_properties',{customer_channel:cc});gtag('config','${ga4}',{customer_channel:cc});`}
                     </Script>
                 </>
             )}
             {gtm && (
                 <Script id="tc-gtm" strategy="afterInteractive">
-                    {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtm}');`}
+                    {`${CHANNEL_JS}(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({customer_channel:cc});w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtm}');`}
                 </Script>
             )}
             {gtm && (

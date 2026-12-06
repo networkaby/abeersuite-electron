@@ -5,6 +5,7 @@ import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { chromeLinkTo } from "@/shared/lib/device/openInChrome";
 import { SHOP_APP_APK, SHOP_APP_INSTALL, SHOP_APP_ON_PLAY, SHOP_APP_PLAY_URL, SHOP_APP_THEME, SHOP_NATIVE_UA } from "@/shared/lib/device/shopApp";
 import AppUpdateBar from "@/shared/components/AppUpdateBar";
+import StorefrontTracking from "@/modules/external/shop/StorefrontTracking";
 import { SHOP_APP_RELEASE } from "@/shared/lib/constants/appVersions";
 
 export const metadata: Metadata = {
@@ -38,6 +39,8 @@ export default function CustomerAppLayout({ children }: { children: React.ReactN
             {/* Install page on the dotted shop address, so the link leaves the app's WebView for Chrome. */}
             <AppUpdateBar uaTag={SHOP_NATIVE_UA} release={SHOP_APP_RELEASE} installUrl={chromeLinkTo(COMPANY_DETAILS.sites.shop, SHOP_APP_INSTALL)} apk={SHOP_APP_APK} playUrl={SHOP_APP_PLAY_URL} playOnly={SHOP_APP_ON_PLAY} />
             <CustomerAppShell>{children}</CustomerAppShell>
+            {/* Settings → Tracking Codes, which tag each hit "app" (user agent) so GA4 tells app customers from website ones. */}
+            <StorefrontTracking />
         </>
     );
 }

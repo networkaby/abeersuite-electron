@@ -10,7 +10,7 @@ export default function TrackingCodesPage() {
                 <div>
                     <h1 className="text-xl font-semibold">Tracking Codes</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Analytics and ad pixels for the online shop. They load only on the shop pages — never in office or on a counter.
+                        Analytics and ad pixels for the online shop. They load on the shop website and in the customer app (tagged so GA4 can split App vs Website) — never in office or on a counter.
                     </p>
                 </div>
                 <TrackingCodesForm />

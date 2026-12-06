@@ -11,8 +11,8 @@ import StorefrontTracking from "@/modules/external/shop/StorefrontTracking";
  * than in `(external)/layout.tsx` because the portal and login pages sit under
  * that same group and bring their own chrome.
  *
- * Tracking codes (Settings → Tracking Codes) load here, so they reach shop
- * pages only.
+ * Tracking codes (Settings → Tracking Codes) load here and in the customer
+ * app's layout; each hit is tagged app / website by the user agent.
  *
  * Each of those layouts keeps its OWN `metadata` export — the shell is the
  * markup they share, not their titles.
