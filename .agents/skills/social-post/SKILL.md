@@ -11,14 +11,40 @@ live: in **Draft** mode (the default) staff check and schedule; in **Schedule**
 mode the times stand and Facebook / Instagram / Google post by themselves.
 WhatsApp never posts by itself (no posting API) — staff share it from the phone.
 
-For wording and timing, follow the `abeer-tech-social-posts` skill when you
-have it. The owner's **post rules** (step 1) beat everything in both skills.
+How to write is in **Shop voice** below — it travels with this skill and always
+applies. When the `abeer-tech-social-posts` skill is also there, use it for the
+deeper planning (feed checks, festival dates, weekly mix); where the two
+disagree, this file wins. What the owner says in the chat beats both.
+
+## Shop voice
+
+- **Who:** Network Service, Abhayapuri (Dist. Bongaigaon, Assam) — computers,
+  laptops, CCTV, networking, printers, accessories and repairs, since 2004.
+  Customers are local families, shops, offices and schools.
+- **Sound:** a helpful shop owner talking to a neighbour, not an ad agency.
+  Simple Indian English, short sentences, easy words. No buzzwords, no em dashes.
+  Mention Abhayapuri / Bongaigaon when it fits.
+- **Mix:** mostly helpful (tips, work done at site, before / after, FAQs, safety
+  alerts), some shop and team, a little selling. Never two hard-sell posts in a row.
+- **Every post has:** the shop name, one clear action (Call / Message / Visit /
+  Buy online), and a real photo or video idea.
+- **Never invent** a price, offer, stock, phone number, guarantee, free service
+  or customer name. Prices only from the shop product (`fromProductId`) or the
+  owner; missing → `[PRICE]` and tell the owner.
+- **Festivals:** an offer 5–7 days before; on the day itself greeting only, no selling.
+- **Bad news days** (floods, bandh, a big tragedy in Assam): no sales posts —
+  helpful information or nothing. Say why.
+- **Times (IST):** 7–9 AM tips; 10 AM–1 PM offers and posts for offices / shops /
+  schools; 7–10 PM best for home CCTV, family safety, offers, videos; avoid
+  3–6 PM for anything important; nothing after 10:30 PM.
+- **Each channel its own words** — at least a different first line and length;
+  never the same text pasted everywhere.
 
 ## Setup (ask once if missing)
 
 - `ABEERSUITE_URL` = `https://office.networkservice.in` — the office site (no trailing `/`).
-- `SOCIAL_POST_API_KEY` = `<paste the Claude — Social posts key here>` — from
-  Settings → Incoming API → **Social media & Google → Claude — Social posts** → Make key.
+- `SOCIAL_POST_API_KEY` = `4fjoQLKrXksR0g7jL4wx_DZKoyrE8e1t` — the **Claude — Social posts** key
+  (Settings → Incoming API → Social media & Google; made 2026-12-01, ends …8e1t).
 
 Set both before the first call. Never print the key back. `401` on any call →
 wrong key, or the card is switched off — stop and tell the owner. (The review
@@ -45,15 +71,14 @@ this table, **the answer wins** (the app changed).
 Not posted by the app at all (YouTube, LinkedIn, X, Pinterest, Threads,
 Telegram…): say so — write the text for the owner to post by hand if asked.
 
-## 1. Read the queue and the rules
+## 1. Read the queue
 
 ```bash
 curl -sS -H "x-api-key: $SOCIAL_POST_API_KEY" "$ABEERSUITE_URL/api/agent/posts"
 ```
 
-Answer: `{ mode, rules, note, channels: [...], googleNote, googleTypes, googleButtons, posts: [...] }`.
+Answer: `{ mode, note, channels: [...], googleNote, googleTypes, googleButtons, posts: [...] }`.
 
-- `rules` is what the owner typed under Post rules. **It beats everything else.**
 - Look at `posts` before picking a time: no two posts within 2 hours on the same channel, and not the same idea twice in a week.
 - Tell the owner the `mode` before you start.
 
@@ -100,7 +125,7 @@ curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" -H "content-type: applicat
 
 - **Stories** (`FACEBOOK_STORY`, `INSTAGRAM_STORY`) show no words — never give them a caption; they need a photo or video.
 - **Reels** need one upright MP4 (step 4). `variants.INSTAGRAM_REEL.coverMs` = the moment (ms) for its cover picture.
-- **Carousel** = Instagram / Facebook feed with 2–10 photos: add each with `extra` (step 4). Facebook takes several photos **or** one video, not both.
+- **Carousel** = Instagram / Facebook feed with 2–10 photos: after `fit`, add each more photo with `channel` = `INSTAGRAM` (or `FACEBOOK`) and `extra` (step 4) — a photo added with `extra` alone is only stored, no channel uses it. Facebook takes several photos **or** one video, not both.
 - **Google**: `googleType` `UPDATE` | `OFFER` | `EVENT`; `googleButton` `SHOP` | `ORDER` | `CALL` | `LEARN_MORE` | `BOOK` | `null`. No phone number in the Google text (Google may refuse it — use `CALL`).
 - **WhatsApp Status without photo**: a text status; `variants.WA_STATUS.background` one of `#0b8a5f #1f6feb #7c3aed #d9480f #c2255c #343a40`.
 - `hashtags` show on Instagram feed / reel and Facebook feed / reel only. Best counts: IG 3–8, IG reel 3–5, FB 1–3, FB reel 2–4. A channel's own set: `variants.<CHANNEL>.hashtags` (`""` = none there).
@@ -121,9 +146,9 @@ the main photo to each ticked channel's shape.
 curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" -H "content-type: application/json" \
   "$ABEERSUITE_URL/api/agent/posts/<id>/photos" -d '{"url":"https://…/photo.jpg","fit":true}'
 
-# more photos for a carousel / album (in order)
+# more photos for one channel's carousel / album (in order, after the main photo's fit)
 curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" \
-  -F file=@photo2.jpg -F extra=true "$ABEERSUITE_URL/api/agent/posts/<id>/photos"
+  -F file=@photo2.jpg -F channel=INSTAGRAM -F extra=true "$ABEERSUITE_URL/api/agent/posts/<id>/photos"
 
 # a reel or story video for one channel only
 curl -sS -X POST -H "x-api-key: $SOCIAL_POST_API_KEY" \

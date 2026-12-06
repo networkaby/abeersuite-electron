@@ -13,9 +13,9 @@ Everything is written **straight onto the product** (there is one copy, no
 separate draft) and the product moves to the **Draft** stage — off the shop until
 staff finish it. Your text replaces what was there.
 
-**You only ever leave products in Draft.** You never press Save as ready, never publish,
+**You only ever leave products in Draft.** You never press Ready, never publish,
 never create brands / collections, never change the group (GST). Staff review the
-product, fix what your notes say, press **Save as ready**, and publish when the time
+product, fix what your notes say, press **Ready**, and publish when the time
 is right. Because a Published product leaves the shop while in Draft, say so in your
 report when you touched one.
 
@@ -314,5 +314,5 @@ In Review mode, add **Minor, not sent** — the small points held back for Publi
 
 Then: **stopped products** with the exact clash (staff must fix the data or the photos), and the next step for the owner:
 
-> **Attention** tab: the stopped products, parked with the clash as the reason — check the real unit, fix the data or photos, then **Save as draft** (and run product copy again) or **Save as ready**.
-> **Draft** tab: the finished ones — read the AI notes, add the suggested photos, fix what the notes say, then **Save as ready**. Publish when the time is right.
+> **Attention** tab: the stopped products, parked with the clash as the reason — check the real unit, fix the data or photos, then **Draft** (and run product copy again) or **Ready**.
+> **Draft** tab: the finished ones — read the AI notes, add the suggested photos, fix what the notes say, then **Ready**. Publish when the time is right.

@@ -142,6 +142,8 @@ The server tags each line with its part ("Part 3 · …") and **a part that runs
 
 **Measure the photos** (owner, 2026-11-27) — looks lie: download each photo (`/photos/<n>`) and run `node photo-edit.mjs size p1.jpg p2.jpg …` (setup in product-prep `photos.md`). TOO SMALL (short side < 500) → **pending**, never verified, whatever it looks like. WEAK (500–799) → **no line** (a note here would send it to Attention too); mention it in the report to the owner only.
 
+**Sealed in film** (owner, 2026-11-30) — staff cannot peel the film off every unit or box. Film alone is never a line: never "remove the film" / "reshoot without film". A photo that is not clear (glare, haze, blur) so the product cannot be made out, or the **box text cannot be read** → pending "Photo n: <what> not readable — reshoot at an angle that avoids the shine". An unfilmed photo of a view leads over a filmed one (product-prep `photos.md` "Sealed in film").
+
 **Sealed blister / card pack (`card`, owner 2026-12-02)** — staff cannot break the seal to take the product out. Never send to Attention (`pending` / `notes`) asking to remove it from the pack or shoot out of the box. When the pack front is clean / cut out and shows the product clearly (or a clean out-of-box photo is used), accept it (`mainClean: true`), and keep the non-blocking `tip` notice (clear it with `/fixed` only if an out-of-box photo is now present; never raise it into `pending` / `notes`).
 
 ## 4. Send

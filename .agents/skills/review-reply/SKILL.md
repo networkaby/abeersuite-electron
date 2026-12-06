@@ -22,12 +22,12 @@ write it into a file.
 curl -sS -H "x-api-key: $COWORK_API_KEY" "$ABEERSUITE_URL/api/agent/reviews?replied=no&limit=50"
 ```
 
-Answer: `{ replyMode, rules, note, reviews: [{ id, reviewerName, stars, comment, reviewedAt, draftText, ... }] }`.
+Answer: `{ replyMode, note, reviews: [{ id, reviewerName, stars, comment, reviewedAt, draftText, ... }] }`.
 
 - `401` → the key is wrong, or Cowork is switched off on Settings → Incoming API. Stop and tell the owner.
 - Skip every review whose `draftText` is set — staff already have a draft waiting.
 - Nothing left → say "No reviews waiting" and stop.
-- `rules` is what the owner typed on Settings → Incoming API. **It beats everything below.**
+- How to write the reply lives only in this file (section 2) — the app sends no style rules.
 
 ## 2. Write each reply
 
