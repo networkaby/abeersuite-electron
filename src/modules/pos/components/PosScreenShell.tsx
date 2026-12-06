@@ -228,7 +228,13 @@ export function PosScreenShell({
                         onOpenChange={b.setReceiptDialogOpen}
                         shiftId={b.activeShift.id}
                         paymentAccounts={b.activeShift.counter.paymentAccounts}
-                        onDone={b.refreshActiveShift}
+                        onDone={() => {
+                            b.refreshActiveShift();
+                            // The dialog put "Thank You ₹X" up — hold it so the bill's
+                            // own frame doesn't redraw over it the moment Rcv closes.
+                            b.setDisplayHold("thankyou");
+                            setTimeout(() => b.setDisplayHold(null), 4500);
+                        }}
                     />
                 )}
 

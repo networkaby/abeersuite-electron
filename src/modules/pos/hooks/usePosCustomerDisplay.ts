@@ -15,6 +15,9 @@ import type { Snapshot, CartLine, ProductOption } from "@/modules/pos/lib/posDra
 export type PosCustomerDisplayParams = {
     /** Suppresses the coordinator while the green "Thank You ₹X" frame is held. */
     displayHold: "thankyou" | null;
+    /** A counter dialog that drives the display itself (Rcv — receive from party)
+     *  is open: stand aside, and redraw the bill's own frame once it closes. */
+    displayLent: boolean;
     checkoutOpen: boolean;
     upiEntered: number;
     /** VPA of the counter's UPI account being collected into (null = none set). */
@@ -65,14 +68,14 @@ const UPI_SETTLE_MS = 1000;
 // sent mid-typing is scannable (₹3 on screen while the cashier types ₹32).
 // Fire-and-forget; relay-down never blocks POS.
 export function usePosCustomerDisplay({
-    displayHold, checkoutOpen, upiEntered, upiVpa, upiPayeeName, upiCaption,
+    displayHold, displayLent, checkoutOpen, upiEntered, upiVpa, upiPayeeName, upiCaption,
     cashNet, splitsSum, payableTotal, collected,
     cart, lineRows, snapshot, subtotal, discountAmount, total, totalDiscount,
     effDiscountAmount, effRedemptionRupees, couponRupees, posExtraCharges, posTierLabel,
     hoverPreview,
 }: PosCustomerDisplayParams) {
     useEffect(() => {
-        if (displayHold === "thankyou") return;
+        if (displayHold === "thankyou" || displayLent) return;
 
         const showUpi = checkoutOpen && upiEntered > 0;
         const timer = setTimeout(() => {
@@ -165,7 +168,7 @@ export function usePosCustomerDisplay({
         // with cart / snapshot / total, which are listed. upiPayeeName is fixed.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
-        displayHold, checkoutOpen, cart, snapshot,
+        displayHold, displayLent, checkoutOpen, cart, snapshot,
         cashNet, upiEntered, upiVpa, upiCaption, splitsSum, collected,
         subtotal, discountAmount, total,
         totalDiscount, effDiscountAmount, effRedemptionRupees, couponRupees,

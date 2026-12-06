@@ -1918,7 +1918,8 @@ export function usePosBilling(opts: {
     // frames while a bill is built). The post-sale thank-you finale + printing stay
     // in each screen's submit routine; only this live coordinator is shared.
     usePosCustomerDisplay({
-        displayHold, checkoutOpen, upiEntered, upiVpa, upiPayeeName: DEFAULT_PAYEE_NAME,
+        displayHold, displayLent: receiptDialogOpen,
+        checkoutOpen, upiEntered, upiVpa, upiPayeeName: DEFAULT_PAYEE_NAME,
         upiCaption: upiPart ? `Part ${upiPart.index} of ${upiPart.count} · Pay ₹${upiPart.amount.toFixed(2)} via UPI` : null,
         cashNet, splitsSum, payableTotal, collected,
         cart, lineRows: billLineRows, snapshot, subtotal: billSubtotal, discountAmount, total, totalDiscount,

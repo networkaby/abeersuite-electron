@@ -15,8 +15,13 @@
 // with what it becomes after the amount being typed — so the cashier knows whether
 // this clears the dues, part-pays them or leaves an advance. Read fresh on every
 // pick, never cached: this is the figure money is being taken against.
+//
+// Customer display (DQ11): while this dialog is open it owns the screen (the
+// bill's coordinator stands aside via `displayLent`). An amount on a UPI line →
+// the "Pay ₹X via UPI" QR after the same 1s settle as Sale; none → idle. Saved
+// → "Thank You ₹X" (the parent holds it); closing hands the screen back.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { openCashDrawer, printVoucherThermal } from "@/shared/lib/print/silentThermalPrint";
@@ -34,6 +39,8 @@ import { type TenderSplit, type TenderAccount } from "@/modules/pos/components/T
 import { type PayState, movesCash } from "@/modules/pos/components/TenderEntry";
 import { CheckoutDialog } from "@/modules/pos/components/CheckoutDialog";
 import { PaymentLinkDialog } from "@/modules/pos/components/PaymentLinkDialog";
+import { DEFAULT_PAYEE_NAME } from "@/modules/pos/lib/paymentLink";
+import { qrDisplay } from "@/modules/pos/lib/qrDisplay";
 import { extractApiError } from "@/shared/lib/api";
 import { formatInr } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/format/utils";
@@ -107,6 +114,36 @@ export function PosReceiptDialog({
         return cashNet + tenders.reduce((s, t) => s + t.amount, 0);
     }, [pay, tenders]);
 
+    // UPI amount + the payee VPA it goes into — same rule as Sale (channel UPI,
+    // first account with a VPA wins).
+    const { upiAmount, upiVpa } = useMemo(() => {
+        const byId = new Map(paymentAccounts.map((a) => [a.id, a]));
+        const upiRows = tenders
+            .map((t) => ({ t, a: byId.get(t.paymentAccountId ?? -1) }))
+            .filter(({ a }) => a?.channel === "UPI");
+        return {
+            upiAmount: upiRows.reduce((s, { t }) => s + t.amount, 0),
+            upiVpa: upiRows.find(({ a }) => a?.vpa)?.a?.vpa ?? null,
+        };
+    }, [tenders, paymentAccounts]);
+
+    useEffect(() => {
+        if (!open || submitting) return;
+        const timer = setTimeout(() => {
+            if (upiAmount > 0) {
+                void qrDisplay.upi({
+                    amount: upiAmount,
+                    vpa: upiVpa ?? undefined,
+                    payeeName: DEFAULT_PAYEE_NAME,
+                    caption: `Pay ₹${upiAmount.toFixed(2)} via UPI`,
+                });
+            } else {
+                void qrDisplay.idle();
+            }
+        }, upiAmount > 0 ? 1000 : 250);
+        return () => clearTimeout(timer);
+    }, [open, submitting, upiAmount, upiVpa]);
+
     const onPicked = (p: PickedParty) => {
         if (p.accountId == null) { toast.error(`${p.name} has no ledger account yet`); return; }
         setParty({ accountId: p.accountId, name: p.name, phone: p.phone });
@@ -133,6 +170,7 @@ export function PosReceiptDialog({
                 note:      note.trim() || undefined,
             });
             toast.success(`Receipt ${data.voucherRef} · ${formatInr(total)} from ${party.name}`);
+            void qrDisplay.thankyou({ amount: total });
             if (printAfter) void printVoucherThermal("gl", data.voucherId, "RECEIPT", { openDrawer: movesCash(pay) });
             else if (movesCash(pay)) void openCashDrawer();
             onDone();
