@@ -240,3 +240,21 @@ export async function postToBlog(p: BlogCopy): Promise<string> {
     await sanityFetch(c, `/data/mutate/${c.dataset}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mutations: [{ createOrReplace: doc }] }) }, "Publishing on the blog");
     return articleUrl(slug);
 }
+
+/**
+ * Take a post's article off the blog: the published article and any unpublished
+ * Studio edit of it. Sanity takes a delete of a missing id quietly, so this is
+ * safe when the article was already deleted in Studio. Its photos stay in
+ * Sanity's media library.
+ */
+export async function removeFromBlog(postId: number): Promise<void> {
+    const c = await config();
+    if (!c.projectId || !c.token) throw new BlogError("The blog is not connected — add the Sanity project ID and write token on Settings → App Settings.");
+    const id = `abeersuite-post-${postId}`;
+    await sanityFetch(
+        c,
+        `/data/mutate/${c.dataset}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mutations: [{ delete: { id } }, { delete: { id: `drafts.${id}` } }] }) },
+        "Removing from the blog",
+    );
+}

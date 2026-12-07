@@ -155,6 +155,17 @@ export default function PostComposer({
     const toggle = (v: Form["channels"][number]) =>
         set("channels", form.channels.includes(v) ? form.channels.filter((c) => c !== v) : [...form.channels, v]);
 
+    /**
+     * The server changed the post (a share, a photo, Remove from blog): take it.
+     * A channel the server switched off is unticked here too, so Save does not
+     * tick it back; channels ticked here and not yet saved stay.
+     */
+    function tookPost(row: PostRow) {
+        const dropped = (post?.channels ?? []).filter((c) => !row.channels.includes(c));
+        setPost(row);
+        if (dropped.length) setForm((f) => ({ ...f, channels: f.channels.filter((c) => !dropped.includes(c)) }));
+    }
+
     /** The server changed some channels' photos: take the post, and those channels' picks, without touching unsaved words. */
     function tookPhotos(row: PostRow, channels: string[]) {
         setPost(row);
@@ -353,7 +364,7 @@ export default function PostComposer({
                             onCaption={(v) => set("caption", v)}
                             onLink={(v) => set("link", v)}
                             post={post}
-                            onPostChanged={setPost}
+                            onPostChanged={tookPost}
                             pending={pending}
                             onPending={setPending}
                             fitOnSave={fitOnSave}
@@ -381,7 +392,7 @@ export default function PostComposer({
                             master={{ caption: form.caption, hashtags: form.hashtags, scheduledAt: form.scheduledAt, link: form.link.trim() }}
                             post={post}
                             onFit={fit}
-                            onPostChanged={setPost}
+                            onPostChanged={tookPost}
                             onUpload={cardUpload}
                             cardFiles={cardFiles}
                             onDropCardFile={(c) => setCardFiles(({ [c]: _drop, ...rest }) => rest)}

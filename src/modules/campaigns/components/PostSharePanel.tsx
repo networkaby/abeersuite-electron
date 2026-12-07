@@ -103,6 +103,20 @@ export default function PostSharePanel({ post, onChanged, only }: { post: PostRo
         }
     }
 
+    /** Take the article off the blog and switch Blog off for this post (tick it again to republish). */
+    async function removeFromBlog() {
+        if (!window.confirm("Delete this post's article from the blog? Blog is switched off for this post; tick it again to put it back.")) return;
+        setBusy("blog-remove");
+        try {
+            onChanged((await axios.delete<{ post: PostRow }>(`/api/campaigns/posts/${post.id}/blog`)).data.post);
+            toast.success("Removed from the blog");
+        } catch (e) {
+            toast.error(extractApiError(e, "Could not remove it from the blog"));
+        } finally {
+            setBusy(null);
+        }
+    }
+
     async function upload(file: File, extra = false) {
         const bad = checkPostMedia(file.type, file.size);
         if (bad) return toast.error(bad);
@@ -262,6 +276,11 @@ export default function PostSharePanel({ post, onChanged, only }: { post: PostRo
                                     <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => markDone(value)}>
                                         <Check className="mr-1 h-3.5 w-3.5" /> {last ? "Posted again" : "Done"}
                                     </Button>
+                                    {value === "BLOG" && auto && last && (
+                                        <Button type="button" size="sm" variant="outline" className="text-destructive" disabled={busy !== null} onClick={removeFromBlog}>
+                                            <Trash2 className="mr-1 h-3.5 w-3.5" /> {busy === "blog-remove" ? "Removing…" : "Remove from blog"}
+                                        </Button>
+                                    )}
                                 </div>
                             </div>
                         );

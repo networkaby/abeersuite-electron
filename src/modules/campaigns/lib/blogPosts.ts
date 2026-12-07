@@ -1,9 +1,9 @@
 import "server-only";
 // Posts read the server, not a counter's local copy: a post saved a moment ago is not there yet.
 import { prismaAuthoritative as prisma } from "@/shared/lib/prisma/prismaClient";
-import { BlogError, blogReady, postToBlog } from "@/modules/campaigns/lib/blog";
+import { BlogError, blogReady, postToBlog, removeFromBlog } from "@/modules/campaigns/lib/blog";
 import { blogAutoBlock, channelHashtags, channelPost } from "@/modules/campaigns/lib/post";
-import { COPY_SELECT, channelDue, claimPostFor, recordShare } from "@/modules/campaigns/lib/postServer";
+import { COPY_SELECT, channelDue, claimPostFor, loadPost, recordShare } from "@/modules/campaigns/lib/postServer";
 
 const BLOG = "BLOG";
 const AUTO_NAME = "Auto (Blog)";
@@ -36,6 +36,30 @@ export async function sendPostToBlog(postId: number, by: { userId: number | null
     await claimPostFor(post, BLOG, "the blog", again, (m) => new BlogError(m));
     const url = await postToBlog(blogCopy(post));
     return { post: await recordShare(postId, BLOG, by.userId, by.name), url };
+}
+
+/**
+ * "Remove from blog": delete the post's article, forget its Blog shares and
+ * switch Blog off for the post, so the communications job never puts it back.
+ * A post that went only to the blog keeps the Blog tick and turns DRAFT
+ * (a draft is never sent by itself). Tick Blog again to republish.
+ */
+export async function removePostFromBlog(postId: number) {
+    const post = await prisma.post.findUnique({ where: { id: postId }, select: { channels: true, status: true, shares: { select: { channel: true } } } });
+    if (!post) return null;
+    await removeFromBlog(postId);
+    const channels = post.channels.filter((c) => c !== BLOG);
+    const shared = new Set(post.shares.filter((s) => s.channel !== BLOG).map((s) => s.channel));
+    await prisma.$transaction([
+        prisma.postShare.deleteMany({ where: { postId, channel: BLOG } }),
+        prisma.post.update({
+            where: { id: postId },
+            data: channels.length
+                ? { channels, ...(channels.every((c) => shared.has(c)) ? { status: "DONE" as const } : {}) }
+                : { status: "DRAFT" as const },
+        }),
+    ]);
+    return loadPost(postId);
 }
 
 export type BlogPostsResult = { sent: number; failed: { id: number; error: string }[]; skipped?: string };
