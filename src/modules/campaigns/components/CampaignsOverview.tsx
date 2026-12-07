@@ -15,7 +15,8 @@ const AREAS = [
     { title: "Broadcast", text: "App, WhatsApp, SMS and email to each customer.", href: "/office/campaigns/broadcast", live: false },
     { title: "Newsletter", text: "Email to subscribers.", href: "/office/campaigns/newsletter", live: false },
     { title: "Automations", text: "Review requests, birthdays, win-back and more.", href: "/office/campaigns/automations", live: false },
-    { title: "Segments & Consent", text: "Who gets what, and who said no.", href: "/office/campaigns/segments", live: false },
+    { title: "Segments", text: "Saved groups of customers.", href: "/office/campaigns/segments", live: false },
+    { title: "Consent", text: "Who said no to which channel.", href: "/office/campaigns/consent", live: true },
     { title: "Reports", text: "Posts per channel, campaign results and coupon use.", href: "/office/campaigns/reports", live: true },
     { title: "Channels", text: "Connect Google and Facebook / Instagram.", href: "/office/campaigns/channels", live: true },
 ];
@@ -63,10 +64,10 @@ export default function CampaignsOverview() {
 
                 <div className="grid gap-3 md:grid-cols-2">
                     {AREAS.map((a) => (
-                        <Link key={a.title} href={a.href} className="rounded-xl border p-4 hover:bg-muted/50">
+                        <Link key={a.title} href={a.href} aria-disabled={!a.live} tabIndex={a.live ? undefined : -1} className={`rounded-xl border p-4 ${a.live ? "hover:bg-muted/50" : "pointer-events-none opacity-50"}`}>
                             <p className="flex items-center gap-2 font-medium">
                                 {a.title}
-                                {!a.live && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Planned</span>}
+                                {!a.live && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Soon</span>}
                             </p>
                             <p className="text-sm text-muted-foreground">{a.text}</p>
                         </Link>
