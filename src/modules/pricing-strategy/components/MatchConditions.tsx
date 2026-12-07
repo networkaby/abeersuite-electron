@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { childrenMap, flattenTree, productMatchesSearch, searchableText, subtreeIds } from "@/shared/lib/inventory";
+import { treeLabel } from "@/shared/lib/tree";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -174,18 +175,13 @@ function MultiSelectGroup({
                             <label
                                 key={m.id}
                                 className="flex items-center gap-2 px-2 py-1 text-xs hover:bg-muted/50 cursor-pointer"
-                                style={m.depth ? { paddingLeft: 8 + m.depth * 14 } : undefined}
                             >
                                 <Checkbox
                                     checked={selected.has(m.id)}
                                     onCheckedChange={() => toggle(m.id)}
                                 />
-                                {m.depth ? (
-                                    <span className="select-none font-mono text-[10px] leading-none text-muted-foreground/60" aria-hidden>
-                                        {Array(m.depth).fill("•").join(" ")}
-                                    </span>
-                                ) : null}
-                                <span className="truncate">{m.name}</span>
+                                {/* Shared "--Name" tree label, full name (wraps). */}
+                                <span className="min-w-0 break-words">{treeLabel({ name: m.name, depth: m.depth ?? 0 })}</span>
                             </label>
                         ))
                     )}
