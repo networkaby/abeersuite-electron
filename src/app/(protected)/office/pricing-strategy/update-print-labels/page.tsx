@@ -44,6 +44,7 @@ import { toast } from "sonner";
 import type { PricingItem } from "@/modules/pricing-strategy/lib/pricingItem";
 import { type BarcodeBand } from "@/shared/lib/pricing/barcodePrice";
 import { productMatchesSearch } from "@/shared/lib/inventory";
+import { flattenTree, treeLabel, subtreeIds, childrenMap, type TreeNodeRow } from "@/shared/lib/tree";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
@@ -158,6 +159,23 @@ export default function GeneratePage() {
         .finally(() => setLoading(false)), []);
     useEffect(() => { loadData(); }, [loadData]);
 
+    // Group / Collection masters (with parents) so the filters show the same
+    // "--Name" tree as every other picker, and a parent also matches its children.
+    type Master = TreeNodeRow & { name: string };
+    const [groupMaster, setGroupMaster] = useState<Master[]>([]);
+    const [catMaster, setCatMaster] = useState<Master[]>([]);
+    const loadTrees = useCallback(() => {
+        Promise.all([
+            axios.get<Master[]>("/api/inventory/product-groups"),
+            axios.get<Master[]>("/api/inventory/categories"),
+        ]).then(([g, c]) => {
+            const slim = (l: Master[]) => l.map((m) => ({ id: m.id, name: m.name, parentId: m.parentId ?? null }));
+            setGroupMaster(slim(g.data));
+            setCatMaster(slim(c.data));
+        }).catch(() => { /* filters fall back to the flat list */ });
+    }, []);
+    useEffect(() => { loadTrees(); }, [loadTrees]);
+
     // Product rows, brands and categories behind the label picker are catalogue
     // data; a new SKU should be printable without reloading the screen. Not
     // "stock": every bill at any counter moves stock, and each one re-read the
@@ -166,7 +184,7 @@ export default function GeneratePage() {
     // the tables narrow the wake-up, so an unrelated sync cycle costs nothing.
     useRealtimeTopics(
         ["catalogue"],
-        () => { loadData(); },
+        () => { loadData(); loadTrees(); },
         true,
         ["InvProduct", "InvProductCode", "InvBrand", "InvCategory", "InvProductGroup"],
     );
@@ -286,6 +304,8 @@ export default function GeneratePage() {
     const brands = useMemo(() => distinct((r) => r.brand), [distinct]);
     const categories = useMemo(() => distinct((r) => r.category), [distinct]);
     const groups = useMemo(() => distinct((r) => r.group), [distinct]);
+    const groupTree = useMemo(() => treeFilter(groupMaster, groups), [groupMaster, groups]);
+    const catTree = useMemo(() => treeFilter(catMaster, categories), [catMaster, categories]);
     const methodOpts = useMemo(
         () => distinct((r) => r.method).map((code) => ({ value: code, label: COST_METHODS.find((m) => m.code === code)?.full ?? code })),
         [distinct],
@@ -310,8 +330,8 @@ export default function GeneratePage() {
         let v = deferredRows;
         if (q) v = v.filter((r) => productMatchesSearch(r, q));
         if (fBrand !== "ALL") v = v.filter((r) => r.brand === fBrand);
-        if (fCategory !== "ALL") v = v.filter((r) => r.category === fCategory);
-        if (fGroup !== "ALL") v = v.filter((r) => r.group === fGroup);
+        if (fCategory !== "ALL") { const ok = catTree.matches(fCategory); v = v.filter((r) => ok.has(r.category)); }
+        if (fGroup !== "ALL") { const ok = groupTree.matches(fGroup); v = v.filter((r) => ok.has(r.group)); }
         if (fMethod !== "ALL") v = v.filter((r) => r.method === fMethod);
         if (fSource !== "ALL") v = v.filter((r) => r.saleSource === fSource);
         if (fBarcodeCapped) v = v.filter((r) => barcodeCapped(r));
@@ -338,7 +358,7 @@ export default function GeneratePage() {
             });
         }
         return v;
-    }, [deferredRows, deferredQuery, fBrand, fCategory, fGroup, fMethod, fSource, fBarcodeCapped, fSaleCapped, fInStock, ranges, sortKey, sortDir]);
+    }, [deferredRows, deferredQuery, fBrand, fCategory, fGroup, fMethod, fSource, fBarcodeCapped, fSaleCapped, fInStock, ranges, sortKey, sortDir, catTree, groupTree]);
 
     // Jump back to the first page whenever the filtered/sorted list or page size
     // changes, so you never land on a now-empty page.
@@ -749,8 +769,8 @@ export default function GeneratePage() {
                             {sectionTitle("Product")}
                             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
                                 {labelled("Brand", filterSelect(fBrand, setFBrand, "All", brands.map((b) => ({ value: b, label: b }))))}
-                                {labelled("Collection", filterSelect(fCategory, setFCategory, "All", categories.map((c) => ({ value: c, label: c }))))}
-                                {labelled("Group", filterSelect(fGroup, setFGroup, "All", groups.map((g) => ({ value: g, label: g }))))}
+                                {labelled("Collection", filterSelect(fCategory, setFCategory, "All", catTree.options))}
+                                {labelled("Group", filterSelect(fGroup, setFGroup, "All", groupTree.options))}
                                 {labelled("Method", filterSelect(fMethod, setFMethod, "All", methodOpts))}
                                 {labelled("Sells at", filterSelect(fSource, setFSource, "All", SOURCE_OPTIONS))}
                             </div>
@@ -898,4 +918,31 @@ export default function GeneratePage() {
             <div className="flex min-h-0 flex-1 flex-col">{productBody}</div>
         </div>
     );
+}
+
+/**
+ * Tree options for a name-keyed filter: parents above children with "--Name"
+ * labels, only branches that hold a product in view. `matches(name)` = that
+ * name plus every descendant's. Without a master list it falls back flat.
+ */
+function treeFilter(master: (TreeNodeRow & { name: string })[], present: string[]) {
+    const have = new Set(present);
+    if (master.length === 0) {
+        return { options: present.map((n) => ({ value: n, label: n })), matches: (n: string) => new Set([n]) };
+    }
+    const kids = childrenMap(master);
+    const nameOf = new Map(master.map((m) => [m.id, m.name]));
+    const subNames = (id: number) => new Set(subtreeIds(kids, id).map((i) => nameOf.get(i) ?? ""));
+    const options = flattenTree(master)
+        .filter((m) => [...subNames(m.id)].some((n) => have.has(n)))
+        .map((m) => ({ value: m.name, label: treeLabel(m) }));
+    // Names the master does not know (renamed / missing) stay pickable.
+    const known = new Set(master.map((m) => m.name));
+    for (const n of present) if (!known.has(n)) options.push({ value: n, label: n });
+    const matches = (n: string) => {
+        const out = new Set([n]);
+        for (const m of master) if (m.name === n) subNames(m.id).forEach((x) => out.add(x));
+        return out;
+    };
+    return { options, matches };
 }
