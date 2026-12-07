@@ -1,6 +1,6 @@
 ---
 name: project_blog_channel_sanity
-description: The company blog (Sanity, networkservice repo) is a Campaigns channel since 2026-12-07; publishing never tried, waits on the owner's Sanity token
+description: The company blog (Sanity, networkservice repo) is a Campaigns channel since 2026-12-07; publishing tested OK, live Studio unregistered
 type: project
 ---
 
@@ -10,4 +10,4 @@ The blog itself lives in the sibling repo `D:\AbeerSuite\networkservice` (Next.j
 
 **Why:** one place to write, then out on every channel, the blog included.
 
-**How to apply:** publishing has never run for real — it needs `SANITY_PROJECT_ID` + an Editor `SANITY_API_WRITE_TOKEN` on Settings → App Settings → Blog (Sanity). After the owner sets them, test Post to Blog once on a throwaway post and delete the article in Studio. Article ids are `abeersuite-post-<postId>`; a "test" article on the live blog (made by hand, June 2026) shows up as a Google sitelink — the owner was told to delete it.
+**How to apply:** keys set on App Settings 2026-12-07 (project `1p22fqzk`, Editor token "AbeerSuite Campaigns"). Tested that day on post 33: Post to Blog and Post again both work (same address, no duplicate), cover + bullets + link render on the site; a send takes 11–17 s. The live Studio at networkservice.in/studio says "not registered" (its origin is not on the project), so articles cannot be edited or deleted there until the owner registers it. Article ids are `abeersuite-post-<postId>`; a "test" article on the live blog (made by hand, June 2026) shows up as a Google sitelink — the owner was told to delete it.
