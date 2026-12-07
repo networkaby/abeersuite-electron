@@ -22,6 +22,13 @@
       "port": 3001
     },
     {
+      "//": "The company site (sibling repo ../networkservice: home page, blog, Sanity Studio at /studio). The site's own Next (15), not this repo's; never pnpm: pnpm 11 reinstalls node_modules before a run.",
+      "name": "Company site (networkservice)",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["../networkservice/node_modules/next/dist/bin/next", "dev", "../networkservice", "--port", "3100"],
+      "port": 3100
+    },
+    {
       "//": "HTTPS dev server — Facebook's JS SDK (WhatsApp Embedded Signup) refuses plain http.",
       "name": "Next.js Dev Server (HTTPS)",
       "runtimeExecutable": "npx",
