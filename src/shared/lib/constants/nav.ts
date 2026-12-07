@@ -520,6 +520,63 @@ export const MODULE_SECTIONS: ModuleSection[] = [
         ],
     },
 
+    // Pricing Strategy
+    {
+        label: "Pricing Strategy",
+        icon: Wallet,
+        key: "pricing-strategy",
+        dashboardHref: "/office/pricing-strategy/strategies",
+        pathPrefixes: ["/office/pricing-strategy"],
+        children: [
+            { label: "Strategies", icon: Calculator, href: "/office/pricing-strategy/strategies" },
+            { label: "Costing", icon: Gauge, href: "/office/pricing-strategy/costing" },
+            { label: "Needs attention", icon: AlertTriangle, href: "/office/pricing-strategy/needs-attention" },
+            { label: "Group pricing", icon: ContactRound, href: "/office/pricing-strategy/group-pricing" },
+            { label: "Bundles", icon: Boxes, href: "/office/pricing-strategy/bundles" },
+            { label: "Update prices", icon: FileStack, href: "/office/pricing-strategy/update-print-labels" },
+            { label: "Print labels", icon: Barcode, href: "/office/pricing-strategy/print-labels" },
+        ],
+    },
+
+    // Retention
+    {
+        label: "Retention",
+        icon: TicketPercent,
+        key: "retention",
+        dashboardHref: "/office/customer-retention",
+        pathPrefixes: ["/office/roadmap/retention", "/office/customer-retention"],
+        children: [
+            { label: "Coupons", icon: Ticket, href: "/office/customer-retention/coupons", permission: "coupons:edit" },
+            { label: "Gift Cards", icon: Gift, href: "/office/customer-retention/gift-cards", permission: "coupons:edit" },
+            { label: "Loyalty", icon: Sparkles, href: "/office/customer-retention/loyalty", permission: "loyalty:edit" },
+            { label: "Spend Tiers", icon: BadgePercent, href: "/office/customer-retention/customer-tiers", permission: "customers:edit" },
+            { label: "Protection", icon: Umbrella, href: "/office/customer-retention/protection", permission: "retention:protection:manage" },
+
+
+        ],
+    },
+
+    // E-Commerce
+    {
+        label: "E-Commerce",
+        icon: ShoppingCart,
+        key: "e-commerce",
+        dashboardHref: "/office/ecommerce/orders",
+        pathPrefixes: ["/office/ecommerce"],
+        children: [
+            // Dashboard is the module index (dashboardHref). Group/Category/Brand
+            // MASTER DATA (name, hierarchy, GST) lives in Inventory → Masters;
+            // this Masters link is the storefront-PRESENTATION editor (slug,
+            // image, description) for those same rows — see the ecommerce
+            // masters page's own doc comment. Coupons live in Customer Retention.
+            { label: "Orders", icon: PackageOpen, href: "/office/ecommerce/orders" },
+            { label: "Products", icon: Box, href: "/office/ecommerce/products" },
+            { label: "Masters", icon: LayoutGrid, href: "/office/ecommerce/masters" },
+            { label: "Customize Home", icon: LayoutTemplate, href: "/office/ecommerce/home" },
+        ],
+    },
+
+
     // Business Intelligence (management decision reports — customer/item profit,
     // FSN, movement. Distinct from the accountant's operational reports under
     // Accountancy → Financial Insights.)
@@ -593,25 +650,6 @@ export const MODULE_SECTIONS: ModuleSection[] = [
 
 
 
-    // E-Commerce
-    {
-        label: "E-Commerce",
-        icon: ShoppingCart,
-        key: "e-commerce",
-        dashboardHref: "/office/ecommerce/orders",
-        pathPrefixes: ["/office/ecommerce"],
-        children: [
-            // Dashboard is the module index (dashboardHref). Group/Category/Brand
-            // MASTER DATA (name, hierarchy, GST) lives in Inventory → Masters;
-            // this Masters link is the storefront-PRESENTATION editor (slug,
-            // image, description) for those same rows — see the ecommerce
-            // masters page's own doc comment. Coupons live in Customer Retention.
-            { label: "Orders", icon: PackageOpen, href: "/office/ecommerce/orders" },
-            { label: "Products", icon: Box, href: "/office/ecommerce/products" },
-            { label: "Masters", icon: LayoutGrid, href: "/office/ecommerce/masters" },
-            { label: "Customize Home", icon: LayoutTemplate, href: "/office/ecommerce/home" },
-        ],
-    },
 
 
     // HR & People — the staff record. Staff = User + an HR profile (no separate
@@ -662,23 +700,6 @@ export const MODULE_SECTIONS: ModuleSection[] = [
         ],
     },
 
-    // Retention
-    {
-        label: "Retention",
-        icon: TicketPercent,
-        key: "retention",
-        dashboardHref: "/office/customer-retention",
-        pathPrefixes: ["/office/roadmap/retention", "/office/customer-retention"],
-        children: [
-            { label: "Coupons", icon: Ticket, href: "/office/customer-retention/coupons", permission: "coupons:edit" },
-            { label: "Gift Cards", icon: Gift, href: "/office/customer-retention/gift-cards", permission: "coupons:edit" },
-            { label: "Loyalty", icon: Sparkles, href: "/office/customer-retention/loyalty", permission: "loyalty:edit" },
-            { label: "Spend Tiers", icon: BadgePercent, href: "/office/customer-retention/customer-tiers", permission: "customers:edit" },
-            { label: "Protection", icon: Umbrella, href: "/office/customer-retention/protection", permission: "retention:protection:manage" },
-
-
-        ],
-    },
 
     // Campaigns — every mass communication from one place (owner, 2026-10-23):
     // regular posts (WhatsApp Channel / Status, Google Business Profile, later
@@ -712,23 +733,6 @@ export const MODULE_SECTIONS: ModuleSection[] = [
         ],
     },
 
-    // Pricing Strategy
-    {
-        label: "Pricing Strategy",
-        icon: Wallet,
-        key: "pricing-strategy",
-        dashboardHref: "/office/pricing-strategy/strategies",
-        pathPrefixes: ["/office/pricing-strategy"],
-        children: [
-            { label: "Strategies", icon: Calculator, href: "/office/pricing-strategy/strategies" },
-            { label: "Costing", icon: Gauge, href: "/office/pricing-strategy/costing" },
-            { label: "Needs attention", icon: AlertTriangle, href: "/office/pricing-strategy/needs-attention" },
-            { label: "Group pricing", icon: ContactRound, href: "/office/pricing-strategy/group-pricing" },
-            { label: "Bundles", icon: Boxes, href: "/office/pricing-strategy/bundles" },
-            { label: "Update prices", icon: FileStack, href: "/office/pricing-strategy/update-print-labels" },
-            { label: "Print labels", icon: Barcode, href: "/office/pricing-strategy/print-labels" },
-        ],
-    },
     // Compliance
     {
         label: "Compliance",
