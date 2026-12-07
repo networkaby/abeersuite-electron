@@ -632,7 +632,7 @@ export function BankReconciliationPage() {
                                 <Stat label="Statement closing balance" value={s.statementBalance} sub={s.difference != null ? (Math.abs(s.difference) < 0.005 ? "agrees" : `difference ${fmt(s.difference)}`) : "no balance column"} warn={s.difference != null && Math.abs(s.difference) >= 0.005} />
                             </div>
                             <div className="flex flex-col items-end gap-1.5">
-                                <ReconciledBadge accountId={data.account.id} reconciledThrough={data.account.lock} reconciledAt={data.account.reconciledAt} onSaved={() => { reload(); ledgersQ.reload(); }} />
+                                <ReconciledBadge accountId={data.account.id} reconciledThrough={data.account.lock} reconciledAt={data.account.reconciledAt} checkedUpto={to} onSaved={() => { reload(); ledgersQ.reload(); }} />
                                 {s.suggestedReconciledThrough && s.suggestedReconciledThrough !== data.account.lock && (
                                     <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs bg-white/70 hover:bg-white dark:bg-card" disabled={busy != null} onClick={() => void lockUpto(s.suggestedReconciledThrough!)}>
                                         <Lock size={12} className="mr-1" /> Lock upto {formatDate(s.suggestedReconciledThrough)}

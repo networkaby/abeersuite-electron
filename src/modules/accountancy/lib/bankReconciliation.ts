@@ -144,8 +144,8 @@ export interface ReconSummary {
         stale: number;
     };
     /** Where "Lock upto" offers to go: the agreed run (books = bank, every row
-     *  ticked) carried over quiet days to the statement's cover date. Null when
-     *  that is not past the current lock. */
+     *  ticked), then the quiet days after it up to To / today. Null when that
+     *  is not past the current lock. */
     suggestedReconciledThrough: string | null;
     /**
      * The last day of the period through which books and bank are proven to
@@ -379,17 +379,12 @@ export async function loadReconciliation(accountId: number, fromIso: string, toI
         })),
     });
     // "Lock upto" offers where the green Balance band runs to — books = bank and
-    // every row ticked — carried on over the quiet days to the date the bank's
-    // statement covers (lockUptoOf), never behind the lock. The cover is the
-    // upload holding the latest line: its printed period end, else the day it
-    // was uploaded (a statement shows the bank up to the day it is taken).
-    const lastLine = stLinesAll[stLinesAll.length - 1];
-    const lastImport = lastLine ? imports.find((i) => i.id === lastLine.importId) : undefined;
-    const coverThrough = lastImport
-        ? [lastImport.toDate ? toDateOnlyUtc(lastImport.toDate) : "", businessTodayIso(lastImport.createdAt)].sort().pop()!
-        : null;
+    // every row ticked. Past the last entry the owner may lock the quiet days
+    // up to the screen's To (never past today): no bank transaction means no
+    // statement was asked for, and that knowledge is theirs (lockUptoOf). Never
+    // behind the lock.
     const today = businessTodayIso();
-    const lockUpto = lockUptoOf({ agreedThrough, breakAt, coverThrough, capIso: toIso < today ? toIso : today });
+    const lockUpto = lockUptoOf({ agreedThrough, breakAt, capIso: toIso < today ? toIso : today });
     const suggested = lockUpto && lockUpto > (account.lock ?? "0000-00-00") ? lockUpto : null;
     const sourceMap = await resolveSourceBatch([...new Set(visiblePeriod.map((l) => l.universalVoucher.id))]);
     const glLines: GlLineView[] = visiblePeriod.map((l) => {

@@ -74,12 +74,12 @@ export function agreementRun(input: {
 
 /**
  * How far "Lock upto" may go. `agreementRun` only walks days that HAVE a row,
- * so a run ending on the last entry (23-Nov) stops there even when the bank's
- * statement plainly shows nothing after it up to its own end (25-Nov). Quiet
- * days are clean days: carry the run on to the statement's cover date — never
- * past `capIso` (the screen's To / today) and never onto a failing day, which
- * here can only be a book entry the bank has not shown (a day the statement
- * covers with an unticked bank line breaks the run itself).
+ * so a run ending on the last entry (23-Nov) stops there. Past it, the owner
+ * may lock the quiet days up to `capIso` (the screen's To, never past today):
+ * with no bank transaction nobody asks the bank for a statement, so whether
+ * the days were quiet is the owner's knowledge, not the app's proof. Never
+ * onto a failing day — here only a book entry the bank has not shown; an
+ * unticked bank line breaks the run itself and the server refuses the lock.
  *
  * Only extends a run that exists — with no agreed day there is no proof the
  * balances meet at all.
@@ -87,13 +87,11 @@ export function agreementRun(input: {
 export function lockUptoOf(input: {
     agreedThrough: string | null;
     breakAt: AgreementBreak | null;
-    /** Last day the bank statement on file speaks for, or null when unknown. */
-    coverThrough: string | null;
     capIso: string;
 }): string | null {
-    const { agreedThrough, breakAt, coverThrough, capIso } = input;
-    if (!agreedThrough || !coverThrough) return agreedThrough;
-    let limit = coverThrough < capIso ? coverThrough : capIso;
+    const { agreedThrough, breakAt, capIso } = input;
+    if (!agreedThrough) return null;
+    let limit = capIso;
     if (breakAt) {
         const dayBefore = dayBeforeIso(breakAt.date);
         if (dayBefore < limit) limit = dayBefore;
