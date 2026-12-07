@@ -234,7 +234,8 @@ export async function postToBlog(p: BlogCopy): Promise<string> {
             .map((t) => t.replace(/^#/, "").trim())
             .filter(Boolean)
             .slice(0, 10),
-        body: [...bodyBlocks(paragraphs), ...more.map((ref, i) => image(ref, i, title))],
+        // The site prints the description under the title, so a first paragraph that went into it whole is not repeated.
+        body: [...bodyBlocks(paragraphs[0] === summary ? paragraphs.slice(1) : paragraphs), ...more.map((ref, i) => image(ref, i, title))],
     };
     await sanityFetch(c, `/data/mutate/${c.dataset}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mutations: [{ createOrReplace: doc }] }) }, "Publishing on the blog");
     return articleUrl(slug);
