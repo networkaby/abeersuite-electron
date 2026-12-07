@@ -12,6 +12,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useComboboxNav, useDropdownPortal, useValueChange, type DropdownPlacement } from "@/shared/hooks";
+import { treeLabel } from "@/shared/lib/tree";
 
 export interface GroupOption {
     id: number;
@@ -138,14 +139,7 @@ export function GroupCombobox({
                                         {item.kind === "none" ? (
                                             <span className="italic text-muted-foreground">{NO_GROUP_LABEL}</span>
                                         ) : (
-                                            <span className="font-medium">
-                                                {(item.group.depth ?? 0) > 0 && (
-                                                    <span className="mr-1 font-mono text-muted-foreground">
-                                                        {"-".repeat(item.group.depth ?? 0)}
-                                                    </span>
-                                                )}
-                                                {item.group.name}
-                                            </span>
+                                            <span className="font-medium">{treeLabel({ name: item.group.name, depth: item.group.depth ?? 0 })}</span>
                                         )}
                                     </li>
                                 ))}
