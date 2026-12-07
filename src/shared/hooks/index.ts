@@ -38,4 +38,4 @@ export { useSessionState, useLocalState, useSessionScroll } from "./useSessionSt
 export { useDraggableFab } from "./useDraggableFab";
 export { useObjectUrls } from "./useObjectUrls";
 export { useHoverPeek } from "./useHoverPeek";
-export { useMasterCatalog, toMasterNodes, type MasterNode } from "./useMasterCatalog";
+export { useMasterCatalog, refreshMasterCatalog, toMasterNodes, type MasterNode } from "./useMasterCatalog";

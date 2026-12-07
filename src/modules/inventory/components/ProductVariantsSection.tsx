@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMasterCatalog, toMasterNodes } from "@/shared/hooks/useMasterCatalog";
 import axios from "axios";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -44,7 +45,10 @@ export default function ProductVariantsSection({
     const [busy, setBusy] = useState(false);
     const [pickNonce, setPickNonce] = useState(0);
     const [masters, setMasters] = useState<AttrMasterApiRow[]>([]);
-    const [groups, setGroups] = useState<GroupOpt[]>([]);
+    // Groups from the browser's cached master catalogue — this section opens
+    // with every product dialog, so it must not re-download the whole list.
+    const { masters: catalog } = useMasterCatalog();
+    const groups = useMemo<GroupOpt[]>(() => toMasterNodes(catalog?.groups), [catalog]);
     /** Columns added with "Add attribute" that no member has filled yet. */
     const [extraKeys, setExtraKeys] = useState<string[]>([]);
     const url = `/api/inventory/products/${productId}/variants`;
@@ -54,13 +58,11 @@ export default function ProductVariantsSection({
         Promise.all([
             axios.get<Family>(url),
             axios.get<AttrMasterApiRow[]>("/api/inventory/attribute-masters").catch(() => ({ data: [] as AttrMasterApiRow[] })),
-            axios.get<GroupOpt[]>("/api/inventory/product-groups").catch(() => ({ data: [] as GroupOpt[] })),
         ])
-            .then(([f, m, g]) => {
+            .then(([f, m]) => {
                 if (!live) return;
                 setFamily(f.data);
                 setMasters(m.data.filter((x) => x.isActive));
-                setGroups(g.data);
             })
             .catch((e) => toast.error(extractApiError(e, "Could not load variants")));
         return () => {

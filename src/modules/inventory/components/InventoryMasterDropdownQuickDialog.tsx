@@ -40,6 +40,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useValueChange } from "@/shared/hooks/useValueChange";
+import { refreshMasterCatalog } from "@/shared/hooks/useMasterCatalog";
 import { WARRANTY_TYPE_LABEL } from "@/shared/lib/warranty/warrantyTerms";
 import { treeSelectOptions, type TreeNodeRow } from "@/shared/lib/tree";
 
@@ -180,6 +181,9 @@ export function InventoryMasterDropdownQuickDialog({
         try {
             const res = await axios.post<{ id: number }>(KIND_META[kind].endpoint, body);
             toast.success(`Created ${kind} "${kind === "unit" ? code.trim() : trimmedName}"`);
+            // Top up every screen in this tab that holds the cached catalogue —
+            // realtime never echoes this tab's own write back to it.
+            if (kind !== "warranty") await refreshMasterCatalog();
             await onCreated(res.data.id);
         } catch (e: unknown) {
             toast.error(extractApiError(e, `Failed to create ${kind}`));

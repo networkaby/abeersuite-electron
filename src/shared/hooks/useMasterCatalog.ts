@@ -4,6 +4,19 @@ import { useCallback, useEffect, useState } from "react";
 import { readCachedMasters, syncMasters, type Masters } from "@/shared/lib/inventory/masterCatalog";
 import { useRealtimeTopics } from "./useRealtimeTopics";
 
+// Every mounted useMasterCatalog, so a save in THIS tab can top them all up:
+// realtime never echoes a tab's own write back to it.
+const listeners = new Set<() => Promise<void>>();
+
+/**
+ * Re-read the catalogue on every screen that holds it — call after creating or
+ * editing a brand / collection / group / unit. Only rows changed since the last
+ * read come back (the new one's `updatedAt` is past it).
+ */
+export async function refreshMasterCatalog(): Promise<void> {
+    await Promise.all([...listeners].map((fn) => fn()));
+}
+
 /**
  * Brands, collections (categories), groups and units from the copy the browser
  * already holds (masterCatalog.ts): the saved copy paints at once, then only the
@@ -29,6 +42,11 @@ export function useMasterCatalog(): { masters: Masters | null; loading: boolean;
         void readCachedMasters().then((held) => { if (live && held) setMasters((was) => was ?? held); });
         void sync();   // `loading` already starts true
         return () => { live = false; };
+    }, [sync]);
+
+    useEffect(() => {
+        listeners.add(sync);
+        return () => { listeners.delete(sync); };
     }, [sync]);
 
     useRealtimeTopics(["catalogue"], () => { void refresh(); });

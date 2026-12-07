@@ -17,6 +17,7 @@
 // no batch endpoint needed.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMasterCatalog, toMasterNodes } from "@/shared/hooks/useMasterCatalog";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
 import axios from "axios";
@@ -89,9 +90,12 @@ export default function InventoryProductsPage() {
 
     const [mode, setMode] = useState<Mode>("view");
     const [units, setUnits] = useState<Opt[]>([]);
-    const [categories, setCategories] = useState<Opt[]>([]);
-    const [brands, setBrands] = useState<Opt[]>([]);
-    const [groups, setGroups] = useState<Opt[]>([]);
+    // Collections / brands / groups from the browser's cached master catalogue
+    // (delta-synced, refreshed on any catalogue change).
+    const { masters: catalog } = useMasterCatalog();
+    const categories = useMemo<Opt[]>(() => toMasterNodes(catalog?.categories), [catalog]);
+    const brands = useMemo<Opt[]>(() => toMasterNodes(catalog?.brands), [catalog]);
+    const groups = useMemo<Opt[]>(() => toMasterNodes(catalog?.groups), [catalog]);
     const [gstRates, setGstRates] = useState<GstRateOpt[]>([]);
     const [warrantyTerms, setWarrantyTerms] = useState<Opt[]>([]);
     const [namingConfig, setNamingConfig] = useState<NamingConfigShape | null>(null);
@@ -208,19 +212,13 @@ export default function InventoryProductsPage() {
 
     const loadMasters = useCallback(async () => {
         try {
-            const [u, c, b, g, w, gst, n] = await Promise.all([
+            const [u, w, gst, n] = await Promise.all([
                 axios.get<Opt[]>("/api/inventory/units"),
-                axios.get<Opt[]>("/api/inventory/categories"),
-                axios.get<Opt[]>("/api/inventory/brands"),
-                axios.get<Opt[]>("/api/inventory/product-groups"),
                 axios.get<(Opt & WarrantyTermLike)[]>("/api/inventory/warranty-terms"),
                 axios.get<GstRateOpt[]>("/api/inventory/gst-rates").catch(() => ({ data: [] as GstRateOpt[] })),
                 axios.get<Partial<NamingConfigShape>>("/api/inventory/naming-config").catch(() => ({ data: {} as Partial<NamingConfigShape> })),
             ]);
             setUnits(u.data);
-            setCategories(c.data);
-            setBrands(b.data);
-            setGroups(g.data);
             // "1 Year · Manufacturer" in every warranty picker — names may repeat.
             setWarrantyTerms(withWarrantyDisplay(w.data));
             setGstRates(gst.data);

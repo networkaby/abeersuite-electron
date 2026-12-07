@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useMasterCatalog, toMasterNodes } from "@/shared/hooks/useMasterCatalog";
 import axios from "axios";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { toast } from "sonner";
@@ -39,7 +40,9 @@ const emptyForm = { key: "", name: "", groupIds: [] as number[], sortOrder: "0",
 export default function AttributeMastersPage() {
     const [rows, setRows] = useState<Row[]>([]);
     const { query, setQuery, filtered } = useListSearch(rows, (r) => `${r.key} ${r.name} ${r.groups.map((g) => g.name).join(" ")}`);
-    const [groups, setGroups] = useState<Group[]>([]);
+    // Groups from the browser's cached master catalogue (refreshes itself).
+    const { masters } = useMasterCatalog();
+    const groups = useMemo<Group[]>(() => toMasterNodes(masters?.groups), [masters]);
     const [loading, setLoading] = useState(true);
     const [adding, setAdding] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
@@ -54,18 +57,12 @@ export default function AttributeMastersPage() {
             .finally(() => setLoading(false));
     };
 
-    const loadGroups = useCallback(() => {
-        axios.get<Group[]>("/api/inventory/product-groups")
-            .then((r) => setGroups(r.data))
-            .catch(() => {});
-    }, []);
-
-    useEffect(() => { loadGroups(); load(); }, [loadGroups]);
+    useEffect(() => { load(); }, []);
 
     // Attribute masters and the groups they hang off are catalogue config —
     // a master added on another machine should appear here without a reload.
     // The row editor keeps its own `form` state, so it is untouched.
-    useRealtimeTopics(["catalogue"], () => { loadGroups(); load(); });
+    useRealtimeTopics(["catalogue"], () => { load(); });
 
     const cancel = () => {
         setAdding(false);
