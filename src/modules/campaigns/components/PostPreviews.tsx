@@ -13,7 +13,7 @@ import {
   ThumbsUp,
 } from "lucide-react";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
-import { CHANNEL_SPECS, type PostChannel } from "@/modules/campaigns/lib/post";
+import { CHANNEL_SPECS, blogParts, type PostChannel } from "@/modules/campaigns/lib/post";
 
 /** What one platform will show: its photo, its words, its time. */
 export type PreviewItem = {
@@ -117,6 +117,8 @@ function Frame({ it }: { it: PreviewItem }) {
       return <Story it={it} ig />;
     case "INSTAGRAM_REEL":
       return <Reel it={it} ig />;
+    case "BLOG":
+      return <Blog it={it} />;
     default:
       return <WaChannel it={it} />;
   }
@@ -294,6 +296,25 @@ function Google({ it }: { it: PreviewItem }) {
         {it.button ? (
           <span className="inline-block rounded-full border border-neutral-300 px-4 py-1.5 text-xs font-medium text-blue-700">{it.button}</span>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** The article as the company site's blog list and page show it: cover, date, title, summary. */
+function Blog({ it }: { it: PreviewItem }) {
+  const { title, summary, paragraphs } = blogParts(it.text);
+  return (
+    <div className="overflow-hidden rounded-lg border bg-white text-[13px] text-neutral-900">
+      {it.src && <Photo it={it} />}
+      <div className="space-y-1.5 px-3 py-3">
+        <p className="text-[11px] text-neutral-500">{stamp(it.time, "short")}</p>
+        <p className="text-base font-semibold leading-snug">{title || <span className="opacity-50">No title — the first line</span>}</p>
+        {summary && <p className="text-neutral-600">{summary}</p>}
+        <p className="text-[11px] text-neutral-500">
+          {paragraphs.length} paragraph{paragraphs.length === 1 ? "" : "s"}
+          {it.count > 1 ? ` · ${it.count - 1} more photo${it.count === 2 ? "" : "s"} in the article` : ""}
+        </p>
       </div>
     </div>
   );

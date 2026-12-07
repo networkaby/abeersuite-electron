@@ -42,6 +42,8 @@ import {
   takesMedia,
   FACEBOOK_PHOTO_MAX_BYTES,
   FACEBOOK_PNG_SOFT_BYTES,
+  blogParts,
+  isBlogArticleLink,
   type PhotoCrop,
   type PostChannel,
   type PostRow,
@@ -71,6 +73,7 @@ const ORDER = [
   "INSTAGRAM",
   "INSTAGRAM_STORY",
   "INSTAGRAM_REEL",
+  "BLOG",
   "WA_CHANNEL",
   "WA_STATUS",
 ];
@@ -326,7 +329,7 @@ export default function PostPlatformCards({
                   ? [{ src: previewSrc, video: false }]
                   : [];
           // The ones whose sender posts every item: feed grid, carousel, stories in order.
-          const sendsAll = ["FACEBOOK", "FACEBOOK_STORY", "INSTAGRAM", "INSTAGRAM_STORY", "WA_CHANNEL", "WA_STATUS"].includes(c);
+          const sendsAll = ["FACEBOOK", "FACEBOOK_STORY", "INSTAGRAM", "INSTAGRAM_STORY", "WA_CHANNEL", "WA_STATUS", "BLOG"].includes(c);
           // Only what this platform carries: no photos in a reel, no videos on Google.
           const usable = media.filter((m) => (m.video ? CHANNEL_MEDIA[c] !== "photo" : CHANNEL_MEDIA[c] !== "video"));
           const shown = sendsAll ? usable : usable.slice(0, 1);
@@ -459,6 +462,7 @@ export default function PostPlatformCards({
                         remove it and pick the Call now button.
                       </p>
                     )}
+                    {c === "BLOG" && <BlogShape text={text} link={master.link} />}
                     {videoOf[c] && <VideoCheck src={videoOf[c]!} channel={c} ratio={spec.ratio} />}
                   {c === "INSTAGRAM_REEL" && videoOf[c] && (
                     <CoverPick src={videoOf[c]!} value={copy?.coverMs ?? null} onChange={(ms) => set({ coverMs: ms })} />
@@ -1083,6 +1087,30 @@ function CoverPick({ src, value, onChange }: { src: string; value: number | null
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** How the Blog copy splits into an article: title, summary, and what is missing. */
+function BlogShape({ text, link }: { text: string; link: string }) {
+  const { title, summary, paragraphs } = blogParts(text);
+  const warn = (m: string) => (
+    <p className="flex items-center gap-1 text-xs font-medium text-amber-700">
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {m}
+    </p>
+  );
+  if (isBlogArticleLink(link)) return warn("This post shares a blog article — it is on the blog already. Switch Blog off.");
+  return (
+    <div className="space-y-1 rounded-md border bg-muted/30 p-2 text-xs">
+      <p>
+        <span className="font-semibold">Title:</span> {title || <span className="text-muted-foreground">— write it on the first line</span>}
+      </p>
+      <p>
+        <span className="font-semibold">Summary:</span> {summary || <span className="text-muted-foreground">— the first paragraph under the title</span>}
+      </p>
+      {title.length > 120 && warn(`The title (first line) takes 120 characters — now ${title.length}.`)}
+      {title && !paragraphs.length && warn("Write the article under the title line.")}
+      <p className="text-foreground/70">A line with only a web address becomes a link; lines starting &quot;- &quot; become a list. The first photo is the cover.</p>
     </div>
   );
 }

@@ -69,6 +69,9 @@ const GOOGLE_BUSINESS_KEYS = ["GOOGLE_BUSINESS_CLIENT_ID", "GOOGLE_BUSINESS_CLIE
 /** Campaigns → Channels: the Facebook Page status and page picker are GETs too. */
 const FACEBOOK_KEYS = ["META_APP_ID", "META_APP_SECRET", "FACEBOOK_REDIRECT_URL"];
 
+/** Campaigns → Channels and the "From a blog post" picker: the blog's status and article list are GETs. */
+const SANITY_KEYS = ["SANITY_PROJECT_ID", "SANITY_DATASET", "SANITY_API_WRITE_TOKEN"];
+
 /** Settings → WhatsApp Templates: approval status and test sends run on the counter. */
 const WHATSAPP_KEYS = [
     "META_WA_ACCESS_TOKEN",
@@ -93,6 +96,7 @@ export const COUNTER_CONFIG_OPTIONAL: readonly string[] = [
     ...SUPER_ADMIN_KEYS,
     ...GOOGLE_BUSINESS_KEYS,
     ...FACEBOOK_KEYS,
+    ...SANITY_KEYS,
     ...WHATSAPP_KEYS,
     ...AI_KEYS,
 ];

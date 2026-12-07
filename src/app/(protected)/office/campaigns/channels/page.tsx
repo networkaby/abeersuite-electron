@@ -4,6 +4,7 @@ import CampaignsHeader from "@/modules/campaigns/components/CampaignsHeader";
 import GoogleChannelCard from "@/modules/campaigns/components/GoogleChannelCard";
 import FacebookChannelCard from "@/modules/campaigns/components/FacebookChannelCard";
 import WhatsAppChannelCard from "@/modules/campaigns/components/WhatsAppChannelCard";
+import BlogChannelCard from "@/modules/campaigns/components/BlogChannelCard";
 
 export const metadata = { title: "Channels" };
 
@@ -18,6 +19,7 @@ export default function CampaignsChannelsPage() {
                 />
                 <GoogleChannelCard />
                 <FacebookChannelCard />
+                <BlogChannelCard />
                 <WhatsAppChannelCard />
             </div>
         </ScrollArea>

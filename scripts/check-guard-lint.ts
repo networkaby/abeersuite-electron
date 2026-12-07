@@ -62,6 +62,7 @@ const GUARD_PATTERNS = [
     /\brequireGoogleConnect\b/,
     /\brequireFacebookStatus\b/,
     /\brequireFacebookConnect\b/,
+    /\brequireBlogStatus\b/,
     // Reviews: named helpers — reviewsAccess.ts.
     /\brequireReviewsPage\b/,
     /\brequireReviewsReply\b/,

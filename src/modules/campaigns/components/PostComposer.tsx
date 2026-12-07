@@ -11,7 +11,9 @@ import { extractApiError } from "@/shared/lib/api/extractApiError";
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import {
+    blogPostCaption,
     productPostCaption,
+    type BlogArticle,
     type PhotoCrop,
     type PostInput,
     type PostProduct,
@@ -19,6 +21,7 @@ import {
 } from "@/modules/campaigns/lib/post";
 import CampaignsHeader from "./CampaignsHeader";
 import PostProductPicker, { loadPostProducts } from "./PostProductPicker";
+import PostBlogPicker from "./PostBlogPicker";
 import PostPlatformCards, { type CopyForm } from "./PostPlatformCards";
 import PostMaterials from "./PostMaterials";
 import { toLocalInput } from "@/modules/campaigns/lib/campaign";
@@ -56,7 +59,8 @@ const iso = (local: string | null) => (local ? new Date(local).toISOString() : n
  * without one. A time puts it on the calendar as
  * Scheduled; no time keeps it a draft to share whenever. A new post can start
  * from a shop product (`startProductId`, or "From a product"): its text and link
- * fill in, and saving copies its photo in.
+ * fill in, and saving copies its photo in. "From a blog post" does the same for
+ * an article on the company blog — title and summary, its address, its cover.
  */
 export default function PostComposer({
     postId,
@@ -76,6 +80,8 @@ export default function PostComposer({
     const [saving, setSaving] = useState<string | false>(false);
     const [picking, setPicking] = useState(false);
     const [fromProduct, setFromProduct] = useState<PostProduct | null>(null);
+    const [pickingBlog, setPickingBlog] = useState(false);
+    const [fromBlog, setFromBlog] = useState<BlogArticle | null>(null);
     // A new post's photos, held until the first save; the first is the main one.
     const [pending, setPending] = useState<File[]>([]);
     const [fitOnSave, setFitOnSave] = useState(true);
@@ -126,9 +132,24 @@ export default function PostComposer({
 
     function pickProduct(p: PostProduct) {
         setFromProduct(p);
+        setFromBlog(null);
         setForm((f) => ({ ...f, caption: productPostCaption(p), link: p.path }));
         setPicking(false);
     }
+
+    // Sharing an article: never back onto the blog itself.
+    function pickBlog(a: BlogArticle) {
+        setFromBlog(a);
+        setFromProduct(null);
+        setForm((f) => ({ ...f, caption: blogPostCaption(a), link: a.url, channels: f.channels.filter((c) => c !== "BLOG") }));
+        setPickingBlog(false);
+    }
+
+    const from = fromProduct
+        ? { kind: "product" as const, name: fromProduct.name, imageUrl: fromProduct.imageUrl }
+        : fromBlog
+          ? { kind: "blog" as const, name: fromBlog.title, imageUrl: fromBlog.imageUrl }
+          : null;
 
     const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
     const toggle = (v: Form["channels"][number]) =>
@@ -172,7 +193,7 @@ export default function PostComposer({
         }
     }
 
-    const hasPhoto = (c: string) => !!post?.mediaKey || pending.length > 0 || !!fromProduct?.imageUrl || !!cardFiles[c];
+    const hasPhoto = (c: string) => !!post?.mediaKey || pending.length > 0 || !!from?.imageUrl || !!cardFiles[c];
     const timed = !!form.scheduledAt || Object.values(form.variants).some((v) => v.scheduledAt);
     const scheduled = post?.status === "SCHEDULED";
     // Platforms already out (some can be posted while others wait for later).
@@ -219,6 +240,7 @@ export default function PostComposer({
                     ...body,
                     status: hasUploads ? "DRAFT" : as,
                     fromProductId: pending.length ? null : (fromProduct?.id ?? null),
+                    fromBlogSlug: pending.length ? null : (fromBlog?.slug ?? null),
                 });
                 const id = r.data.id;
                 let note = r.data.photoNote ?? null;
@@ -336,9 +358,13 @@ export default function PostComposer({
                             onPending={setPending}
                             fitOnSave={fitOnSave}
                             onFitOnSave={setFitOnSave}
-                            fromProduct={fromProduct}
+                            from={from}
                             onPickProduct={() => setPicking(true)}
-                            onClearProduct={() => setFromProduct(null)}
+                            onPickBlog={() => setPickingBlog(true)}
+                            onClearFrom={() => {
+                                setFromProduct(null);
+                                setFromBlog(null);
+                            }}
                             channels={form.channels}
                             onToggleChannel={(c) => toggle(c as Form["channels"][number])}
                             when={form.scheduledAt}
@@ -362,7 +388,7 @@ export default function PostComposer({
                             prePick={prePick}
                             onPrePick={(c, files) => setPrePick(({ [c]: _old, ...rest }) => (files ? { ...rest, [c]: files } : rest))}
                             pending={pending}
-                            productImage={fromProduct?.imageUrl ?? null}
+                            productImage={from?.imageUrl ?? null}
                             google={{ type: form.googleType, button: form.googleButton ?? null }}
                             onGoogle={(g) =>
                                 setForm((f) => ({
@@ -413,6 +439,7 @@ export default function PostComposer({
                 )}
             </div>
             <PostProductPicker open={picking} onOpenChange={setPicking} onPick={pickProduct} />
+            <PostBlogPicker open={pickingBlog} onOpenChange={setPickingBlog} onPick={pickBlog} />
         </ScrollArea>
     );
 }

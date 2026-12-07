@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { formatRupees } from "@/shared/lib/format/moneyInr";
+import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 
 /**
  * Posts — one message for everyone, put up on several channels
@@ -14,6 +15,9 @@ import { formatRupees } from "@/shared/lib/format/moneyInr";
  * A Facebook Page works the same way (facebookPage.ts): Post to Facebook, or
  * the job, once the page is connected and picked on Channels — and so does the
  * page's linked Instagram business account (instagram.ts), on the same login.
+ * The company site's blog (networkservice.in/blog, Sanity) is one more channel
+ * (owner, 2026-12-07): Post to Blog, or the job, writes the post there as an
+ * article (blog.ts) once the Sanity write token is set.
  */
 
 export const POST_CHANNELS = [
@@ -88,6 +92,14 @@ export const POST_CHANNELS = [
         mode: "AUTO",
         ready: true,
         hint: "One upright MP4 with a caption; also shown on the profile grid. Posts by itself through the Facebook connection.",
+    },
+    {
+        value: "BLOG",
+        label: "Blog (networkservice.in)",
+        short: "Blog",
+        mode: "AUTO",
+        ready: true,
+        hint: "An article on the company site's blog: the first line is its title, the first paragraph under it its summary, the photos go in it (the first is the cover). Posts by itself once the Sanity token is set (Campaigns → Channels).",
     },
 ] as const;
 
@@ -228,6 +240,8 @@ export const CHANNEL_SPECS: Record<PostChannel, { textMax: number; photosMax: nu
     INSTAGRAM: { textMax: 2200, photosMax: 10, ratio: [4, 5], ratioLabel: "portrait 4:5" },
     INSTAGRAM_STORY: { textMax: 0, photosMax: 10, ratio: [9, 16], ratioLabel: "upright 9:16" },
     INSTAGRAM_REEL: { textMax: 2200, photosMax: 1, ratio: [9, 16], ratioLabel: "upright 9:16 video" },
+    // The cover is shown as the share card (1200×630) on the blog's own social cards.
+    BLOG: { textMax: 10000, photosMax: 10, ratio: [40, 21], ratioLabel: "wide 1.9:1" },
 };
 
 /**
@@ -235,7 +249,7 @@ export const CHANNEL_SPECS: Record<PostChannel, { textMax: number; photosMax: nu
  * media"): Google posts photos only (our sender), a reel is one video, the
  * rest take photos or videos. Pick lists, Upload, defaults and previews follow it.
  */
-export const CHANNEL_MEDIA: Record<string, "photo" | "video" | "any"> = { GOOGLE_BUSINESS: "photo", FACEBOOK_REEL: "video", INSTAGRAM_REEL: "video" };
+export const CHANNEL_MEDIA: Record<string, "photo" | "video" | "any"> = { GOOGLE_BUSINESS: "photo", FACEBOOK_REEL: "video", INSTAGRAM_REEL: "video", BLOG: "photo" };
 export const takesMedia = (channel: string, type: string | null | undefined) => {
     const kind = CHANNEL_MEDIA[channel] ?? "any";
     if (!type) return false;
@@ -272,8 +286,67 @@ const INSTAGRAM_CHANNELS = ["INSTAGRAM", "INSTAGRAM_STORY", "INSTAGRAM_REEL"];
 export function channelText(channel: string, caption: string, link: string | null, shopSite: string): string {
     if (CHANNEL_SPECS[channel as PostChannel]?.textMax === 0) return "";
     if (channel === "GOOGLE_BUSINESS" || !link) return caption;
+    // An article never links to a blog article — that would be the blog sharing itself.
+    if (channel === "BLOG" && isBlogArticleLink(link)) return caption;
     if (INSTAGRAM_CHANNELS.includes(channel)) return `${caption}\n\n🔗 Link in bio`;
-    return `${caption}\n\n${shopSite}${link}`;
+    return `${caption}\n\n${postLinkUrl(link, shopSite)}`;
+}
+
+/**
+ * A post's link is a shop page path ("/shop/hp-15s") or a page on the company
+ * site ("https://networkservice.in/blog/…", owner 2026-12-07) — never another
+ * website, so a post can only ever send people to us.
+ */
+export const isPostLink = (v: string) => {
+    const company = COMPANY_DETAILS.sites.company;
+    return (v.startsWith("/") && !v.startsWith("//")) || v === company || v.startsWith(`${company}/`);
+};
+
+/** The full address a post's link opens: a shop path joins the shop site, a company page is already whole. */
+export const postLinkUrl = (link: string, shopSite: string) => (/^https?:\/\//.test(link) ? link : `${shopSite}${link}`);
+
+/** Does the link open an article on the company blog (a post made "From a blog post")? */
+export const isBlogArticleLink = (link: string | null | undefined) => !!link?.startsWith(`${COMPANY_DETAILS.sites.company}/blog/`);
+
+/** The blog's own caps (Sanity post schema on the company site). */
+export const BLOG_TITLE_MAX = 120;
+export const BLOG_SUMMARY_MAX = 200;
+
+/** A paragraph cut at a word, near `max`, with "…" when cut. */
+const cutAtWord = (text: string, max: number) => {
+    const flat = text.replace(/\s+/g, " ").trim();
+    if (flat.length <= max) return flat;
+    const cut = flat.slice(0, max - 1);
+    const space = cut.lastIndexOf(" ");
+    return `${space > max / 2 ? cut.slice(0, space) : cut}…`;
+};
+
+/**
+ * How a post's Blog text becomes an article: the first line is the title, the
+ * rest the body (paragraphs split on a blank line), and the body's first
+ * paragraph, cut to the blog's 200 characters, the summary shown on the list
+ * and on social cards.
+ */
+export function blogParts(text: string): { title: string; summary: string; paragraphs: string[] } {
+    const [first = "", ...rest] = text.trim().split("\n");
+    const paragraphs = rest
+        .join("\n")
+        .split(/\n\s*\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    return { title: first.trim(), summary: paragraphs[0] ? cutAtWord(paragraphs[0], BLOG_SUMMARY_MAX) : "", paragraphs };
+}
+
+/** Why a post cannot go to the blog by itself, or null: a title line, a body under it, photos only. */
+export function blogAutoBlock(p: { caption?: string; link?: string | null; mediaType: string | null; photos?: { type: string }[] }): string | null {
+    if (isBlogArticleLink(p.link)) return "This post shares a blog article — it is on the blog already. Switch Blog off.";
+    const { title, paragraphs } = blogParts(p.caption ?? "");
+    if (!title) return "Write the article's title on the first line.";
+    if (title.length > BLOG_TITLE_MAX) return `The first line is the title — keep it to ${BLOG_TITLE_MAX} characters (now ${title.length}).`;
+    if (!paragraphs.length) return "Write the article under the title line.";
+    const items = p.photos?.length ? p.photos : p.mediaType ? [{ type: p.mediaType }] : [];
+    if (items.some((f) => !f.type.startsWith("image/"))) return "The blog takes photos only — leave the video out of its copy.";
+    return null;
 }
 
 /** A channel's text with the hashtags under it, where that channel takes them. */
@@ -434,12 +507,12 @@ export const postSchema = z
     .object({
     // May be empty when every ticked channel has words of its own (owner, 2026-10-29).
     caption: z.string().trim().max(POST_CAPTION_MAX).default(""),
-    // A page on the shop site, never another site.
+    // A shop page path, or a page on the company site — never another site (isPostLink).
     link: z
         .string()
         .trim()
         .max(300)
-        .refine((v) => v === "" || (v.startsWith("/") && !v.startsWith("//")), "Use a shop page path, like /shop")
+        .refine((v) => v === "" || isPostLink(v), `Use a shop page path like /shop, or a page on ${COMPANY_DETAILS.sites.company}`)
         .transform((v) => v || null),
     // "#Abhayapuri #CCTV" — under the text on HASHTAG_CHANNELS only.
     hashtags: z
@@ -509,8 +582,25 @@ function normaliseVariants<T extends { channels: string[]; scheduledAt: Date | n
 
 export type PostInput = z.input<typeof postSchema>;
 
-/** A new post may start from a shop product: on save its main photo is copied in. */
-export const newPostSchema = postSchema.and(z.object({ fromProductId: z.number().int().positive().nullish() }));
+/** A new post may start from a shop product or a blog article: on save its main photo / cover is copied in. */
+export const newPostSchema = postSchema.and(
+    z.object({ fromProductId: z.number().int().positive().nullish(), fromBlogSlug: z.string().trim().min(1).max(120).regex(/^[\w-]+$/).nullish() }),
+);
+
+/** A blog article as the "From a blog post" picker lists it (GET /api/campaigns/posts/blog-articles). */
+export type BlogArticle = {
+    slug: string;
+    title: string;
+    summary: string;
+    publishedAt: string;
+    /** Its page on the company site — the post's link. */
+    url: string;
+    /** The cover (or share image), sized for the post, or null. */
+    imageUrl: string | null;
+};
+
+/** The starting text of a post made from a blog article: its title and summary. Staff edit it freely; the link goes under it. */
+export const blogPostCaption = (a: BlogArticle) => [a.title, a.summary].filter(Boolean).join("\n\n").slice(0, POST_CAPTION_MAX);
 
 /** A shop product as the "From a product" picker lists it (GET /api/campaigns/posts/products). */
 export type PostProduct = {
@@ -540,7 +630,7 @@ export function productPostCaption(p: PostProduct): string {
 
 /** The text staff paste: the post, then the shop link it points to. */
 export function postCaption(p: { caption: string; link: string | null }, shopSite: string): string {
-    return p.link ? `${p.caption}\n\n${shopSite}${p.link}` : p.caption;
+    return p.link ? `${p.caption}\n\n${postLinkUrl(p.link, shopSite)}` : p.caption;
 }
 
 export const POST_SELECT = {

@@ -6,6 +6,7 @@ import { runInstagramPosts } from "@/modules/campaigns/lib/instagram";
 import { runPostReminders } from "@/modules/campaigns/lib/postReminders";
 import { runScheduledCampaigns } from "@/modules/campaigns/lib/sendCampaign";
 import { runGooglePosts } from "@/modules/campaigns/lib/googlePosts";
+import { runBlogPosts } from "@/modules/campaigns/lib/blogPosts";
 import { syncGoogleReviews } from "@/modules/reviews/lib/googleReviews";
 import { runStatusAutoMoves } from "@/modules/repairing/lib/autoMoveTickets";
 import { requireIncomingKey } from "@/modules/incoming/lib/incomingApi";
@@ -24,7 +25,7 @@ export const maxDuration = 300;
  * scheduled campaign whose time has come, side by side; each is
  * safe to repeat and decides for itself whether anything is due. One failing
  * does not stop the others — its error is logged and returned under its name.
- * Due posts go to Google Business Profile, the Facebook Page and Instagram first, on their
+ * Due posts go to Google Business Profile, the Facebook Page, Instagram and the blog first, on their
  * own, so the post reminders that follow no longer count them as waiting for a
  * hand share.
  * New and changed Google reviews are copied in for CRM → Reviews alongside.
@@ -60,6 +61,12 @@ export async function GET(req: Request) {
     } catch (e) {
         console.error("[cron/communications] instagramPosts failed:", e);
         out.instagramPosts = { error: (e as Error)?.message ?? String(e) };
+    }
+    try {
+        out.blogPosts = await runBlogPosts();
+    } catch (e) {
+        console.error("[cron/communications] blogPosts failed:", e);
+        out.blogPosts = { error: (e as Error)?.message ?? String(e) };
     }
 
     const jobs = { googleReviews: syncGoogleReviews, dueReminders: runDueReminders, emailReminders: runEmailReminders, postReminders: runPostReminders, campaigns: runScheduledCampaigns, statusAutoMoves: () => runStatusAutoMoves(), counterQueue: runCounterQueue, recurringTasks: runTaskRecurrences };

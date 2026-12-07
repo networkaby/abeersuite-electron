@@ -6,7 +6,7 @@ import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { META_GRAPH, META_OAUTH_DIALOG } from "@/shared/lib/constants/meta";
 import { metaAppId } from "@/shared/lib/whatsapp/metaTemplates";
 import { mediaLink } from "@/modules/message/lib/customerMessages";
-import { facebookAutoBlock, facebookReelBlock, facebookStoryBlock, postCaption } from "@/modules/campaigns/lib/post";
+import { facebookAutoBlock, facebookReelBlock, facebookStoryBlock, postCaption, postLinkUrl } from "@/modules/campaigns/lib/post";
 
 /**
  * Facebook Page — posting a Post to the shop's page through Meta's Graph API,
@@ -278,7 +278,7 @@ export async function postToFacebook(p: PostForFacebook): Promise<string | null>
             : { path: `/${pageId}/photos`, params: { url, caption: text, ...(p.alt ? { alt_text_custom: p.alt } : {}) } };
     } else {
         // A text post: the link field gives the shop page its preview card.
-        call = { path: `/${pageId}/feed`, params: { message: text, ...(p.link ? { link: `${shop}${p.link}` } : {}) } };
+        call = { path: `/${pageId}/feed`, params: { message: text, ...(p.link ? { link: postLinkUrl(p.link, shop) } : {}) } };
     }
 
     try {

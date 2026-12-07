@@ -41,6 +41,17 @@ export const requireFacebookStatus = () =>
 /** Connecting, picking the page and disconnecting Facebook — its own tick. */
 export const requireFacebookConnect = () => requirePermission(PERMISSIONS.CAMPAIGNS_FACEBOOK_CONNECT);
 
+/**
+ * Reading the blog setup: the Channels page, or anyone who posts (Post to Blog
+ * shows it). Nothing to connect here — the keys live on Settings → App Settings.
+ */
+export const requireBlogStatus = () =>
+    requireAnyPermission(
+        sidebarChildPermissionId("campaigns", "channels"),
+        sidebarChildPermissionId("campaigns", "compose"),
+        sidebarChildPermissionId("campaigns", "queue-calendar"),
+    );
+
 /** Reading the Consent page: its own sidebar tick. */
 export const requireConsentPage = () => requireAnyPermission(sidebarChildPermissionId("campaigns", "consent"));
 

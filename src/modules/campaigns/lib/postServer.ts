@@ -10,6 +10,7 @@ import { buildUrl, isCloudinaryUrl } from "@/shared/lib/cloudinaryImage";
 import { productGalleryUrls } from "@/shared/lib/shop/productPublic";
 import { POST_SELECT, channelPost, variantOf, checkPostMedia, pendingChannels, postPhotos, type PostPhoto, type PostVariants } from "@/modules/campaigns/lib/post";
 import { PHONE_POST_CHANNELS } from "@/modules/mobile/lib/mobilePosts";
+import { blogArticle } from "@/modules/campaigns/lib/blog";
 
 /**
  * A post's photo / video lives in the same private R2 bucket as WhatsApp chat
@@ -98,26 +99,39 @@ export async function copyProductPhoto(postId: number, productId: number): Promi
     const p = await prisma.invProduct.findUnique({ where: { id: productId }, select: { imageUrl: true, galleryJson: true } });
     const src = p && productGalleryUrls(p.galleryJson, p.imageUrl)[0];
     if (!src || !/^https?:\/\//.test(src)) return "The product has no photo — add one below.";
+    // JPEG / PNG only: Cloudinary's f_auto would otherwise send WebP or AVIF, and
+    // WhatsApp can take a shared WebP for a sticker.
+    return copyMainPhoto(postId, isCloudinaryUrl(src) ? buildUrl(src, { width: PHOTO_PX, frame: "square" }) : src, `product-${productId}`, "product photo");
+}
+
+/** The same for a post made from a blog article: its cover (blog.ts sizes it as a JPG share card). */
+export async function copyBlogCover(postId: number, slug: string): Promise<string | null> {
+    const article = await blogArticle(slug).catch(() => null);
+    if (!article?.imageUrl) return "The article has no cover photo — add one below.";
+    return copyMainPhoto(postId, article.imageUrl, `blog-${slug.slice(0, 40)}`, "article's cover");
+}
+
+/**
+ * Read one photo from a URL we built ourselves (never one the browser sent) and
+ * store it as the post's main photo. Returns why it was skipped, or null.
+ */
+async function copyMainPhoto(postId: number, url: string, baseName: string, what: string): Promise<string | null> {
     if (!isR2Configured()) return "File storage (R2) is not set up on this server — add the photo below.";
     try {
-        // JPEG / PNG only: Cloudinary's f_auto would otherwise send WebP or AVIF, and
-        // WhatsApp can take a shared WebP for a sticker.
-        const res = await fetch(isCloudinaryUrl(src) ? buildUrl(src, { width: PHOTO_PX, frame: "square" }) : src, {
-            headers: { Accept: "image/jpeg,image/png" },
-        });
-        if (!res.ok) return `Could not read the product photo (${res.status}) — add one below.`;
+        const res = await fetch(url, { headers: { Accept: "image/jpeg,image/png" } });
+        if (!res.ok) return `Could not read the ${what} (${res.status}) — add one below.`;
         const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
         const body = await res.arrayBuffer();
         const bad = checkPostMedia(type, body.byteLength);
-        if (bad) return `Product photo skipped: ${bad}`;
-        const name = `product-${productId}.${type.split("/")[1]}`;
+        if (bad) return `The ${what} was skipped: ${bad}`;
+        const name = `${baseName}.${type.split("/")[1]}`;
         const key = postMediaKey(postId, name);
         await putR2(messagesBucket(), key, body, type);
         await prisma.post.update({ where: { id: postId }, data: { mediaKey: key, mediaType: type, mediaName: name, mediaSize: body.byteLength } });
         return null;
     } catch (e) {
-        console.error("[posts] product photo copy failed", e);
-        return "Could not copy the product photo — add one below.";
+        console.error(`[posts] ${what} copy failed`, e);
+        return `Could not copy the ${what} — add one below.`;
     }
 }
 

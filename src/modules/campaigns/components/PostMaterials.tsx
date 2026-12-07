@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useObjectUrls } from "@/shared/hooks";
 import axios from "axios";
 import { toast } from "sonner";
-import { ImagePlus, Package, X } from "lucide-react";
+import { ImagePlus, Newspaper, Package, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -19,17 +19,18 @@ import {
   POST_MEDIA_TYPES,
   checkPostMedia,
   postPhotos,
-  type PostProduct,
   type PostRow,
 } from "@/modules/campaigns/lib/post";
 import { uploadPostFile } from "@/modules/campaigns/lib/postUpload";
+import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 
 /** A post holds this many photos in all (Instagram's carousel). */
 const PHOTOS_MAX = 10;
 
 /**
  * Block 1 of the post editor, "Master" — the raw materials every channel draws from
- * (owner, 2026-10-29: "row materials first"): the main text, the shop link and
+ * (owner, 2026-10-29: "row materials first"): the main text, the link (a shop
+ * page, or a page on the company site such as a blog article) and
  * one photo strip. Before the first save the photos wait in the browser
  * (`pending`, uploaded on Save); once saved, adding or removing one goes to
  * the post at once. The first photo is the main one.
@@ -45,9 +46,10 @@ export default function PostMaterials({
   onPending,
   fitOnSave,
   onFitOnSave,
-  fromProduct,
+  from,
   onPickProduct,
-  onClearProduct,
+  onPickBlog,
+  onClearFrom,
   channels,
   onToggleChannel,
   when,
@@ -68,9 +70,11 @@ export default function PostMaterials({
   onPending: (files: File[]) => void;
   fitOnSave: boolean;
   onFitOnSave: (on: boolean) => void;
-  fromProduct: PostProduct | null;
+  /** What a new post started from — a shop product or a blog article — or null. */
+  from: { kind: "product" | "blog"; name: string; imageUrl: string | null } | null;
   onPickProduct: () => void;
-  onClearProduct: () => void;
+  onPickBlog: () => void;
+  onClearFrom: () => void;
   channels: string[];
   onToggleChannel: (channel: string) => void;
   /** The master time, as a datetime-local string; empty = a draft. */
@@ -206,35 +210,44 @@ export default function PostMaterials({
         }}
       >
         <h2 className="flex-1 text-sm font-semibold">1 · Master</h2>
-        {!post && !fromProduct && (
-          <Button variant="outline" size="sm" onClick={onPickProduct}>
-            <Package className="mr-1.5 h-4 w-4" /> From a product
-          </Button>
+        {!post && !from && (
+          <>
+            <Button variant="outline" size="sm" onClick={onPickProduct}>
+              <Package className="mr-1.5 h-4 w-4" /> From a product
+            </Button>
+            <Button variant="outline" size="sm" onClick={onPickBlog}>
+              <Newspaper className="mr-1.5 h-4 w-4" /> From a blog post
+            </Button>
+          </>
         )}
       </div>
 
       <div className="space-y-4 p-4">
-        {!post && fromProduct && (
+        {!post && from && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-2 text-sm">
-            <Package className="h-4 w-4 text-muted-foreground" />
+            {from.kind === "blog" ? (
+              <Newspaper className="h-4 w-4 text-muted-foreground" />
+            ) : (
+              <Package className="h-4 w-4 text-muted-foreground" />
+            )}
             <span className="min-w-0 flex-1 truncate">
-              From <span className="font-medium">{fromProduct.name}</span>
+              From <span className="font-medium">{from.name}</span>
               <span className="text-muted-foreground">
                 {pending.length
                   ? " — your photos are used instead of its own"
-                  : fromProduct.imageUrl
-                    ? " — its photo is added when you save"
+                  : from.imageUrl
+                    ? ` — its ${from.kind === "blog" ? "cover" : "photo"} is added when you save`
                     : " — it has no photo; add one below"}
               </span>
             </span>
-            <Button variant="ghost" size="sm" onClick={onPickProduct}>
+            <Button variant="ghost" size="sm" onClick={from.kind === "blog" ? onPickBlog : onPickProduct}>
               Change
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Not from a product"
-              onClick={onClearProduct}
+              aria-label={from.kind === "blog" ? "Not from a blog post" : "Not from a product"}
+              onClick={onClearFrom}
             >
               <X className="h-4 w-4" />
             </Button>
@@ -299,13 +312,13 @@ export default function PostMaterials({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="post-link">Shop link · added at the end</Label>
+                <Label htmlFor="post-link">Link · added at the end</Label>
                 <Input
                   className="bg-card"
                   id="post-link"
                   value={link}
                   maxLength={300}
-                  placeholder="/shop"
+                  placeholder={`/shop  or  ${COMPANY_DETAILS.sites.company}/blog/…`}
                   onChange={(e) => onLink(e.target.value)}
                 />
               </div>

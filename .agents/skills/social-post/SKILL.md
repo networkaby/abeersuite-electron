@@ -63,6 +63,7 @@ reply key no longer posts since 2026-11-30.)
 | `GOOGLE_BUSINESS` | Business Profile post | up to 1500 | 1 JPG / PNG photo, under 5 MB | wide 4:3 | `UPDATE` by itself; `OFFER` / `EVENT` staff share |
 | `WA_CHANNEL` | WhatsApp Channel post | up to 4096 | up to 10 (album) | square 1:1 | staff share |
 | `WA_STATUS` | WhatsApp Status | up to 700 | up to 10, each its own status; none = text status | upright 9:16 | staff share |
+| `BLOG` | Article on networkservice.in/blog | up to 10000; **first line = title (≤ 120)**, first paragraph under it = summary | photos only, first = cover, the rest go in the article | wide 1.9:1 | by itself (once the Sanity token is set) |
 
 Step 1's answer repeats this per channel (`textMax`, `photosMax`, `ratio`,
 `media`, `hashtagsBest`, `howItGoes`, `postsByItself`) — if it disagrees with
@@ -96,6 +97,8 @@ The owner may name it, or you choose from what they gave you. Recipes:
 | **Review thank-you** | FB, IG, WA Status | thank the customer by first name only, quote a line | shop / product photo |
 | **Shop news** (timing, holiday, new service) | all; Google `UPDATE` | the fact, the date, the call to action | shop photo, or a text status on WA |
 | **Video** | FB_REEL, IG_REEL, stories | short caption, hook in the first line | the owner's MP4, upright |
+| **Share a blog article** | FB, IG, Google, WA Channel — **never BLOG** | the article's point in your words, `link` = its url from `blogArticles` | `fromBlogSlug` (its cover), then Fit |
+| **New article** (owner asks for a blog post) | BLOG, plus short teasers on FB / WA Channel in `variants` | `variants.BLOG.caption`: title line, then the article in paragraphs; a line with only a url becomes a link, "- " lines a list | real photos, first = cover |
 
 A **week plan**: read the queue, then make one post per idea (step 3) with
 spread-out times; list them for the owner at the end.

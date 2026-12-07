@@ -179,6 +179,19 @@ export const PROVIDER_HELP: Record<string, ProviderHelp> = {
         ],
         link: { label: "Google Cloud — Credentials", url: "https://console.cloud.google.com/apis/credentials" },
     },
+    "Blog (Sanity)": {
+        about: "The company site's blog (networkservice.in/blog) — Campaigns lists its articles and the Blog channel publishes posts there.",
+        terms: [
+            { key: "SANITY_PROJECT_ID", theirs: "Project ID" },
+            { key: "SANITY_DATASET", theirs: "Dataset" },
+            { key: "SANITY_API_WRITE_TOKEN", theirs: "API token (Editor)" },
+        ],
+        steps: [
+            "sanity.io/manage → open the blog's project. The Project ID is at the top; the dataset is under Datasets (usually production).",
+            "API → Tokens → Add API token, name it AbeerSuite, permission Editor → Save, and copy it at once (it is shown only once).",
+        ],
+        link: { label: "Sanity — Manage", url: "https://www.sanity.io/manage" },
+    },
     "Cloudinary (photos)": {
         about: "Stores product, brand, banner and profile photos.",
         terms: [

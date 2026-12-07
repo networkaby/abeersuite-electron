@@ -14,6 +14,7 @@ import {
     GOOGLE_BUSINESS_URL,
     INSTAGRAM_URL,
     POST_MEDIA_TYPES,
+    blogAutoBlock,
     channelOf,
     channelPost,
     checkPostMedia,
@@ -42,6 +43,8 @@ const AUTO: Record<string, { api: string; status: string; readyKey: string; name
     INSTAGRAM_REEL: { api: "instagram", status: "facebook", readyKey: "instagramReady", name: "Instagram reel", block: instagramReelBlock },
     // Instagram rides the Facebook connection.
     INSTAGRAM: { api: "instagram", status: "facebook", readyKey: "instagramReady", name: "Instagram", block: instagramAutoBlock },
+    // The company site's blog (Sanity), set up on Settings → App Settings.
+    BLOG: { api: "blog", status: "blog", readyKey: "ready", name: "Blog", block: blogAutoBlock },
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -163,6 +166,13 @@ export default function PostSharePanel({ post, onChanged, only }: { post: PostRo
         const text = textOf(channel);
         const copied = await copyCaption(text);
         try {
+            if (channel === "BLOG") {
+                // By hand: the text into the company site's Studio, the photos for its cover and body.
+                download(channel);
+                window.open(`${COMPANY_DETAILS.sites.company}/studio`, "_blank", "noopener");
+                toast.success(copied ? "Text copied, photos downloading — in Studio add a Blog post: first line = title" : "Photos downloading — copy the text from here");
+                return;
+            }
             if (channel === "GOOGLE_BUSINESS" || channel === "FACEBOOK") {
                 const google = channel === "GOOGLE_BUSINESS";
                 download(channel);

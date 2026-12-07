@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { handleApiError, validateRequest } from "@/shared/lib/api";
 import { POST_SELECT, newPostSchema } from "@/modules/campaigns/lib/post";
-import { copyProductPhoto, loadPost, staffName, withMediaLinks } from "@/modules/campaigns/lib/postServer";
+import { copyBlogCover, copyProductPhoto, loadPost, staffName, withMediaLinks } from "@/modules/campaigns/lib/postServer";
 import { requirePostsPage } from "@/modules/campaigns/lib/campaignAccess";
 
 /**
@@ -10,7 +10,8 @@ import { requirePostsPage } from "@/modules/campaigns/lib/campaignAccess";
  *      first, undated last), then the last 60 done ones. A small shop's posts
  *      are a short list, so no paging yet.
  * POST /api/campaigns/posts — save a new post. `fromProductId` (made from a
- *      shop product) copies that product's photo in; `photoNote` says why not.
+ *      shop product) copies that product's photo in, `fromBlogSlug` (sharing a
+ *      blog article) its cover; `photoNote` says why not.
  */
 
 export async function GET() {
@@ -34,15 +35,15 @@ export async function POST(req: Request) {
 
     const { data, error } = await validateRequest(req, newPostSchema);
     if (error) return error;
-    const { fromProductId, ...fields } = data;
+    const { fromProductId, fromBlogSlug, ...fields } = data;
 
     try {
         const row = await prisma.post.create({
             data: { ...fields, createdById: user.id, createdByName: await staffName(user.id) },
             select: POST_SELECT,
         });
-        if (!fromProductId) return NextResponse.json(withMediaLinks(row));
-        const photoNote = await copyProductPhoto(row.id, fromProductId);
+        if (!fromProductId && !fromBlogSlug) return NextResponse.json(withMediaLinks(row));
+        const photoNote = fromProductId ? await copyProductPhoto(row.id, fromProductId) : await copyBlogCover(row.id, fromBlogSlug!);
         return NextResponse.json({ ...(photoNote ? withMediaLinks(row) : await loadPost(row.id)), photoNote });
     } catch (e) {
         return handleApiError(e, "Failed to save the post");

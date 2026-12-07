@@ -5,7 +5,7 @@ import { lockSecret, unlockSecret, hasScrambleSecret } from "@/shared/lib/securi
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { appSetting } from "@/shared/lib/settings/appSettings.server";
 import { mediaLink } from "@/modules/message/lib/customerMessages";
-import { googleAutoBlock } from "@/modules/campaigns/lib/post";
+import { googleAutoBlock, postLinkUrl } from "@/modules/campaigns/lib/post";
 
 /**
  * Google Business Profile — posting a Post to the shop's listing through
@@ -278,7 +278,7 @@ export async function postToGoogle(p: PostForGoogle): Promise<string | null> {
     };
     if (p.googleButton) {
         // Call now dials the listing's own number; every other button opens the post's shop page.
-        body.callToAction = p.googleButton === "CALL" ? { actionType: "CALL" } : { actionType: p.googleButton, url: `${shop}${p.link ?? ""}` };
+        body.callToAction = p.googleButton === "CALL" ? { actionType: "CALL" } : { actionType: p.googleButton, url: p.link ? postLinkUrl(p.link, shop) : shop };
     }
     if (p.mediaKey) {
         // Google fetches the photo itself, once, while the signed link is still valid.
