@@ -72,6 +72,41 @@ export function agreementRun(input: {
     return { agreedThrough, breakAt: null };
 }
 
+/**
+ * How far "Lock upto" may go. `agreementRun` only walks days that HAVE a row,
+ * so a run ending on the last entry (23-Nov) stops there even when the bank's
+ * statement plainly shows nothing after it up to its own end (25-Nov). Quiet
+ * days are clean days: carry the run on to the statement's cover date — never
+ * past `capIso` (the screen's To / today) and never onto a failing day, which
+ * here can only be a book entry the bank has not shown (a day the statement
+ * covers with an unticked bank line breaks the run itself).
+ *
+ * Only extends a run that exists — with no agreed day there is no proof the
+ * balances meet at all.
+ */
+export function lockUptoOf(input: {
+    agreedThrough: string | null;
+    breakAt: AgreementBreak | null;
+    /** Last day the bank statement on file speaks for, or null when unknown. */
+    coverThrough: string | null;
+    capIso: string;
+}): string | null {
+    const { agreedThrough, breakAt, coverThrough, capIso } = input;
+    if (!agreedThrough || !coverThrough) return agreedThrough;
+    let limit = coverThrough < capIso ? coverThrough : capIso;
+    if (breakAt) {
+        const dayBefore = dayBeforeIso(breakAt.date);
+        if (dayBefore < limit) limit = dayBefore;
+    }
+    return limit > agreedThrough ? limit : agreedThrough;
+}
+
+function dayBeforeIso(iso: string): string {
+    const d = new Date(`${iso}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+}
+
 // ── The book-start year's opening ────────────────────────────────────────────
 //
 // The books begin with an opening balance: the bank's balance at the close of

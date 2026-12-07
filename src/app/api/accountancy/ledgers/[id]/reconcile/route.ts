@@ -5,7 +5,7 @@ import { z } from "zod";
 import { isoDateSchema } from "@/shared/lib/schemas";
 import { validateRequest, handleApiError, parseIdParam } from "@/shared/lib/api";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
-import { startOfDayUtc, toDateOnlyUtc, todayIso } from "@/shared/lib/format/formatDate";
+import { startOfDayUtc, toDateOnlyUtc, businessTodayIso } from "@/shared/lib/format/formatDate";
 import { BankReconError, assertLockAllowed } from "@/modules/accountancy/lib/bankReconciliation";
 
 // POST /api/accountancy/ledgers/[id]/reconcile
@@ -36,7 +36,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (error) return error;
 
     // You cannot have checked a statement that hasn't happened yet.
-    if (data.reconciledThrough && data.reconciledThrough > todayIso()) {
+    if (data.reconciledThrough && data.reconciledThrough > businessTodayIso()) {
         return NextResponse.json({ error: "Reconciled-through date cannot be in the future" }, { status: 400 });
     }
 

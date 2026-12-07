@@ -19,7 +19,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { formatUvNo } from "@/shared/lib/accountancy/uvNo";
 import { ACCOUNT_GROUPS } from "@/shared/lib/constants/accounting";
-import { startOfDayUtc, endOfDayUtc, toDateOnly, toDateOnlyUtc, formatDate } from "@/shared/lib/format/formatDate";
+import { startOfDayUtc, endOfDayUtc, toDateOnly, toDateOnlyUtc, formatDate, businessTodayIso } from "@/shared/lib/format/formatDate";
 import {
     checkContinuity, fingerprintSource, occurrenceIndexes, orderStatementRows, sameAccountNumber, money2,
     referenceTokensOf, type StatementRow, type StatementMeta,
@@ -28,7 +28,7 @@ import { accountIdsUnderGroup } from "./accountGroups";
 import { ledgerStatusFilterUv } from "./ledgerStatus";
 import { collapseEditReversals } from "./collapseEditReversals";
 import { toNumber } from "./balance";
-import { agreementRun, fyStartOf, inOpening, openingCover, type AgreementBreak, type OpeningCover } from "./bankReconAgreement";
+import { agreementRun, lockUptoOf, fyStartOf, inOpening, openingCover, type AgreementBreak, type OpeningCover } from "./bankReconAgreement";
 import { resolveSourceBatch } from "./journalEntrySource";
 import { referenceHref, voucherSourceForType } from "./voucherUrls";
 
@@ -143,7 +143,9 @@ export interface ReconSummary {
         glUnmatchedOlder: number;
         stale: number;
     };
-    /** The latest date every statement line up to it is matched, or null. */
+    /** Where "Lock upto" offers to go: the agreed run (books = bank, every row
+     *  ticked) carried over quiet days to the statement's cover date. Null when
+     *  that is not past the current lock. */
     suggestedReconciledThrough: string | null;
     /**
      * The last day of the period through which books and bank are proven to
@@ -376,9 +378,19 @@ export async function loadReconciliation(accountId: number, fromIso: string, toI
             ticked: byStatement.has(s.id) || inOpening(toDateOnlyUtc(s.date), cover),
         })),
     });
-    // "Lock upto" offers exactly where the green Balance band runs to — books =
-    // bank and every row ticked — never further, and never behind the lock.
-    const suggested = agreedThrough && agreedThrough > (account.lock ?? "0000-00-00") ? agreedThrough : null;
+    // "Lock upto" offers where the green Balance band runs to — books = bank and
+    // every row ticked — carried on over the quiet days to the date the bank's
+    // statement covers (lockUptoOf), never behind the lock. The cover is the
+    // upload holding the latest line: its printed period end, else the day it
+    // was uploaded (a statement shows the bank up to the day it is taken).
+    const lastLine = stLinesAll[stLinesAll.length - 1];
+    const lastImport = lastLine ? imports.find((i) => i.id === lastLine.importId) : undefined;
+    const coverThrough = lastImport
+        ? [lastImport.toDate ? toDateOnlyUtc(lastImport.toDate) : "", businessTodayIso(lastImport.createdAt)].sort().pop()!
+        : null;
+    const today = businessTodayIso();
+    const lockUpto = lockUptoOf({ agreedThrough, breakAt, coverThrough, capIso: toIso < today ? toIso : today });
+    const suggested = lockUpto && lockUpto > (account.lock ?? "0000-00-00") ? lockUpto : null;
     const sourceMap = await resolveSourceBatch([...new Set(visiblePeriod.map((l) => l.universalVoucher.id))]);
     const glLines: GlLineView[] = visiblePeriod.map((l) => {
         const d = toDateOnly(l.universalVoucher.date);

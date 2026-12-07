@@ -21,6 +21,7 @@ import { CheckCircle2, CircleDashed, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TallyDateInput } from "@/shared/components/TallyDateInput";
 import { formatDate } from "@/shared/lib/format/formatDate";
+import { toIsoDate } from "@/shared/hooks/useTallyDate";
 import { cn } from "@/shared/lib/format/utils";
 
 export interface ReconciledBadgeProps {
@@ -31,14 +32,19 @@ export interface ReconciledBadgeProps {
     reconciledAt: string | null;
     /** Called after a successful save/clear so the parent can refetch. */
     onSaved: () => void;
-    /** yyyy-mm-dd of the latest entry on screen — offered when the editor opens
-     *  so the usual case ("matched to the end") is one click on Save. */
-    lastEntryDate?: string | null;
+    /** yyyy-mm-dd the person has looked up to — the screen's "To" date. Offered
+     *  (never past today) when the editor opens, so the usual case is one click
+     *  on Save. "Reconciled upto" is the day you checked to, not the last entry:
+     *  checked on 7-Dec with nothing since 16-Oct means clean upto 7-Dec. A
+     *  backdated voucher later pulls it back on its own (retreatReconciliation). */
+    checkedUpto?: string | null;
 }
 
-export function ReconciledBadge({ accountId, reconciledThrough, reconciledAt, onSaved, lastEntryDate }: ReconciledBadgeProps) {
-    const suggestion = lastEntryDate && (!reconciledThrough || lastEntryDate > reconciledThrough)
-        ? lastEntryDate
+export function ReconciledBadge({ accountId, reconciledThrough, reconciledAt, onSaved, checkedUpto }: ReconciledBadgeProps) {
+    const today = toIsoDate(new Date());
+    const upto = checkedUpto && checkedUpto > today ? today : checkedUpto;
+    const suggestion = upto && (!reconciledThrough || upto > reconciledThrough)
+        ? upto
         : reconciledThrough ?? "";
     const [open, setOpen] = useState(false);
     const [draft, setDraft] = useState(reconciledThrough ?? "");
