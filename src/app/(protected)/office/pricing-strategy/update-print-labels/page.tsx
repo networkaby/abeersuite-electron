@@ -45,6 +45,7 @@ import type { PricingItem } from "@/modules/pricing-strategy/lib/pricingItem";
 import { type BarcodeBand } from "@/shared/lib/pricing/barcodePrice";
 import { productMatchesSearch } from "@/shared/lib/inventory";
 import { flattenTree, treeLabel, subtreeIds, childrenMap, type TreeNodeRow } from "@/shared/lib/tree";
+import { useMasterCatalog, toMasterNodes } from "@/shared/hooks/useMasterCatalog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
@@ -159,22 +160,12 @@ export default function GeneratePage() {
         .finally(() => setLoading(false)), []);
     useEffect(() => { loadData(); }, [loadData]);
 
-    // Group / Collection masters (with parents) so the filters show the same
-    // "--Name" tree as every other picker, and a parent also matches its children.
-    type Master = TreeNodeRow & { name: string };
-    const [groupMaster, setGroupMaster] = useState<Master[]>([]);
-    const [catMaster, setCatMaster] = useState<Master[]>([]);
-    const loadTrees = useCallback(() => {
-        Promise.all([
-            axios.get<Master[]>("/api/inventory/product-groups"),
-            axios.get<Master[]>("/api/inventory/categories"),
-        ]).then(([g, c]) => {
-            const slim = (l: Master[]) => l.map((m) => ({ id: m.id, name: m.name, parentId: m.parentId ?? null }));
-            setGroupMaster(slim(g.data));
-            setCatMaster(slim(c.data));
-        }).catch(() => { /* filters fall back to the flat list */ });
-    }, []);
-    useEffect(() => { loadTrees(); }, [loadTrees]);
+    // Group / Collection masters (with parents) from the browser's cached master
+    // catalogue, so the filters show the same "--Name" tree as every other
+    // picker, and a parent also matches its children.
+    const { masters } = useMasterCatalog();
+    const groupMaster = useMemo(() => toMasterNodes(masters?.groups), [masters]);
+    const catMaster = useMemo(() => toMasterNodes(masters?.categories), [masters]);
 
     // Product rows, brands and categories behind the label picker are catalogue
     // data; a new SKU should be printable without reloading the screen. Not
@@ -184,7 +175,7 @@ export default function GeneratePage() {
     // the tables narrow the wake-up, so an unrelated sync cycle costs nothing.
     useRealtimeTopics(
         ["catalogue"],
-        () => { loadData(); loadTrees(); },
+        () => { loadData(); },
         true,
         ["InvProduct", "InvProductCode", "InvBrand", "InvCategory", "InvProductGroup"],
     );

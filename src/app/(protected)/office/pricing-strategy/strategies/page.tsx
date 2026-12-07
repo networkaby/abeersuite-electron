@@ -10,7 +10,7 @@
 // preview matches the engine's tax-inclusive sell price.
 //
 // Data is real:
-//   • masters  — /api/inventory/brands | categories | product-groups
+//   • masters  — useMasterCatalog (browser-cached, delta-synced)
 //   • products — /api/pricing-strategy/items (uses resolvedCostPaise for cost)
 //   • points   — GET/PUT /api/pricing-strategy/points (the single org-wide set)
 // Stock / idle-age / movement band points exist in the backend but are not
@@ -54,6 +54,7 @@ import {
     type ConditionProduct,
 } from "@/modules/pricing-strategy/components/MatchConditions";
 import { flattenTree, treeLabel } from "@/shared/lib/tree";
+import { useMasterCatalog, toMasterNodes } from "@/shared/hooks/useMasterCatalog";
 import { useResizable } from "@/shared/hooks/useResizable";
 import { PaginationBar } from "@/shared/components/PaginationBar";
 import type { PricingItem } from "@/modules/pricing-strategy/lib/pricingItem";
@@ -347,9 +348,12 @@ export default function PricingStrategiesPage() {
     const { data: session } = useSession();
     const permissions = (session?.user as { permissions?: string[] } | undefined)?.permissions ?? [];
 
-    const [brands, setBrands] = useState<Master[]>([]);
-    const [categories, setCategories] = useState<Master[]>([]);
-    const [groups, setGroups] = useState<Master[]>([]);
+    // Brands / collections / groups come from the browser's cached master
+    // catalogue (delta-synced, refreshed on any catalogue change).
+    const { masters } = useMasterCatalog();
+    const brands = useMemo<Master[]>(() => toMasterNodes(masters?.brands), [masters]);
+    const categories = useMemo<Master[]>(() => toMasterNodes(masters?.categories), [masters]);
+    const groups = useMemo<Master[]>(() => toMasterNodes(masters?.groups), [masters]);
     const [products, setProducts] = useState<Product[]>([]);
 
     const [base, setBase] = useState("");
@@ -383,17 +387,11 @@ export default function PricingStrategiesPage() {
         let alive = true;
         (async () => {
             try {
-                const [b, c, g, items, pts] = await Promise.all([
-                    axios.get<Master[]>("/api/inventory/brands"),
-                    axios.get<Master[]>("/api/inventory/categories"),
-                    axios.get<Master[]>("/api/inventory/product-groups"),
+                const [items, pts] = await Promise.all([
                     axios.get<PricingItem[]>("/api/pricing-strategy/items"),
                     axios.get<StrategyPoints>("/api/pricing-strategy/points"),
                 ]);
                 if (!alive) return;
-                setBrands(b.data.map((m) => ({ id: m.id, name: m.name })));
-                setCategories(c.data.map((m) => ({ id: m.id, name: m.name, parentId: m.parentId ?? null })));
-                setGroups(g.data.map((m) => ({ id: m.id, name: m.name, parentId: m.parentId ?? null })));
                 setProducts(
                     items.data.map((it) => ({
                         id: it.id,
@@ -429,15 +427,8 @@ export default function PricingStrategiesPage() {
     // once and are replaced only by an explicit Save.
     const reloadCatalogue = useCallback(async () => {
         try {
-            const [b, c, g, items] = await Promise.all([
-                axios.get<Master[]>("/api/inventory/brands"),
-                axios.get<Master[]>("/api/inventory/categories"),
-                axios.get<Master[]>("/api/inventory/product-groups"),
-                axios.get<PricingItem[]>("/api/pricing-strategy/items"),
-            ]);
-            setBrands(b.data.map((m) => ({ id: m.id, name: m.name })));
-            setCategories(c.data.map((m) => ({ id: m.id, name: m.name, parentId: m.parentId ?? null })));
-            setGroups(g.data.map((m) => ({ id: m.id, name: m.name, parentId: m.parentId ?? null })));
+            const { data: itemsData } = await axios.get<PricingItem[]>("/api/pricing-strategy/items");
+            const items = { data: itemsData };
             setProducts(
                 items.data.map((it) => ({
                     id: it.id,

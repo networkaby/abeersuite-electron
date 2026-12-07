@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { readCachedMasters, syncMasters, type Masters } from "@/shared/lib/inventory/masterCatalog";
+import { useMemo } from "react";
+import type { Masters } from "@/shared/lib/inventory/masterCatalog";
+import { useMasterCatalog } from "@/shared/hooks/useMasterCatalog";
 import type { MasterType } from "@/shared/lib/browser/localDb";
-import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { MASTER_PHOTO_KINDS, type MasterPhotoKind } from "../lib/shopPhotos";
 
 export type ShopMasterRow = {
@@ -32,32 +32,12 @@ function toShopMasters(m: Masters): ShopMasters {
 }
 
 /**
- * Brands, groups and categories with their shop image — read from the lookup
- * tables the device already holds (masterCatalog.ts: what is saved shows at once,
- * then only the rows changed since). A catalogue change anywhere (an office edit,
- * this phone's own save) tops it up the same cheap way.
+ * Brands, groups and categories with their shop image — from the shared cached
+ * master catalogue (useMasterCatalog: saved copy at once, then only changed rows,
+ * topped up on any catalogue change).
  */
 export function useShopMasters(): { masters: ShopMasters | null; loading: boolean; refresh: () => Promise<void> } {
-    const [masters, setMasters] = useState<ShopMasters | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    const sync = useCallback(() => syncMasters()
-        .then((synced) => { if (synced) setMasters(toShopMasters(synced)); })
-        .finally(() => setLoading(false)), []);
-    const refresh = useCallback(async () => {
-        setLoading(true);
-        await sync();
-    }, [sync]);
-
-    useEffect(() => {
-        let live = true;
-        // The saved copy only paints an empty screen — never over a fresher sync.
-        void readCachedMasters().then((held) => { if (live && held) setMasters((was) => was ?? toShopMasters(held)); });
-        void sync();   // `loading` already starts true
-        return () => { live = false; };
-    }, [sync]);
-
-    useRealtimeTopics(["catalogue"], () => { void refresh(); });
-
-    return { masters, loading: loading && masters == null, refresh };
+    const { masters, loading, refresh } = useMasterCatalog();
+    const shop = useMemo(() => (masters ? toShopMasters(masters) : null), [masters]);
+    return { masters: shop, loading, refresh };
 }
