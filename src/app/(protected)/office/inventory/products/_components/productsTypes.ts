@@ -140,5 +140,5 @@ export function optLabel(o: Opt | undefined | null): string {
 }
 
 /// Fixed pixel widths of the frozen left columns, used to compute each one's
-/// `left` offset. Must match the w-* classes on the matching <TableHead>.
+/// `left` offset. page.tsx pins these exact widths on the frozen cells.
 export const FROZEN_W = { select: 40, index: 40, sku: 112 } as const;

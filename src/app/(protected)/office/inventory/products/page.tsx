@@ -554,6 +554,9 @@ export default function InventoryProductsPage() {
     const leftName = leftSku + (showCol("sku") ? FROZEN_W.sku : 0);
     const frozenCell = GRID_FROZEN_CELL;
     const frozenHead = GRID_FROZEN_HEAD;
+    // Pin each frozen column to its exact width so the table cannot shrink or
+    // stretch it — otherwise the sticky `left` offsets drift and Name covers Custom.
+    const frozenStyle = (w: number, left: number) => ({ left, width: w, minWidth: w, maxWidth: w });
 
     useEscape(() => router.back());
 
@@ -668,7 +671,7 @@ export default function InventoryProductsPage() {
                             <TableHeader className="sticky top-0 z-20 bg-[color-mix(in_oklab,var(--muted)_75%,var(--background))] [&_th]:bg-[color-mix(in_oklab,var(--muted)_75%,var(--background))] [&_tr]:border-b [&_th]:shadow-[inset_0_-1px_0_var(--border)]">
                                 <TableRow className="hover:bg-inherit">
                                     {isEdit ? (
-                                        <TableHead className={`w-10 ${frozenHead}`} style={{ left: 0 }}>
+                                        <TableHead className={frozenHead} style={frozenStyle(FROZEN_W.select, 0)}>
                                             <Checkbox
                                                 checked={allPageSelected}
                                                 onCheckedChange={toggleAllPage}
@@ -676,8 +679,8 @@ export default function InventoryProductsPage() {
                                             />
                                         </TableHead>
                                     ) : null}
-                                    <TableHead className={`w-10 ${frozenHead}`} style={{ left: leftIndex }}>#</TableHead>
-                                    {showCol("sku") ? <TableHead className={`w-28 ${frozenHead}`} style={{ left: leftSku }}><SortHead field="sku" sort={sort} onSort={cycleSort}>SKU</SortHead></TableHead> : null}
+                                    <TableHead className={frozenHead} style={frozenStyle(FROZEN_W.index, leftIndex)}>#</TableHead>
+                                    {showCol("sku") ? <TableHead className={frozenHead} style={frozenStyle(FROZEN_W.sku, leftSku)}><SortHead field="sku" sort={sort} onSort={cycleSort}>SKU</SortHead></TableHead> : null}
                                     {showCol("name") ? <TableHead className={`min-w-64 ${frozenHead} ${GRID_FROZEN_EDGE}`} style={{ left: leftName }}><SortHead field="name" sort={sort} onSort={cycleSort}>Name</SortHead></TableHead> : null}
                                     {showCol("namePart") ? <TableHead className="min-w-40"><SortHead field="namePart" sort={sort} onSort={cycleSort}>Custom</SortHead></TableHead> : null}
                                     {showCol("category") ? (
@@ -778,7 +781,7 @@ export default function InventoryProductsPage() {
                                                 })}
                                             >
                                                 {isEdit ? (
-                                                    <TableCell className={frozenCell} style={{ left: 0 }}>
+                                                    <TableCell className={frozenCell} style={frozenStyle(FROZEN_W.select, 0)}>
                                                         <Checkbox
                                                             checked={isSelected}
                                                             onCheckedChange={() => toggleRow(r.id)}
@@ -786,8 +789,8 @@ export default function InventoryProductsPage() {
                                                         />
                                                     </TableCell>
                                                 ) : null}
-                                                <TableCell className={`text-muted-foreground text-sm align-top ${frozenCell}`} style={{ left: leftIndex }}>{pageStart + i + 1}</TableCell>
-                                                {showCol("sku") ? <TableCell className={`font-mono text-xs align-top whitespace-nowrap ${frozenCell}`} style={{ left: leftSku }}>{r.sku}</TableCell> : null}
+                                                <TableCell className={`text-muted-foreground text-sm align-top ${frozenCell}`} style={frozenStyle(FROZEN_W.index, leftIndex)}>{pageStart + i + 1}</TableCell>
+                                                {showCol("sku") ? <TableCell className={`font-mono text-xs align-top whitespace-nowrap ${frozenCell}`} style={frozenStyle(FROZEN_W.sku, leftSku)}>{r.sku}</TableCell> : null}
 
                                                 {/* Name */}
                                                 {showCol("name") ? (
