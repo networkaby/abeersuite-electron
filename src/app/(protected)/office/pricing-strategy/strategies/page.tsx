@@ -53,7 +53,8 @@ import {
     type MatchConditionsValue,
     type ConditionProduct,
 } from "@/modules/pricing-strategy/components/MatchConditions";
-import { flattenTree } from "@/shared/lib/tree";
+import { flattenTree, treeLabel } from "@/shared/lib/tree";
+import { useResizable } from "@/shared/hooks/useResizable";
 import { PaginationBar } from "@/shared/components/PaginationBar";
 import type { PricingItem } from "@/modules/pricing-strategy/lib/pricingItem";
 import type { StrategyPoints } from "@/shared/lib/schemas/pricingSchemas";
@@ -241,15 +242,10 @@ function PointSection({
                     ) : null}
                     {shown.map((r) => (
                         <div key={r.key} className="flex items-center justify-between gap-2 py-1.5 pl-3 pr-3">
-                            {/* Same "--Name" depth marks as the category pickers;
-                                long names wrap to two lines, full name on hover. */}
-                            <span className={`line-clamp-2 min-w-0 break-words text-sm ${r.depth === 0 ? "font-medium" : ""}`} title={r.label}>
-                                {r.depth > 0 ? (
-                                    <span className="select-none text-muted-foreground/70" aria-hidden>
-                                        {depthDashes(r.depth)}
-                                    </span>
-                                ) : null}
-                                {r.label}
+                            {/* "--Name" from the shared tree label, same as every
+                                picker; the full name always shows, wrapping if long. */}
+                            <span className={`min-w-0 break-words text-sm ${r.depth === 0 ? "font-medium" : ""}`}>
+                                {treeLabel({ name: r.label, depth: r.depth })}
                             </span>
                             <div className="flex shrink-0 items-center gap-1">
                                 <Input
@@ -278,8 +274,6 @@ const flatRows = (list: Master[]): Row[] =>
 const treeRows = (list: Master[]): Row[] =>
     flattenTree(list).map((m) => ({ key: String(m.id), label: m.name, depth: m.depth }));
 
-/** Depth marks like the category pickers: depth 1 → "-", depth 2 → "--", … */
-const depthDashes = (depth: number): string => "-".repeat(depth);
 
 // ── Breakdown cell ───────────────────────────────────────────────────────────
 
@@ -343,6 +337,12 @@ function RangeRow({
 export default function PricingStrategiesPage() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const pane = useResizable({
+        storageKey: "pricing-strategy:points-pane-width",
+        defaultWidth: 280,
+        minWidth: 220,
+        maxWidth: 640,
+    });
 
     const { data: session } = useSession();
     const permissions = (session?.user as { permissions?: string[] } | undefined)?.permissions ?? [];
@@ -638,12 +638,13 @@ export default function PricingStrategiesPage() {
     }
 
     return (
-        <div className="flex h-full flex-col px-2 pt-2 pb-1">
+        <div className="flex h-full flex-col px-2 pt-2 pb-1"
+            style={{ "--points-pane": `${pane.width}px` } as React.CSSProperties}>
             {/* <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,360px)_1fr] lg:grid-rows-[minmax(0,1fr)]"> */}
             {/* Preview track is minmax(0,1fr), NOT 1fr: a bare 1fr keeps
                 min-width:auto, so the track grows to the table's min-width instead
                 of letting the table scroll sideways inside it. */}
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[var(--points-pane)_8px_minmax(0,1fr)] lg:gap-1 lg:grid-rows-[minmax(0,1fr)]">
                 {/* ── Point editors ── */}
                 <div className="space-y-3 overflow-y-auto pb-2 lg:min-h-0">
                     <div className="flex items-center gap-2">
@@ -686,6 +687,16 @@ export default function PricingStrategiesPage() {
                         relevantKeys={relevant.group}
                         onChange={(k, v) => setGroupPts((s) => ({ ...s, [k]: v }))} />
                 </div>
+
+                {/* Drag handle — the points pane is resizable, width remembered. */}
+                <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    onMouseDown={pane.onMouseDown}
+                    onMouseEnter={pane.onHandleMouseEnter}
+                    onMouseLeave={pane.onHandleMouseLeave}
+                    className={`hidden cursor-col-resize rounded-full transition-colors lg:block ${pane.isDragging || pane.dragReady ? "bg-primary/40" : "hover:bg-border"}`}
+                />
 
                 {/* ── Live preview ── */}
                 {/* min-w-0 for the same reason as the track above — without it this
