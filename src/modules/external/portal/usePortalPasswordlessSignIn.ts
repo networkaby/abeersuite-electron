@@ -1,7 +1,7 @@
 "use client";
 
 import { signIn } from "next-auth/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { OtpChannel } from "@/shared/lib/auth/portalPasswordless";
 
 /**
@@ -26,13 +26,18 @@ export type OnboardDraft = {
 
 const GENERIC_FAIL = "Could not sign you in. Please try again.";
 
-export function usePortalPasswordlessSignIn(onSignedIn: () => void) {
+/** What the caller learns on success — for the sign-in / sign-up analytics event. */
+export type PasswordlessSignedIn = { isNew: boolean; channel: OtpChannel };
+
+export function usePortalPasswordlessSignIn(onSignedIn: (info: PasswordlessSignedIn) => void) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [onboard, setOnboard] = useState<OnboardDraft | null>(null);
+    const lastChannel = useRef<OtpChannel>("mobile");
 
     /** Exchange a verified token for a session, or ask for onboarding. */
     const submitToken = async (token: string, channel: OtpChannel, identity: string) => {
+        lastChannel.current = channel;
         setBusy(true);
         setError("");
         try {
@@ -79,6 +84,9 @@ export function usePortalPasswordlessSignIn(onSignedIn: () => void) {
     };
 
     async function finishSignIn(token: string, name?: string, extraContact?: string) {
+        // A name is passed only from onboarding — the account is being created now.
+        const isNew = name !== undefined;
+        const channel = onboard?.channel ?? lastChannel.current;
         const res = await signIn("credentials-portal-passwordless", {
             token,
             name: name ?? "",
@@ -90,7 +98,7 @@ export function usePortalPasswordlessSignIn(onSignedIn: () => void) {
             return;
         }
         setOnboard(null);
-        onSignedIn();
+        onSignedIn({ isNew, channel });
     }
 
     const cancelOnboard = () => {

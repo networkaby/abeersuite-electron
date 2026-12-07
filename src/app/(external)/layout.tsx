@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import ExternalRootShell from "@/modules/external/ExternalRootShell";
+import StorefrontTracking from "@/modules/external/shop/StorefrontTracking";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { SHOP_APP_MANIFEST, SHOP_APP_THEME } from "@/shared/lib/device/shopApp";
 
@@ -27,5 +28,12 @@ export const viewport: Viewport = {
 };
 
 export default function ExternalLayout({ children }: { children: React.ReactNode }) {
-    return <ExternalRootShell>{children}</ExternalRootShell>;
+    return (
+        <>
+            <ExternalRootShell>{children}</ExternalRootShell>
+            {/* Settings → Tracking Codes on every customer page — store, shop, legal,
+                sign-in, /app and portal (never office or staff, which sit outside this group). */}
+            <StorefrontTracking />
+        </>
+    );
 }

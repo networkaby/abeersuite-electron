@@ -1,22 +1,40 @@
 import Script from "next/script";
 import { loadTrackingCodes } from "@/shared/lib/shop/trackingCodes.server";
-import { SHOP_NATIVE_UA } from "@/shared/lib/device/shopApp";
+import { SHOP_APP_PLAY_URL, SHOP_NATIVE_UA } from "@/shared/lib/device/shopApp";
+import { FIRST_OPEN_KEY, GA_USER_KEY } from "@/shared/lib/shop/trackingCodes";
 import CustomTrackingHtml from "./CustomTrackingHtml";
 
 /**
- * `customer_channel` = "app" inside the customer app's WebView (its user agent
- * carries SHOP_NATIVE_UA), else "website". Worked out in the browser, not from
- * a prop, because gateway returns land the app on website pages (/shop/order/…)
- * and the shop pages stay cached.
+ * `cc` = customer_channel: "app" inside the customer app's WebView (its user
+ * agent carries SHOP_NATIVE_UA), else "website". Worked out in the browser, not
+ * from a prop, because gateway returns land the app on website pages
+ * (/shop/order/…) and the shop pages stay cached.
+ * `uid` = the signed-in customer's number, remembered at sign-in
+ * (rememberTrackedUser) — GA4's User ID, so one person on app and website is
+ * one user. Never a name, phone or email.
  */
-const CHANNEL_JS = `var cc=navigator.userAgent.indexOf('${SHOP_NATIVE_UA}')>-1?'app':'website';`;
+const CONTEXT_JS = `var cc=navigator.userAgent.indexOf('${SHOP_NATIVE_UA}')>-1?'app':'website';var uid=null;try{uid=localStorage.getItem('${GA_USER_KEY}')}catch(e){}`;
 
 /**
- * Settings → Tracking Codes, on the shop pages (StorefrontChrome) and the
- * customer app's screens (m-shop-app layout). Every GA4 hit carries
+ * Sent from the inline GA4 script itself, so nothing waits on React:
+ * - `app_first_open` — the first time the app opens on this phone (stored
+ *   flag), with the app build from the user agent (`NSShopApp/<build>`).
+ *   Installs and uninstalls themselves are counted by Google Play Console.
+ * - `app_install_click` — any "Get it on Google Play" link for our app, with
+ *   the page it was on. One click listener covers the banner, footer and /app.
+ */
+const ga4EventsJs = () =>
+    `if(cc==='app'){try{if(!localStorage.getItem('${FIRST_OPEN_KEY}')){var u=navigator.userAgent,i=u.indexOf('${SHOP_NATIVE_UA}/'),b=i>-1?parseInt(u.slice(i+${SHOP_NATIVE_UA.length + 1}),10):NaN;gtag('event','app_first_open',{app_build:isNaN(b)?'unknown':String(b)});localStorage.setItem('${FIRST_OPEN_KEY}','1')}}catch(e){}}` +
+    `document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href*="${SHOP_APP_PLAY_URL}"]'):null;if(a)gtag('event','app_install_click',{link_page:location.pathname})},true);`;
+
+/**
+ * Settings → Tracking Codes, on every customer page: the (external) layout
+ * (store, shop, legal, sign-in, /app, portal) and the customer app's screens
+ * (m-shop-app layout) — never office, staff or a counter. Every GA4 hit carries
  * `customer_channel` (event parameter + user property) and Tag Manager gets it
  * in the dataLayer, so App vs Website is one dimension in GA4 (Admin → Custom
- * definitions → `customer_channel`). The ids
+ * definitions → `customer_channel`). Sign-in, sign-up and purchase events come
+ * from trackingCodes.ts. The ids
  * are already checked against TRACKING_ID_PATTERNS by normalizeTrackingCodes, so
  * putting them inside inline script is safe. Codes are cached
  * (loadTrackingCodes), so this adds no DB read per visit.
@@ -35,13 +53,13 @@ export default async function StorefrontTracking() {
                 <>
                     <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga4}`} strategy="afterInteractive" />
                     <Script id="tc-ga4" strategy="afterInteractive">
-                        {`${CHANNEL_JS}window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('set','user_properties',{customer_channel:cc});gtag('config','${ga4}',{customer_channel:cc});`}
+                        {`${CONTEXT_JS}window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('set','user_properties',{customer_channel:cc});gtag('config','${ga4}',uid?{customer_channel:cc,user_id:uid}:{customer_channel:cc});${ga4EventsJs()}`}
                     </Script>
                 </>
             )}
             {gtm && (
                 <Script id="tc-gtm" strategy="afterInteractive">
-                    {`${CHANNEL_JS}(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({customer_channel:cc});w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtm}');`}
+                    {`${CONTEXT_JS}(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push(uid?{customer_channel:cc,user_id:uid}:{customer_channel:cc});w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtm}');`}
                 </Script>
             )}
             {gtm && (

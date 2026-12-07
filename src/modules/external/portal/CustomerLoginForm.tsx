@@ -4,7 +4,7 @@ import { signIn } from "next-auth/react";
 import { isSafeLandingPage } from "@/shared/lib/appModeCore";
 import Image from "next/image";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { FileText, KeyRound, MessageSquareLock, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import PortalOtpLoginForm, { type OtpStep } from "@/modules/external/portal/Port
 import { usePortalPasswordlessSignIn } from "@/modules/external/portal/usePortalPasswordlessSignIn";
 import { canSignInWithGoogle, signInWithGoogle } from "@/shared/lib/auth/portalPasswordless";
 import { HERO_SLIDES } from "@/shared/lib/shop/storeContent";
+import { trackSignIn, type SignInMethod } from "@/shared/lib/shop/trackingCodes";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { isShopNativeUserAgent, SHOP_NATIVE_HOME } from "@/shared/lib/device/shopApp";
 import { noSubscribe } from "@/modules/mobile/components/installPlace";
@@ -94,8 +95,14 @@ export default function CustomerLoginForm({ app = false }: { app?: boolean }) {
     const goToPortal = () => {
         window.location.assign(callbackUrl);
     };
+    // Google hands its token to the same passwordless path as an email OTP, so
+    // remember which button started it for the analytics `method`.
+    const viaGoogle = useRef(false);
 
-    const passwordless = usePortalPasswordlessSignIn(goToPortal);
+    const passwordless = usePortalPasswordlessSignIn(({ isNew, channel }) => {
+        const method: SignInMethod = viaGoogle.current ? "google" : channel === "email" ? "otp_email" : "otp_mobile";
+        void trackSignIn(method, isNew, goToPortal);
+    });
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -112,7 +119,7 @@ export default function CustomerLoginForm({ app = false }: { app?: boolean }) {
             setPwError("Invalid mobile/email or password");
             setLoading(false);
         } else {
-            goToPortal();
+            void trackSignIn("password", false, goToPortal);
         }
     };
 
@@ -120,6 +127,7 @@ export default function CustomerLoginForm({ app = false }: { app?: boolean }) {
         passwordless.setError("");
         try {
             const idToken = await signInWithGoogle();
+            viaGoogle.current = true;
             await passwordless.submitToken(idToken, "email", "your Google account");
         } catch (e) {
             passwordless.setError(
@@ -197,7 +205,10 @@ export default function CustomerLoginForm({ app = false }: { app?: boolean }) {
 
                             {method === "otp" ? (
                                 <PortalOtpLoginForm
-                                    onVerified={passwordless.submitToken}
+                                    onVerified={(token, channel, identity) => {
+                                        viaGoogle.current = false;
+                                        return passwordless.submitToken(token, channel, identity);
+                                    }}
                                     busy={passwordless.busy}
                                     submitError={passwordless.error}
                                     initialStep={previewStep}

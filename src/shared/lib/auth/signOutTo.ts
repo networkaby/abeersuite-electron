@@ -1,4 +1,5 @@
 import { signOut } from "next-auth/react";
+import { forgetTrackedUser } from "@/shared/lib/shop/trackingCodes";
 
 /**
  * Did the person themselves end this session?
@@ -83,6 +84,8 @@ if (typeof window !== "undefined" && typeof BroadcastChannel !== "undefined") {
  */
 export async function signOutTo(path: string, notice: string | null = null): Promise<void> {
     markDeliberateSignOut(notice);
+    // GA4's User ID belongs to this person — the next one on this device starts fresh.
+    forgetTrackedUser();
     await signOut({ redirect: false });
     window.location.assign(path);
 }
