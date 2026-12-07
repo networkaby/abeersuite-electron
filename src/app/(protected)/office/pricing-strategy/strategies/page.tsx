@@ -240,17 +240,16 @@ function PointSection({
                         </div>
                     ) : null}
                     {shown.map((r) => (
-                        <div key={r.key} className="flex items-center justify-between gap-3 py-1.5 pr-3"
-                            style={{ paddingLeft: 12 + r.depth * 14 }}>
-                            <span className="flex min-w-0 items-baseline gap-1.5 text-sm">
+                        <div key={r.key} className="flex items-center justify-between gap-2 py-1.5 pl-3 pr-3">
+                            {/* Same "--Name" depth marks as the category pickers;
+                                long names wrap to two lines, full name on hover. */}
+                            <span className={`line-clamp-2 min-w-0 break-words text-sm ${r.depth === 0 ? "font-medium" : ""}`} title={r.label}>
                                 {r.depth > 0 ? (
-                                    <span className="select-none font-mono text-[10px] leading-none text-muted-foreground/60" aria-hidden>
-                                        {depthBullets(r.depth)}
+                                    <span className="select-none text-muted-foreground/70" aria-hidden>
+                                        {depthDashes(r.depth)}
                                     </span>
                                 ) : null}
-                                {/* The panel is narrow, so long names truncate — the
-                                    title carries the full one on hover. */}
-                                <span className="truncate" title={r.label}>{r.label}</span>
+                                {r.label}
                             </span>
                             <div className="flex shrink-0 items-center gap-1">
                                 <Input
@@ -279,8 +278,8 @@ const flatRows = (list: Master[]): Row[] =>
 const treeRows = (list: Master[]): Row[] =>
     flattenTree(list).map((m) => ({ key: String(m.id), label: m.name, depth: m.depth }));
 
-/** Depth bullets: depth 1 → "•", depth 2 → "• •", … (empty for parents). */
-const depthBullets = (depth: number): string => Array(depth).fill("•").join(" ");
+/** Depth marks like the category pickers: depth 1 → "-", depth 2 → "--", … */
+const depthDashes = (depth: number): string => "-".repeat(depth);
 
 // ── Breakdown cell ───────────────────────────────────────────────────────────
 
@@ -644,7 +643,7 @@ export default function PricingStrategiesPage() {
             {/* Preview track is minmax(0,1fr), NOT 1fr: a bare 1fr keeps
                 min-width:auto, so the track grows to the table's min-width instead
                 of letting the table scroll sideways inside it. */}
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(200px,250px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
                 {/* ── Point editors ── */}
                 <div className="space-y-3 overflow-y-auto pb-2 lg:min-h-0">
                     <div className="flex items-center gap-2">
