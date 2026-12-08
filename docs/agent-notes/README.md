@@ -127,4 +127,5 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [In-app chat = Message channel APP](project_app_chat_channel.md) — portal + shop app "Chat with us", keyed by phone, no table; app replies push only, never WhatsApp fallback (2026-12-04).
 - [Shop ads: Claude API + version check](project_shop_ads_agent_api.md) — SHOP_ADS key, Draft/Live, own ads only; every storefrontAdsJson write goes through changeShopAds (2026-12-06).
 - [GA4: App vs Website](project_ga4_app_vs_website.md) — Firebase property abeersuite-4f676, id G-5JTPF5PTKH; split reports by the "Customer channel" dimension; login/sign_up/app_first_open events + User ID; installs from Play Console (2026-12-07).
+- [Post platform delete untested](project_post_platform_delete_untested.md) — FB/IG/Google take-down built 2026-12-08, only by-hand path tested; owner tests on live after release.
 - [Blog is a Campaigns channel](project_blog_channel_sanity.md) — BLOG channel + "From a blog post" since 2026-12-07; publishing tested OK 2026-12-07; www Studio host registered same day.
