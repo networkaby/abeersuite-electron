@@ -70,7 +70,7 @@ export async function jobWaiting(inp: WaitingInputs): Promise<Record<string, Job
     out.campaigns = {
         count: dueCamp.length,
         summary: dueCamp.length ? `${plural(dueCamp.length, "campaign")} due now` : sched.length ? `${plural(sched.length, "campaign")} scheduled, none due yet` : "No scheduled campaigns",
-        items: sched.slice(0, MAX_ITEMS).map((c) => ({ label: c.title, detail: c.name, at: iso(c.scheduledAt!), href: c.channel === "WHATSAPP" ? "/office/campaigns/whatsapp" : "/office/campaigns" })),
+        items: sched.slice(0, MAX_ITEMS).map((c) => ({ label: c.title, detail: c.name, at: iso(c.scheduledAt!), href: c.channel === "WHATSAPP" ? "/office/campaigns/whatsapp" : c.channel === "EMAIL" ? "/office/campaigns/newsletter" : "/office/campaigns" })),
     };
 
     // Due reminders: the preview the job itself uses.

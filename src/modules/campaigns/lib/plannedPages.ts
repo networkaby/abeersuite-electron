@@ -23,23 +23,6 @@ export const PLANNED_PAGES: Record<string, { title: string; description: string;
             ] },
         ],
     },
-    newsletter: {
-        title: "Newsletter",
-        description: "Email to customers who asked for offers — blocks for products, coupon, posts and a button.",
-        sections: [
-            { heading: "Blocks", rows: [
-                { title: "Heading + text" },
-                { title: "Products", sub: "Photo, name, price, link — picked from the shop" },
-                { title: "Coupon", sub: "From Retention → Coupons" },
-                { title: "This week's posts" },
-                { title: "Button", sub: "Link to a shop page" },
-            ] },
-            { heading: "Sent", rows: [
-                { title: "Weekly offers — October", sub: "[#] subscribers", right: "[open rate]" },
-                { title: "Diwali deals", sub: "Draft", right: "—" },
-            ] },
-        ],
-    },
     automations: {
         title: "Automations",
         description: "Messages that send by themselves on any channel when something happens.",

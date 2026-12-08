@@ -5,6 +5,7 @@ import { runFacebookPosts } from "@/modules/campaigns/lib/facebookPosts";
 import { runInstagramPosts } from "@/modules/campaigns/lib/instagram";
 import { runPostReminders } from "@/modules/campaigns/lib/postReminders";
 import { runScheduledCampaigns } from "@/modules/campaigns/lib/sendCampaign";
+import { runNewsletters } from "@/modules/campaigns/lib/newsletterServer";
 import { runGooglePosts } from "@/modules/campaigns/lib/googlePosts";
 import { runBlogPosts } from "@/modules/campaigns/lib/blogPosts";
 import { syncGoogleReviews } from "@/modules/reviews/lib/googleReviews";
@@ -71,7 +72,7 @@ export async function GET(req: Request) {
         out.blogPosts = { error: (e as Error)?.message ?? String(e) };
     }
 
-    const jobs = { googleReviews: syncGoogleReviews, dueReminders: runDueReminders, emailReminders: runEmailReminders, postReminders: runPostReminders, campaigns: runScheduledCampaigns, statusAutoMoves: () => runStatusAutoMoves(), counterQueue: runCounterQueue, recurringTasks: runTaskRecurrences };
+    const jobs = { googleReviews: syncGoogleReviews, dueReminders: runDueReminders, emailReminders: runEmailReminders, postReminders: runPostReminders, campaigns: runScheduledCampaigns, newsletters: runNewsletters, statusAutoMoves: () => runStatusAutoMoves(), counterQueue: runCounterQueue, recurringTasks: runTaskRecurrences };
     const settled = await Promise.allSettled(Object.entries(jobs).map(([name, run]) => recordJobRun<unknown>(name, run)));
     Object.keys(jobs).forEach((name, i) => {
         const r = settled[i];

@@ -3,7 +3,7 @@ import { handleApiError } from "@/shared/lib/api";
 import { productPath } from "@/shared/lib/shop/productPublic";
 import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
 import type { PostProduct } from "@/modules/campaigns/lib/post";
-import { requirePostsPage } from "@/modules/campaigns/lib/campaignAccess";
+import { requireProductPickRead } from "@/modules/campaigns/lib/campaignAccess";
 
 /**
  * GET /api/campaigns/posts/products — the products a post can start from: what
@@ -24,7 +24,7 @@ function blurb(description: string | null): string | null {
 }
 
 export async function GET() {
-    const { response } = await requirePostsPage();
+    const { response } = await requireProductPickRead();
     if (response) return response;
 
     try {

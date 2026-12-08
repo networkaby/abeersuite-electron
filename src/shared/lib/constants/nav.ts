@@ -725,7 +725,7 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             // Was "Campaigns" (renamed 2026-12-08); sidebarKey keeps everyone's tick.
             { label: "App Notifications", icon: Smartphone, href: "/office/campaigns", sidebarKey: "campaigns" },
             { label: "WhatsApp Broadcast", icon: RadioTower, href: "/office/campaigns/whatsapp" },
-            { label: "Newsletter", icon: Newspaper, href: "/office/campaigns/newsletter", disabled: true },
+            { label: "Newsletter", icon: Newspaper, href: "/office/campaigns/newsletter" },
             { label: "Automations", icon: Zap, href: "/office/campaigns/automations", disabled: true },
             // sidebarKey keeps the old ui:sidebar:campaigns:segments grants.
             { label: "Audiences", sidebarKey: "segments", icon: UsersRound, href: "/office/campaigns/audiences" },

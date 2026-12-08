@@ -40,6 +40,7 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
     { key: "blogPosts", label: "Blog posts", does: "Posts that are due go to the blog.", module: "Campaigns", by: BY_COMMS, schedule: OFFICE30, href: "/office/campaigns/posts" },
     { key: "postReminders", label: "Post reminders", does: "Staff get a reminder for posts shared by hand.", module: "Campaigns", by: BY_COMMS, schedule: OFFICE30, href: "/office/campaigns/posts" },
     { key: "campaigns", label: "Scheduled broadcasts", does: "App notifications and WhatsApp broadcasts whose time has come go out.", module: "Campaigns", by: BY_COMMS, schedule: OFFICE30, href: "/office/campaigns" },
+    { key: "newsletters", label: "Newsletters", does: "Scheduled newsletters start, and sending ones get today's share of emails (daily cap).", module: "Campaigns", by: BY_COMMS, schedule: OFFICE30, href: "/office/campaigns/newsletter" },
     { key: "dueReminders", label: "Due reminders", does: "WhatsApp reminders to customers with dues.", module: "CRM", by: BY_COMMS, schedule: OFFICE30, href: "/office/crm/due-reminders" },
     { key: "emailReminders", label: "Email reminders", does: "Abandoned-cart and payment-pending emails.", module: "Shop", by: BY_COMMS, schedule: OFFICE30 },
     { key: "counterQueue", label: "Counter queue", does: "App notifications and emails queued by the counters go out.", module: "POS", by: BY_COMMS, schedule: OFFICE30 },

@@ -71,3 +71,14 @@ export const requireAudiencesRead = () =>
 
 /** WhatsApp Broadcast: its own sidebar tick (sending also needs campaigns:send). */
 export const requireWaBroadcastPage = () => requireAnyPermission(sidebarChildPermissionId("campaigns", "whatsapp-broadcast"));
+
+/** Newsletter: its own sidebar tick (sending also needs campaigns:send). */
+export const requireNewsletterPage = () => requireAnyPermission(sidebarChildPermissionId("campaigns", "newsletter"));
+
+/** The shop product list for pickers: posts (Compose / Calendar) and the Newsletter's product cards. */
+export const requireProductPickRead = () =>
+    requireAnyPermission(
+        sidebarChildPermissionId("campaigns", "compose"),
+        sidebarChildPermissionId("campaigns", "social-media-calendar"),
+        sidebarChildPermissionId("campaigns", "newsletter"),
+    );

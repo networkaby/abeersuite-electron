@@ -29,6 +29,8 @@ model Campaign {
   audienceId     Int?
   /// WHATSAPP only: leave out customers who get app notifications (send those free on the app).
   skipAppUsers   Boolean   @default(false)
+  /// EMAIL (Newsletter) only: shop products shown as cards under the text, in order.
+  productIds     Int[]     @default([])
   status      String    @default("DRAFT")
   sentAt      DateTime?
   scheduledAt DateTime?

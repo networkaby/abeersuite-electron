@@ -31,3 +31,14 @@ export const WA_MARKETING_RATE_RUPEES = 0.88;
 
 /** WhatsApp Broadcast: customers messaged at once — keeps Meta's rate limit and the DB gentle. */
 export const WA_BROADCAST_BATCH = 10;
+
+/** Newsletter: emails sent per day, all newsletters together. Resend's free
+ *  plan allows 100 a day for every mail we send, so this leaves room for bills,
+ *  OTP and reminders (owner, 2026-12-08: Resend free for now, SES later). */
+export const NEWSLETTER_DAILY_CAP = 80;
+
+/** Newsletter: pause between two emails, ms — one at a time keeps Resend's rate limit (2 a second on free). */
+export const NEWSLETTER_GAP_MS = 600;
+
+/** Newsletter: product cards one newsletter may carry. */
+export const NEWSLETTER_MAX_PRODUCTS = 6;

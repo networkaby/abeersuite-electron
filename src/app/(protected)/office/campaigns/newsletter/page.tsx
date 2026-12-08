@@ -1,10 +1,7 @@
-import { Newspaper } from "lucide-react";
-import PlannedPage from "@/modules/campaigns/components/PlannedPage";
-import { PLANNED_PAGES } from "@/modules/campaigns/lib/plannedPages";
+import NewsletterClient from "@/modules/campaigns/components/NewsletterClient";
 
-const page = PLANNED_PAGES.newsletter;
-export const metadata = { title: page.title };
+export const metadata = { title: "Newsletter" };
 
 export default function CampaignsNewsletterPage() {
-    return <PlannedPage icon={Newspaper} {...page} />;
+    return <NewsletterClient />;
 }
