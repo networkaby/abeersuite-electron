@@ -26,8 +26,31 @@ import { z } from "zod";
  * - customerGroupIds: the customer's group (Person.customerGroupId).
  * - pincodes: any saved delivery address with one of these pin codes.
  * - reach: has the app with notifications on / a phone (WhatsApp) / an email.
+ *
+ * Profile (CRM): lifecycle stage, tags (any), owner seat, "No discount" flag,
+ * business (GSTIN) or individual, works at a company, added in N days, missing
+ * phone / email / address.
+ * Buying: bought via channel / brand (inside `bought`), bill count, first
+ * purchase in N days, warranty ending in N days, amount due ≥ ₹, loyalty points
+ * ≥, used a coupon, owns a gift card, items waiting in the shop cart.
+ * Service (tickets): repair (open / in N days), CRM deal (open / won / lost),
+ * help-desk request (outcome), has a device with us, open follow-up.
+ * Talking: WhatsApp in / out in N days, open chat, called us, app / website
+ * account, tapped a push notification. Messages and calls are kept by phone,
+ * matched to customers by the 10-digit phone key.
  */
 const days = z.number().int().min(1).max(3650).nullable().default(null);
+
+export const LIFECYCLE_STAGES = ["LEAD", "PROSPECT", "CUSTOMER", "INACTIVE"] as const;
+export const HELP_OUTCOMES = ["NOT_FEASIBLE", "CUSTOMER_DECLINED", "RESOLVED_INFO", "CONVERTED_TO_SERVICE", "CONVERTED_TO_SALE"] as const;
+export const HELP_OUTCOME_LABELS: Record<(typeof HELP_OUTCOMES)[number], string> = {
+    NOT_FEASIBLE: "Not feasible",
+    CUSTOMER_DECLINED: "Customer declined",
+    RESOLVED_INFO: "Info given",
+    CONVERTED_TO_SERVICE: "Became a repair",
+    CONVERTED_TO_SALE: "Became a sale",
+};
+export const CHANNEL_LABELS = { POS: "Counter", SALE: "Office", ONLINE_INVOICE: "Online" } as const;
 
 export const audienceRulesSchema = z.object({
     segments: z.array(z.string().min(1)).max(50).default([]),
@@ -36,6 +59,9 @@ export const audienceRulesSchema = z.object({
             days,
             skus: z.array(z.string().trim().min(1)).max(200).default([]),
             categoryIds: z.array(z.number().int()).max(200).default([]),
+            brandIds: z.array(z.number().int()).max(200).default([]),
+            /** Voucher types: POS (counter), SALE (office), ONLINE_INVOICE (online). Empty = all. */
+            channels: z.array(z.enum(["POS", "SALE", "ONLINE_INVOICE"])).default([]),
         })
         .nullable()
         .default(null),
@@ -57,6 +83,45 @@ export const audienceRulesSchema = z.object({
             email: z.boolean().default(false),
         })
         .default({ push: false, phone: false, email: false }),
+
+    // ── Profile (CRM) ──
+    lifecycle: z.array(z.enum(LIFECYCLE_STAGES)).default([]),
+    tags: z.array(z.string().trim().min(1)).max(50).default([]),
+    ownerPositionIds: z.array(z.string().min(1)).max(50).default([]),
+    noDiscount: z.boolean().default(false),
+    partyType: z.enum(["BUSINESS", "INDIVIDUAL"]).nullable().default(null),
+    atCompany: z.boolean().default(false),
+    addedDays: days,
+    missing: z
+        .object({ phone: z.boolean().default(false), email: z.boolean().default(false), address: z.boolean().default(false) })
+        .default({ phone: false, email: false, address: false }),
+
+    // ── Buying ──
+    bills: z
+        .object({ days, min: z.number().int().min(0).nullable().default(null), max: z.number().int().min(0).nullable().default(null) })
+        .nullable()
+        .default(null),
+    firstBoughtDays: days,
+    warrantyEndsDays: days,
+    dueMin: z.number().min(0).nullable().default(null),
+    pointsMin: z.number().int().min(0).nullable().default(null),
+    coupon: z.object({ days }).nullable().default(null),
+    giftCard: z.boolean().default(false),
+    cartWaiting: z.boolean().default(false),
+
+    // ── Service (tickets) ──
+    repair: z.object({ open: z.boolean().default(false), days }).nullable().default(null),
+    deal: z.object({ state: z.enum(["ANY", "OPEN", "WON", "LOST"]).default("ANY"), days }).nullable().default(null),
+    help: z.object({ outcomes: z.array(z.enum(HELP_OUTCOMES)).default([]), days }).nullable().default(null),
+    hasDevice: z.boolean().default(false),
+    followUp: z.boolean().default(false),
+
+    // ── Talking to us ──
+    whatsapp: z.object({ direction: z.enum(["ANY", "IN", "OUT"]).default("ANY"), days }).nullable().default(null),
+    openChat: z.boolean().default(false),
+    called: z.object({ days }).nullable().default(null),
+    appAccount: z.boolean().default(false),
+    pushTapped: z.object({ days }).nullable().default(null),
 });
 
 export type AudienceRules = z.infer<typeof audienceRulesSchema>;
@@ -84,7 +149,13 @@ export function parseRules(json: unknown): AudienceRules {
 /** One line in plain words, for lists and the Broadcast picker. */
 export function describeRules(
     r: AudienceRules,
-    names?: { categories?: Map<number, string>; groups?: Map<number, string>; segments?: Map<string, string> },
+    names?: {
+        categories?: Map<number, string>;
+        groups?: Map<number, string>;
+        segments?: Map<string, string>;
+        brands?: Map<number, string>;
+        positions?: Map<string, string>;
+    },
 ): string {
     const parts: string[] = [];
     const within = (d: number | null) => (d ? ` in last ${d} days` : "");
@@ -93,8 +164,10 @@ export function describeRules(
         const what = [
             ...r.bought.skus.map((s) => `SKU ${s}`),
             ...r.bought.categoryIds.map((id) => names?.categories?.get(id) ?? `category #${id}`),
+            ...r.bought.brandIds.map((id) => names?.brands?.get(id) ?? `brand #${id}`),
         ];
-        parts.push(`Bought ${what.length ? what.join(" / ") : "anything"}${within(r.bought.days)}`);
+        const via = r.bought.channels.length ? ` (${r.bought.channels.map((c) => CHANNEL_LABELS[c]).join(" / ")})` : "";
+        parts.push(`Bought ${what.length ? what.join(" / ") : "anything"}${via}${within(r.bought.days)}`);
     }
     if (r.notBought) parts.push(r.notBought.days ? `Nothing bought in last ${r.notBought.days} days` : "Never bought");
     if (r.spent && (r.spent.min != null || r.spent.max != null)) {
@@ -106,5 +179,39 @@ export function describeRules(
     if (r.pincodes.length) parts.push(`Pin ${r.pincodes.join(" / ")}`);
     const reach = [r.reach.push && "app notifications on", r.reach.phone && "phone", r.reach.email && "email"].filter(Boolean);
     if (reach.length) parts.push(`Has ${reach.join(" + ")}`);
+
+    if (r.lifecycle.length) parts.push(`Stage ${r.lifecycle.map((x) => x.toLowerCase()).join(" / ")}`);
+    if (r.tags.length) parts.push(`Tag ${r.tags.join(" / ")}`);
+    if (r.ownerPositionIds.length) parts.push(`Owner ${r.ownerPositionIds.map((id) => names?.positions?.get(id) ?? id).join(" / ")}`);
+    if (r.noDiscount) parts.push("No-discount flag");
+    if (r.partyType) parts.push(r.partyType === "BUSINESS" ? "Business (GSTIN)" : "Individual");
+    if (r.atCompany) parts.push("Works at a company");
+    if (r.addedDays) parts.push(`Added in last ${r.addedDays} days`);
+    const missing = [r.missing.phone && "phone", r.missing.email && "email", r.missing.address && "address"].filter(Boolean);
+    if (missing.length) parts.push(`No ${missing.join(" / ")}`);
+
+    if (r.bills && (r.bills.min != null || r.bills.max != null)) {
+        const { min, max } = r.bills;
+        parts.push(`${min != null && max != null ? `${min}–${max}` : min != null ? `${min}+` : `up to ${max}`} bills${within(r.bills.days)}`);
+    }
+    if (r.firstBoughtDays) parts.push(`First bought in last ${r.firstBoughtDays} days`);
+    if (r.warrantyEndsDays) parts.push(`Warranty ends in ${r.warrantyEndsDays} days`);
+    if (r.dueMin != null) parts.push(`Due ₹${r.dueMin}+`);
+    if (r.pointsMin != null) parts.push(`${r.pointsMin}+ points`);
+    if (r.coupon) parts.push(`Used a coupon${within(r.coupon.days)}`);
+    if (r.giftCard) parts.push("Owns a gift card");
+    if (r.cartWaiting) parts.push("Items in shop cart");
+
+    if (r.repair) parts.push(`${r.repair.open ? "Open repair" : "Repair"}${within(r.repair.days)}`);
+    if (r.deal) parts.push(`${r.deal.state === "ANY" ? "" : `${r.deal.state.toLowerCase()} `}deal${within(r.deal.days)}`);
+    if (r.help) parts.push(`Help request${r.help.outcomes.length ? ` (${r.help.outcomes.map((o) => HELP_OUTCOME_LABELS[o]).join(" / ")})` : ""}${within(r.help.days)}`);
+    if (r.hasDevice) parts.push("Device with us");
+    if (r.followUp) parts.push("Open follow-up");
+
+    if (r.whatsapp) parts.push(`WhatsApp ${r.whatsapp.direction === "IN" ? "from them" : r.whatsapp.direction === "OUT" ? "from us" : "chat"}${within(r.whatsapp.days)}`);
+    if (r.openChat) parts.push("Open WhatsApp chat");
+    if (r.called) parts.push(`Called${within(r.called.days)}`);
+    if (r.appAccount) parts.push("App / website account");
+    if (r.pushTapped) parts.push(`Tapped a notification${within(r.pushTapped.days)}`);
     return parts.length ? parts.join(" · ") : "Every active customer";
 }

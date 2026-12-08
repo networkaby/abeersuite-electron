@@ -2,9 +2,9 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
-import { CUSTOMER_SALE_VOUCHER_TYPES } from "@/shared/lib/constants/accounting";
 import { parseRules, type AudienceRules } from "./audience";
 import { segmentRules } from "./customerSegments";
+import { buyerIds, salesWhere, sourceFilters } from "./audienceSources";
 
 // Who is in an audience or a segment (built-in, or saved as a CustomerFilter of
 // kind SEGMENT) — all are rules. A segment that is gone matches nobody.
@@ -19,33 +19,12 @@ import { segmentRules } from "./customerSegments";
 
 const AUDIENCE_CACHE_SECONDS = 120;
 
-const daysAgo = (days: number | null) => (days ? new Date(Date.now() - days * 86_400_000) : undefined);
-
-/** Posted customer sales, optionally since a date — the base of the bought / spent rules. */
-function salesWhere(days: number | null, product?: Prisma.InvProductWhereInput): Prisma.VoucherDetailWhereInput {
-    const since = daysAgo(days);
-    return {
-        partyType: "customer",
-        partyId: { not: null },
-        universalVoucher: {
-            status: "POSTED",
-            type: { in: [...CUSTOMER_SALE_VOUCHER_TYPES] },
-            ...(since ? { date: { gte: since } } : {}),
-            ...(product ? { inventoryLines: { some: { product } } } : {}),
-        },
-    };
-}
-
-async function buyerIds(days: number | null, product?: Prisma.InvProductWhereInput): Promise<number[]> {
-    const rows = await prisma.voucherDetail.findMany({ where: salesWhere(days, product), select: { partyId: true }, distinct: ["partyId"] });
-    return rows.flatMap((r) => (r.partyId != null ? [r.partyId] : []));
-}
-
 function boughtIds(rule: NonNullable<AudienceRules["bought"]>): Promise<number[]> {
     const productOr: Prisma.InvProductWhereInput[] = [];
     if (rule.skus.length) productOr.push({ sku: { in: rule.skus } });
     if (rule.categoryIds.length) productOr.push({ categoryId: { in: rule.categoryIds } });
-    return buyerIds(rule.days, productOr.length ? { OR: productOr } : undefined);
+    if (rule.brandIds.length) productOr.push({ brandId: { in: rule.brandIds } });
+    return buyerIds({ days: rule.days, types: rule.channels, product: productOr.length ? { OR: productOr } : undefined });
 }
 
 /** Person filter for the spent rule: `in` for a minimum, `notIn` for a maximum alone. */
@@ -53,7 +32,7 @@ async function spentFilter(rule: NonNullable<AudienceRules["spent"]>): Promise<P
     if (rule.min == null && rule.max == null) return null;
     const sums = await prisma.voucherDetail.groupBy({
         by: ["partyId"],
-        where: salesWhere(rule.days),
+        where: salesWhere({ days: rule.days }),
         _sum: { totalAmount: true },
     });
     const total = (s: (typeof sums)[number]) => Number(s._sum.totalAmount ?? 0);
@@ -88,7 +67,7 @@ async function personFilters(rules: AudienceRules, depth = 0): Promise<Prisma.Pe
 
     const [bought, notBought, spent, segs] = await Promise.all([
         rules.bought ? boughtIds(rules.bought) : null,
-        rules.notBought ? buyerIds(rules.notBought.days) : null,
+        rules.notBought ? buyerIds({ days: rules.notBought.days }) : null,
         rules.spent ? spentFilter(rules.spent) : null,
         depth > 1
             ? []
@@ -100,6 +79,7 @@ async function personFilters(rules: AudienceRules, depth = 0): Promise<Prisma.Pe
     if (notBought) and.push({ id: { notIn: notBought } });
     if (spent) and.push(spent);
     for (const s of segs) and.push(...s);
+    and.push(...(await sourceFilters(rules)));
     return and;
 }
 

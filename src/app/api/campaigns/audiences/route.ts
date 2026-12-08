@@ -11,7 +11,8 @@ import { requireAudiencesPage, requireAudiencesRead } from "@/modules/campaigns/
 /**
  * GET  /api/campaigns/audiences — every saved audience with its live count and
  *      a one-line summary (also the Broadcast audience picker), plus what the
- *      filter screen offers: customer segments, categories, customer groups.
+ *      filter screen offers: segments, categories, customer groups, brands,
+ *      owner seats, CRM tags.
  * POST /api/campaigns/audiences — save a new audience, or a segment with
  *      `kind: "SEGMENT"` (same filter screen; Audiences sidebar tick).
  */
@@ -20,11 +21,14 @@ export async function GET() {
     const { user, response } = await requireAudiencesRead();
     if (response) return response;
 
-    const [rows, saved, categories, groups] = await Promise.all([
+    const [rows, saved, categories, groups, brands, positions, tagRows] = await Promise.all([
         prisma.customerFilter.findMany({ where: { kind: "AUDIENCE" }, select: { id: true, name: true, rulesJson: true, updatedAt: true }, orderBy: { name: "asc" } }),
         prisma.customerFilter.findMany({ where: { kind: "SEGMENT" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
         prisma.invCategory.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
         prisma.customerGroup.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+        prisma.invBrand.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+        prisma.position.findMany({ select: { id: true, title: true }, orderBy: { title: "asc" } }),
+        prisma.$queryRaw<{ tag: string }[]>`SELECT DISTINCT unnest("tags") AS tag FROM "Person" ORDER BY 1`,
     ]);
     const segments = [
         ...allSegments(groups).map(({ key, family, label }) => ({ key, family, label })),
@@ -34,6 +38,8 @@ export async function GET() {
         categories: new Map(categories.map((c) => [c.id, c.name])),
         groups: new Map(groups.map((g) => [g.id, g.name])),
         segments: new Map(segments.map((s) => [s.key, s.label])),
+        brands: new Map(brands.map((b) => [b.id, b.name])),
+        positions: new Map(positions.map((p) => [p.id, p.title])),
     };
     const audiences = await Promise.all(
         rows.map(async (r) => {
@@ -46,6 +52,9 @@ export async function GET() {
         segments,
         categories,
         groups,
+        brands,
+        positions: positions.map((p) => ({ id: p.id, name: p.title })),
+        tags: tagRows.map((t) => t.tag).filter(Boolean),
         canEdit: hasPermission(user, sidebarChildPermissionId("campaigns", "segments")),
     });
 }

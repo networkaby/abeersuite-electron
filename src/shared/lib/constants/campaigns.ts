@@ -14,3 +14,12 @@ export const SEGMENT_SPEND_REGULAR_RUPEES = 5_000;
  *  within LOST days but not ACTIVE, Lost = bought before that. */
 export const SEGMENT_ACTIVE_DAYS = 90;
 export const SEGMENT_LOST_DAYS = 365;
+
+/** Customer segments: New = first purchase within NEW days; Repeat = at least
+ *  REPEAT bills; Frequent = at least FREQUENT bills (ever). */
+export const SEGMENT_NEW_DAYS = 30;
+export const SEGMENT_REPEAT_BILLS = 2;
+export const SEGMENT_FREQUENT_BILLS = 5;
+
+/** Customer segments: "Warranty ending" = a sold item's warranty ends within this many days. */
+export const SEGMENT_WARRANTY_DAYS = 30;
