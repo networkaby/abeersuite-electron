@@ -628,6 +628,7 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "Call Log", icon: Voicemail, href: "/office/crm/call-log" },
             { label: "Messages", icon: MessagesSquare, href: "/office/crm/messages" },
             { label: "Reviews", icon: Star, href: "/office/crm/reviews" },
+            { label: "Due Reminders", icon: BellRing, href: "/office/crm/due-reminders" },
 
         ],
     },
@@ -725,7 +726,6 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "Broadcast", icon: RadioTower, href: "/office/campaigns/broadcast", disabled: true },
             { label: "Newsletter", icon: Newspaper, href: "/office/campaigns/newsletter", disabled: true },
             { label: "Automations", icon: Zap, href: "/office/campaigns/automations", disabled: true },
-            { label: "Due Reminders", icon: BellRing, href: "/office/campaigns/due-reminders" },
             { label: "Segments", icon: Blend, href: "/office/campaigns/segments", disabled: true },
             { label: "Consent", icon: BellOff, href: "/office/campaigns/consent" },
             { label: "Reports", icon: ChartNoAxesCombined, href: "/office/campaigns/reports" },

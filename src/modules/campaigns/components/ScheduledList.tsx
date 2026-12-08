@@ -350,7 +350,7 @@ export default function ScheduledList() {
 
                         {show("WHATSAPP") && (
                             <section className={card}>
-                                <SectionHead icon={BellRing} title="Due reminders" note={reminderStatus(r)} link={{ href: "/office/campaigns/due-reminders", label: "Rules" }} />
+                                <SectionHead icon={BellRing} title="Due reminders" note={reminderStatus(r)} link={{ href: "/office/crm/due-reminders", label: "Rules" }} />
                                 {list.length === 0 ? (
                                     <p className="px-4 py-3 text-sm text-muted-foreground">Nobody to remind.</p>
                                 ) : (

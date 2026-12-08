@@ -11,11 +11,11 @@ export const requirePostsPage = () =>
 
 /** Due Reminders' rules page. `settings:manage` too, from when it lived under Settings. */
 export const requireDueRemindersPage = () =>
-    requireAnyPermission(sidebarChildPermissionId("campaigns", "due-reminders"), "settings:manage");
+    requireAnyPermission(sidebarChildPermissionId("crm", "due-reminders"), "settings:manage");
 
 /** The Scheduled list — and its Remove, which only edits the due-reminder Never remind list. */
 export const requireScheduledPage = () =>
-    requireAnyPermission(sidebarChildPermissionId("administration", "scheduled"), sidebarChildPermissionId("campaigns", "scheduled"), sidebarChildPermissionId("campaigns", "due-reminders"), "settings:manage");
+    requireAnyPermission(sidebarChildPermissionId("administration", "scheduled"), sidebarChildPermissionId("campaigns", "scheduled"), sidebarChildPermissionId("crm", "due-reminders"), "settings:manage");
 
 /** Reading the Google connection: the Channels page, or anyone who posts (Post to Google shows it). */
 export const requireGoogleStatus = () =>

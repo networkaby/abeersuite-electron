@@ -15,7 +15,7 @@ server every job shows "Not run yet".
 | Blog posts | Campaigns | Every 30 min, 08:00–20:00 | cron-job.org | Posts that are due go to the blog. |
 | Post reminders | Campaigns | Every 30 min, 08:00–20:00 | cron-job.org | Staff get a reminder for posts shared by hand (stories, WhatsApp). |
 | Scheduled campaigns | Campaigns | Every 30 min, 08:00–20:00 | cron-job.org | App notifications whose time has come go out. |
-| Due reminders | Campaigns | Every 30 min, 08:00–20:00 (sends once a day at its send time) | cron-job.org | WhatsApp reminders to customers with dues. |
+| Due reminders | CRM | Every 30 min, 08:00–20:00 (sends once a day at its send time) | cron-job.org | WhatsApp reminders to customers with dues. |
 | Email reminders | Shop | Every 30 min, 08:00–20:00 | cron-job.org | Abandoned-cart and payment-pending emails. |
 | Counter queue | POS | Every 30 min, 08:00–20:00 | cron-job.org | App notifications and emails queued by the counters go out. |
 | Google reviews sync | CRM | Every 30 min, 08:00–20:00 | cron-job.org | New and changed Google reviews are copied in. |

@@ -41,7 +41,9 @@ const apply = process.argv.includes("--apply");
 // Stale id → the link that replaced it (null = nothing to move to).
 const RETIRE: Record<string, string | null> = {
     "ui:sidebar:e-commerce:ads": "ui:sidebar:campaigns:shop-ads",
-    "ui:sidebar:settings:due-reminders": "ui:sidebar:campaigns:due-reminders",
+    "ui:sidebar:settings:due-reminders": "ui:sidebar:crm:due-reminders",
+    // 2026-12-08: Due Reminders moved from Campaigns to CRM.
+    "ui:sidebar:campaigns:due-reminders": "ui:sidebar:crm:due-reminders",
     "ui:sidebar:settings:pos-services": "ui:sidebar:settings:services",
     // e1b2cadb: Settings → Customer Groups retired into Group pricing.
     "ui:sidebar:settings:customer-groups": "ui:sidebar:pricing-strategy:group-pricing",

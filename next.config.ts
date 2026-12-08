@@ -145,6 +145,8 @@ const nextConfig: NextConfig = {
     if (!hasOfficeRoutes) return retired;
     return [
       ...retired,
+      // Due Reminders moved from Campaigns to CRM (2026-12-08).
+      { source: "/office/campaigns/due-reminders", destination: "/office/crm/due-reminders", permanent: false },
       { source: "/office/tickets", destination: "/office/repairing/tickets", permanent: false },
       { source: "/office/tickets/:path*", destination: "/office/repairing/tickets/:path*", permanent: false },
       { source: "/office/companies", destination: "/office/customers/companies", permanent: false },

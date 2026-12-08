@@ -149,7 +149,7 @@ export async function GET(req: Request) {
                 const reach = date === today ? preview.list.filter((p) => !p.overCap).length : null;
                 items.push({
                     id: `run${date}`, at: new Date(`${date}T${settings.sendTime}:00+05:30`).toISOString(), channel: "WHATSAPP", state: "due",
-                    title: "Automatic due reminders", detail: reach == null ? "Who is decided on the day" : `${reach} customers`, href: "/office/campaigns/due-reminders",
+                    title: "Automatic due reminders", detail: reach == null ? "Who is decided on the day" : `${reach} customers`, href: "/office/crm/due-reminders",
                 });
             }
         }

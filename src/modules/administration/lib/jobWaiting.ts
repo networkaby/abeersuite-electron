@@ -79,7 +79,7 @@ export async function jobWaiting(inp: WaitingInputs): Promise<Record<string, Job
     out.dueReminders = {
         count: r.enabled && !r.ranToday && !r.skipToday ? going.length : 0,
         summary: !r.enabled ? "Automatic reminders are off" : r.ranToday ? "Today's run is done" : r.skipToday ? "Today is a \"Don't send on\" day" : going.length ? `${plural(going.length, "customer")} · ₹${Math.round(going.reduce((s, p) => s + p.balance, 0)).toLocaleString("en-IN")}` : "Nobody to remind",
-        items: going.slice(0, MAX_ITEMS).map((p) => ({ label: p.name, detail: `₹${Math.round(p.balance).toLocaleString("en-IN")}`, href: "/office/campaigns/due-reminders" })),
+        items: going.slice(0, MAX_ITEMS).map((p) => ({ label: p.name, detail: `₹${Math.round(p.balance).toLocaleString("en-IN")}`, href: "/office/crm/due-reminders" })),
     };
 
     const on = inp.emails.filter((g) => g.enabled);

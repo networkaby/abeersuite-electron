@@ -75,7 +75,7 @@ export default function CampaignsConsent() {
                         <p className="text-xs text-muted-foreground">
                             Bills, receipts, repair updates and due reminders are not marketing, so an opt-out does not stop them. Customers who
                             should never get a due reminder are on the{" "}
-                            <Link href="/office/campaigns/due-reminders" className="underline">
+                            <Link href="/office/crm/due-reminders" className="underline">
                                 Due Reminders
                             </Link>{" "}
                             page.

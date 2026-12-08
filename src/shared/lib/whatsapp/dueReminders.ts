@@ -388,7 +388,7 @@ export async function runDueReminders(now = new Date()): Promise<RunResult> {
             roleIds: ["R1", "R2"],
             title: `${toCall.length} customer${toCall.length > 1 ? "s" : ""} to call for dues`,
             body: shown + more,
-            link: "/office/campaigns/due-reminders",
+            link: "/office/crm/due-reminders",
         }).catch(() => undefined);
     }
     return { ran: true, sent, callList, skipped };
