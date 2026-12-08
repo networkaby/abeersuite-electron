@@ -716,9 +716,9 @@ export const MODULE_SECTIONS: ModuleSection[] = [
         dashboardHref: "/office/campaigns/overview",
         pathPrefixes: ["/office/campaigns"],
         children: [
-            { label: "Overview", icon: Radar, href: "/office/campaigns/overview" },
+            { label: "Overview", icon: Radar, href: "/office/campaigns/overview", disabled: true },
             { label: "Compose", icon: SquarePen, href: "/office/campaigns/posts/new" },
-            { label: "Queue & Calendar", icon: CalendarFold, href: "/office/campaigns/posts" },
+            { label: "Social Media Calendar", icon: CalendarFold, href: "/office/campaigns/posts" },
             { label: "Media Library", icon: GalleryVerticalEnd, href: "/office/campaigns/media", disabled: true },
             { label: "Shop Ads", icon: Presentation, href: "/office/campaigns/ads" },
             { label: "Campaigns", icon: Megaphone, href: "/office/campaigns" },
