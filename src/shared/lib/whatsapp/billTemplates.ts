@@ -44,6 +44,9 @@ export type CustomTemplateKind = `CUSTOM_${string}`;
 /** A built-in kind or a custom one. */
 export type WaAnyKind = WaTemplateKind | CustomTemplateKind;
 
+/** Meta's template category. MARKETING = offers (WhatsApp Broadcast), custom templates only. */
+export type WaTemplateCategory = "UTILITY" | "MARKETING";
+
 const CUSTOM_KIND_RE = /^CUSTOM_[A-Z0-9]{4,24}$/;
 export function isCustomKind(kind: string): kind is CustomTemplateKind {
     return CUSTOM_KIND_RE.test(kind);

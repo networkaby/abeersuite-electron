@@ -11,6 +11,7 @@ import {
     newCustomKind,
     type WaAnyKind,
     type WaSendState,
+    type WaTemplateCategory,
     type WaTemplateDraft,
     type WaTemplateKind,
 } from "./billTemplates";
@@ -39,6 +40,8 @@ export type WaTemplateView = {
     name: string | null;
     enabled: boolean;
     autoSend: boolean;
+    /** UTILITY (bills) or MARKETING (offers, custom templates only). */
+    category: WaTemplateCategory;
     draft: WaTemplateDraft;
     status: string;
     rejectReason: string | null;
@@ -52,21 +55,25 @@ export class WaTemplateError extends Error {}
 function toView(kind: WaAnyKind, wabaId: string, r: WhatsAppTemplate | undefined, a: WhatsAppTemplateApproval | undefined): WaTemplateView {
     const draft = r
         ? { body: r.body, viewButton: r.viewButton, appButton: r.appButton }
-        : isCustomKind(kind) ? CUSTOM_TEMPLATE_DEFAULT : WA_TEMPLATE_DEFAULTS[kind];
+        : isCustomKind(kind)
+          ? CUSTOM_TEMPLATE_DEFAULT
+          : WA_TEMPLATE_DEFAULTS[kind];
     return {
         kind,
         wabaId,
         name: r?.name ?? null,
         enabled: r?.enabled ?? false,
         autoSend: r?.autoSend ?? autoSendDefault(kind),
+        category: r?.category === "MARKETING" ? "MARKETING" : "UTILITY",
         draft,
         status: a?.status ?? "DRAFT",
         rejectReason: a?.rejectReason ?? null,
         metaName: a?.metaName ?? null,
         submittedAt: a?.submittedAt?.toISOString() ?? null,
-        approved: a?.approvedName && a.approvedBody != null
-            ? { name: a.approvedName, body: a.approvedBody, viewButton: a.approvedView, appButton: a.approvedApp, at: a.approvedAt?.toISOString() ?? null }
-            : null,
+        approved:
+            a?.approvedName && a.approvedBody != null
+                ? { name: a.approvedName, body: a.approvedBody, viewButton: a.approvedView, appButton: a.approvedApp, at: a.approvedAt?.toISOString() ?? null }
+                : null,
     };
 }
 
@@ -123,10 +130,7 @@ async function resolveWaba(waba?: string | null): Promise<string> {
 export async function listWaTemplates(waba?: string | null): Promise<WaTemplateView[]> {
     const id = await resolveWaba(waba);
     await adoptLegacyApprovals();
-    const [rows, approvals] = await Promise.all([
-        prisma.whatsAppTemplate.findMany(),
-        prisma.whatsAppTemplateApproval.findMany({ where: { wabaId: id } }),
-    ]);
+    const [rows, approvals] = await Promise.all([prisma.whatsAppTemplate.findMany(), prisma.whatsAppTemplateApproval.findMany({ where: { wabaId: id } })]);
     const byKind = new Map(rows.map((r) => [r.kind, r]));
     const appr = new Map(approvals.map((a) => [a.kind, a]));
     const custom = rows.filter((r) => isCustomKind(r.kind)).sort((a, b) => a.kind.localeCompare(b.kind));
@@ -210,13 +214,15 @@ export function clearWaTemplateCache() {
  *  new one is approved there. */
 export async function saveWaTemplate(
     kind: WaAnyKind,
-    input: { enabled: boolean; autoSend: boolean; draft: WaTemplateDraft },
+    input: { enabled: boolean; autoSend: boolean; draft: WaTemplateDraft; category?: WaTemplateCategory },
     waba?: string | null,
 ): Promise<WaTemplateView> {
     const cur = await getOne(kind, waba);
     if (isCustomKind(kind) && cur.name == null) throw new WaTemplateError("This template has been deleted.");
     const d = input.draft;
-    const changed = d.body !== cur.draft.body || d.viewButton !== cur.draft.viewButton || d.appButton !== cur.draft.appButton;
+    // Only a custom template may be MARKETING; a built-in is a bill / reminder.
+    const category: WaTemplateCategory = isCustomKind(kind) ? (input.category ?? cur.category) : "UTILITY";
+    const changed = d.body !== cur.draft.body || d.viewButton !== cur.draft.viewButton || d.appButton !== cur.draft.appButton || category !== cur.category;
     // The approval that comes back is for the copy Meta holds — an edit now
     // would be recorded as approved without Meta ever seeing it. One wording for
     // every account, so a check pending at ANY account blocks the edit.
@@ -225,8 +231,8 @@ export async function saveWaTemplate(
     }
     await prisma.whatsAppTemplate.upsert({
         where: { kind },
-        create: { kind, enabled: input.enabled, autoSend: input.autoSend, body: d.body, viewButton: d.viewButton, appButton: d.appButton },
-        update: { enabled: input.enabled, autoSend: input.autoSend, body: d.body, viewButton: d.viewButton, appButton: d.appButton },
+        create: { kind, enabled: input.enabled, autoSend: input.autoSend, category, body: d.body, viewButton: d.viewButton, appButton: d.appButton },
+        update: { enabled: input.enabled, autoSend: input.autoSend, category, body: d.body, viewButton: d.viewButton, appButton: d.appButton },
     });
     if (changed) await prisma.whatsAppTemplateApproval.updateMany({ where: { kind }, data: { status: "DRAFT", rejectReason: null } });
     cache.delete(kind);
@@ -278,7 +284,7 @@ export async function submitWaTemplate(kind: WaAnyKind, waba?: string | null): P
     // Meta keeps a deleted/rejected name reserved (per account), so every submission gets its own.
     const name = `${kind.toLowerCase()}_v${row.version}`;
     try {
-        const r = await submitTemplate(kind, name, cur.draft, wabaId);
+        const r = await submitTemplate(kind, name, cur.draft, wabaId, cur.category);
         await prisma.whatsAppTemplateApproval.update({
             where: { kind_wabaId: { kind, wabaId } },
             data: { status: r.status, metaName: name, metaId: r.id, rejectReason: null, submittedAt: new Date() },

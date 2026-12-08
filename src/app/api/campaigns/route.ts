@@ -3,7 +3,8 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { handleApiError, validateRequest } from "@/shared/lib/api";
 import { CAMPAIGN_SELECT, campaignSchema } from "@/modules/campaigns/lib/campaign";
 import { requireCampaignsPage } from "@/modules/campaigns/lib/campaignAccess";
-import { campaignStats } from "@/modules/campaigns/lib/sendCampaign";import { hasPermission } from "@/shared/lib/auth/permissions";
+import { campaignStats } from "@/modules/campaigns/lib/sendCampaign";
+import { hasPermission } from "@/shared/lib/auth/permissions";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 
 /**
@@ -18,7 +19,7 @@ export async function GET() {
     const { user, response } = await requireCampaignsPage();
     if (response) return response;
 
-    const rows = await prisma.campaign.findMany({ select: CAMPAIGN_SELECT, orderBy: { createdAt: "desc" } });
+    const rows = await prisma.campaign.findMany({ where: { channel: "PUSH" }, select: CAMPAIGN_SELECT, orderBy: { createdAt: "desc" } });
     const stats = await campaignStats(rows.filter((r) => r.status === "SENT").map((r) => r.id));
     return NextResponse.json({
         // A sent campaign that reached nobody still shows its (zero) results.

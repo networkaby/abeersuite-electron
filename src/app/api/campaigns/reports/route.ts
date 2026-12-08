@@ -25,7 +25,7 @@ export async function GET() {
             _count: { _all: true },
         }),
         prisma.campaign.findMany({
-            where: { status: "SENT", sentAt: { gte: since } },
+            where: { status: "SENT", channel: "PUSH", sentAt: { gte: since } },
             select: { id: true, name: true, sentAt: true, couponId: true, coupon: { select: { code: true } } },
             orderBy: { sentAt: "desc" },
         }),

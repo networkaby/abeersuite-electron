@@ -66,4 +66,8 @@ export const requireAudiencesRead = () =>
     requireAnyPermission(
         sidebarChildPermissionId("campaigns", "segments"),
         sidebarChildPermissionId("campaigns", "campaigns"),
+        sidebarChildPermissionId("campaigns", "whatsapp-broadcast"),
     );
+
+/** WhatsApp Broadcast: its own sidebar tick (sending also needs campaigns:send). */
+export const requireWaBroadcastPage = () => requireAnyPermission(sidebarChildPermissionId("campaigns", "whatsapp-broadcast"));

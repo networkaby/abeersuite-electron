@@ -26,6 +26,8 @@ model WhatsAppTemplate {
   viewButton   String?
   /// Text of the "Get our app" URL button; null = no button.
   appButton    String?
+  /// UTILITY (bills, reminders) | MARKETING (offers — WhatsApp Broadcast). Custom templates only may be MARKETING.
+  category     String    @default("UTILITY")
   /// LEGACY (before 2026-11-15): status + approval of the one bills account.
   /// Read once to fill WhatsAppTemplateApproval for that account; not written since.
   /// DRAFT (edited, not sent) | PENDING (with Meta) | APPROVED | REJECTED

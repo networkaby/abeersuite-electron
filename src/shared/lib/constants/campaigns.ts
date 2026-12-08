@@ -23,3 +23,11 @@ export const SEGMENT_FREQUENT_BILLS = 5;
 
 /** Customer segments: "Warranty ending" = a sold item's warranty ends within this many days. */
 export const SEGMENT_WARRANTY_DAYS = 30;
+
+/** WhatsApp Broadcast: Meta's marketing rate per message in India, rupees, for
+ *  the cost shown before Send. An estimate — check Meta's rate card (WhatsApp
+ *  Manager → Insights) when it changes. Messages inside the 24-hour window are free. */
+export const WA_MARKETING_RATE_RUPEES = 0.88;
+
+/** WhatsApp Broadcast: customers messaged at once — keeps Meta's rate limit and the DB gentle. */
+export const WA_BROADCAST_BATCH = 10;

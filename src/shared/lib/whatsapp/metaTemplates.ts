@@ -14,6 +14,7 @@ import {
     type WaFieldValues,
     type WaTemplateDraft,
     type WaAnyKind,
+    type WaTemplateCategory,
 } from "./billTemplates";
 import { MetaApiError, postWaMessage } from "./waSendOutcome";
 
@@ -28,7 +29,9 @@ import { MetaApiError, postWaMessage } from "./waSendOutcome";
  * `whatsapp_business_messaging` (sending).
  *
  * Category is UTILITY: a bill is a transaction message, and Meta charges the
- * utility rate for it. Language is English only (owner, 2026-10-06).
+ * utility rate for it. A custom template may be MARKETING — an offer for
+ * WhatsApp Broadcast; dressing an offer up as UTILITY is against Meta's rules
+ * and Meta re-files it anyway (owner agreed 2026-12-08). Language is English only (owner, 2026-10-06).
  */
 
 const GRAPH = META_GRAPH;
@@ -83,7 +86,7 @@ async function graph<T>(path: string, init?: { method?: string; body?: unknown; 
  *  failure says whether Meta refused it or the result is unclear. */
 async function sendFrom(fromNumberId: string | null | undefined, body: unknown): Promise<string> {
     const from = fromNumberId || (await conversationNumberId());
-    if (!from) throw new MetaApiError("No WhatsApp number is switched to \"Use for bills\" — App Settings → WhatsApp numbers.", "refused");
+    if (!from) throw new MetaApiError('No WhatsApp number is switched to "Use for bills" — App Settings → WhatsApp numbers.', "refused");
     const token = (await waTokenForNumber(from)) ?? (await mainWaToken());
     if (!token) throw new MetaApiError(NO_TOKEN, "refused");
     return postWaMessage(`${GRAPH}/${from}/messages`, token, body);
@@ -101,10 +104,7 @@ export const META_APP_ID_MISSING = "META_APP_ID is not set (Settings → App Set
 async function uploadHeaderSample(bytes: Uint8Array, mime: string): Promise<string> {
     const appId = await metaAppId();
     if (!appId) throw new Error(META_APP_ID_MISSING);
-    const session = await graph<{ id: string }>(
-        `${appId}/uploads?file_length=${bytes.byteLength}&file_type=${encodeURIComponent(mime)}`,
-        { method: "POST" },
-    );
+    const session = await graph<{ id: string }>(`${appId}/uploads?file_length=${bytes.byteLength}&file_type=${encodeURIComponent(mime)}`, { method: "POST" });
     const res = await fetch(`${GRAPH}/${session.id}`, {
         method: "POST",
         headers: { Authorization: `OAuth ${await mainWaToken()}`, file_offset: "0" },
@@ -133,13 +133,11 @@ async function components(kind: WaAnyKind, draft: WaTemplateDraft) {
         const handle = await uploadHeaderSample(await sampleQrPng(), "image/png");
         list.push({ type: "HEADER", format: "IMAGE", example: { header_handle: [handle] } });
     }
-    list.push(
-        {
-            type: "BODY",
-            text: toMetaBody(draft.body.trim()),
-            ...(order.length ? { example: { body_text: [order.map((k) => samples[k])] } } : {}),
-        },
-    );
+    list.push({
+        type: "BODY",
+        text: toMetaBody(draft.body.trim()),
+        ...(order.length ? { example: { body_text: [order.map((k) => samples[k])] } } : {}),
+    });
     const buttons: unknown[] = [];
     if (draft.viewButton?.trim()) {
         buttons.push({
@@ -161,11 +159,18 @@ async function components(kind: WaAnyKind, draft: WaTemplateDraft) {
 
 /** Send a draft to Meta for approval. Meta answers PENDING (or sometimes
  *  APPROVED straight away for a clean utility template). */
-export async function submitTemplate(kind: WaAnyKind, name: string, draft: WaTemplateDraft, waba: string): Promise<{ id: string; status: string }> {
-    const r = await graph<{ id: string; status: string }>(
-        `${waba}/message_templates`,
-        { method: "POST", body: { name, language: LANG, category: "UTILITY", components: await components(kind, draft) }, token: await waTokenForWaba(waba) },
-    );
+export async function submitTemplate(
+    kind: WaAnyKind,
+    name: string,
+    draft: WaTemplateDraft,
+    waba: string,
+    category: WaTemplateCategory = "UTILITY",
+): Promise<{ id: string; status: string }> {
+    const r = await graph<{ id: string; status: string }>(`${waba}/message_templates`, {
+        method: "POST",
+        body: { name, language: LANG, category, components: await components(kind, draft) },
+        token: await waTokenForWaba(waba),
+    });
     return { id: r.id, status: r.status };
 }
 
@@ -249,34 +254,31 @@ function clip(s: string, max: number): string {
  * caller sends a typed menu instead. Meta's limits: button title 20, list row
  * title 24, row description 72, body 1024 characters. Returns Meta's message id.
  */
-export async function sendInteractiveMenu(
-    mobile10: string,
-    body: string,
-    options: WaMenuOption[],
-    fromNumberId?: string | null
-): Promise<string> {
+export async function sendInteractiveMenu(mobile10: string, body: string, options: WaMenuOption[], fromNumberId?: string | null): Promise<string> {
     if (options.length < 1 || options.length > 10) throw new Error("A WhatsApp menu takes 1 to 10 options");
     const interactive =
         options.length <= 3
             ? {
-                type: "button",
-                body: { text: clip(body, 1024) },
-                action: { buttons: options.map((o) => ({ type: "reply", reply: { id: o.id, title: clip(o.title, 20) } })) },
-            }
+                  type: "button",
+                  body: { text: clip(body, 1024) },
+                  action: { buttons: options.map((o) => ({ type: "reply", reply: { id: o.id, title: clip(o.title, 20) } })) },
+              }
             : {
-                type: "list",
-                body: { text: clip(body, 1024) },
-                action: {
-                    button: "Choose",
-                    sections: [{
-                        title: "Choose one",
-                        rows: options.map((o) => {
-                            const desc = o.description ?? (Array.from(o.title).length > 24 ? o.title : undefined);
-                            return { id: o.id, title: clip(o.title, 24), ...(desc ? { description: clip(desc, 72) } : {}) };
-                        }),
-                    }],
-                },
-            };
+                  type: "list",
+                  body: { text: clip(body, 1024) },
+                  action: {
+                      button: "Choose",
+                      sections: [
+                          {
+                              title: "Choose one",
+                              rows: options.map((o) => {
+                                  const desc = o.description ?? (Array.from(o.title).length > 24 ? o.title : undefined);
+                                  return { id: o.id, title: clip(o.title, 24), ...(desc ? { description: clip(desc, 72) } : {}) };
+                              }),
+                          },
+                      ],
+                  },
+              };
     return sendFrom(fromNumberId, { messaging_product: "whatsapp", recipient_type: "individual", to: `+91${mobile10}`, type: "interactive", interactive });
 }
 

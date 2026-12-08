@@ -27,7 +27,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         // A scheduled campaign stays scheduled through an edit; Schedule / Cancel move it.
         const { status, ...fields } = data;
         const { count } = await prisma.campaign.updateMany({
-            where: { id, status: cur.status === "SCHEDULED" ? "SCHEDULED" : { notIn: ["SENT", "SCHEDULED"] } },
+            where: { id, channel: "PUSH", status: cur.status === "SCHEDULED" ? "SCHEDULED" : { notIn: ["SENT", "SCHEDULED"] } },
             data: cur.status === "SCHEDULED" ? fields : { ...fields, status },
         });
         if (count === 0) return locked();
@@ -45,7 +45,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     if (idError) return idError;
 
     try {
-        const { count } = await prisma.campaign.deleteMany({ where: { id, status: { not: "SENT" } } });
+        const { count } = await prisma.campaign.deleteMany({ where: { id, channel: "PUSH", status: { not: "SENT" } } });
         if (count === 0) {
             const exists = await prismaWhereSaved().campaign.findUnique({ where: { id }, select: { id: true } });
             return exists ? locked() : NextResponse.json({ error: "Campaign not found" }, { status: 404 });

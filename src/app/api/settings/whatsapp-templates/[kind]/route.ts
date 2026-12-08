@@ -16,6 +16,7 @@ const schema = z.object({
     body: z.string().max(1024),
     viewButton: buttonText,
     appButton: buttonText,
+    category: z.enum(["UTILITY", "MARKETING"]).optional(),
 });
 
 // PUT /api/settings/whatsapp-templates/[kind] — save wording + on/off switch.
@@ -35,6 +36,7 @@ export async function PUT(req: Request, { params }: RouteCtx) {
             enabled: data.enabled,
             autoSend: data.autoSend,
             draft: { body: data.body, viewButton: data.viewButton, appButton: data.appButton },
+            category: data.category,
         }, wabaParam(req));
         return NextResponse.json({ template });
     } catch (e) {

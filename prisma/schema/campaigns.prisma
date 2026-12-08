@@ -23,6 +23,12 @@ model Campaign {
   couponId    Int?
   coupon      Coupon?   @relation(fields: [couponId], references: [id], onDelete: SetNull)
   audience    String    @default("ALL_PUSH")
+  /// WHATSAPP only: the custom WhatsAppTemplate kind (MARKETING category) sent.
+  waTemplateKind String?
+  /// WHATSAPP only: a saved Audience (CustomerFilter id, no FK); null = all customers.
+  audienceId     Int?
+  /// WHATSAPP only: leave out customers who get app notifications (send those free on the app).
+  skipAppUsers   Boolean   @default(false)
   status      String    @default("DRAFT")
   sentAt      DateTime?
   scheduledAt DateTime?
