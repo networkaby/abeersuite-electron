@@ -7,10 +7,8 @@ import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { signOutTo } from "@/shared/lib/auth/signOutTo";
 import {
-    ArrowRight,
     ChevronDown,
     CreditCard,
-    Headset,
     LayoutDashboard,
     LogOut,
     MoreHorizontal,
@@ -126,26 +124,6 @@ function Sidebar({ pathname, loyaltyOn, onNavigate }: { pathname: string; loyalt
                 </div>
             </nav>
 
-            <div className="px-3 pb-2">
-                <div className="rounded-2xl border border-white/20 bg-white/10 p-3 shadow-xl shadow-blue-950/20 backdrop-blur-md">
-                    <div className="flex items-start gap-3">
-                        <Headset className="mt-0.5 size-6 shrink-0 text-sky-200" />
-                        <div className="min-w-0">
-                            <p className="font-bold">Need Help?</p>
-                            <p className="mt-0.5 text-xs leading-snug text-blue-100/90 [@media(max-height:820px)]:hidden">
-                                Chat with us about orders, repairs, bills and more.
-                            </p>
-                        </div>
-                    </div>
-                    <Link
-                        href={PORTAL_CHAT_HREF}
-                        onClick={onNavigate}
-                        className="mt-2 inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1 text-sm font-bold text-blue-700 shadow hover:bg-blue-50"
-                    >
-                        Chat Now <ArrowRight className="size-4" />
-                    </Link>
-                </div>
-            </div>
             <div className="space-y-1 px-4 pb-3 text-[11px] text-blue-100/70">
                 <Link href="/shop" className="inline-flex items-center gap-1 hover:text-white">
                     <CreditCard className="size-3.5" />

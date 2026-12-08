@@ -8,8 +8,9 @@ import PortalTitleWelcome from "@/modules/external/portal/PortalTitleWelcome";
 import PortalWishlistChip from "@/modules/external/portal/PortalWishlistChip";
 import { loadPortalTierStatus } from "@/modules/external/portal/portalTierStatus";
 import { loadPortalHomeCounts } from "@/modules/external/portal/portalHomeCounts";
+import { PORTAL_CHAT_HREF } from "@/modules/external/portal/portalNav";
 import { resolveActivePortalAccount } from "@/shared/lib/auth/portalActiveAccount";
-import { ArrowRight, Crown, Heart, MapPin, Percent, ShoppingBag, Ticket, UserRound, Wallet } from "lucide-react";
+import { ArrowRight, Crown, Headset, Heart, MapPin, Percent, ShoppingBag, Ticket, UserRound, Wallet } from "lucide-react";
 
 /** Tile colours — icon square + count chip share one hue per screen. */
 const TONE = {
@@ -45,14 +46,14 @@ export default async function PortalHomePage() {
     const n = (count: number | undefined, label: string) => (count ? `${count} ${label}` : undefined);
 
     return (
-        <main className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-10 lg:py-12 space-y-4 sm:space-y-6">
+        <main className="mx-auto max-w-6xl space-y-3 px-3 py-4 sm:px-4 sm:py-5">
             {tierStatus ? (
                 <PortalTitleWelcome name={name} status={tierStatus} href="/portal/status" />
             ) : (
                 <h1 className="text-xl font-semibold tracking-tight sm:text-2xl lg:text-3xl">Welcome back, {name}.</h1>
             )}
             <PortalPushCard compact />
-            <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+            <section className="grid grid-cols-2 gap-3 xl:grid-cols-3">
                 <PortalCard href="/portal/status" icon={Crown} tone="amber" title="My Status" desc="Your title, discount and next target." chip={tierStatus?.title || undefined} />
                 <PortalCard href="/portal/orders" icon={ShoppingBag} tone="violet" title="My Online Orders" desc="Track purchases and statuses." chip={n(counts?.activeOrders, "Active")} />
                 <PortalCard href="/portal/repairs" icon={Ticket} tone="orange" title="My Repairs" desc="Follow service and repair progress." chip={n(counts?.openRepairs, "In Progress")} />
@@ -61,6 +62,21 @@ export default async function PortalHomePage() {
                 <PortalCard href="/portal/wishlist" icon={Heart} tone="purple" title="Wishlist" desc="Saved items ready to buy." chipNode={<PortalWishlistChip className={`${CHIP} ${TONE.purple.chip}`} />} />
                 <PortalCard href="/portal/profile" icon={UserRound} tone="teal" title="My Profile" desc="Photo, details, contacts and the profile you shop with." />
                 <PortalCard href="/portal/addresses" icon={MapPin} tone="sky" title="Addresses" desc="Where we deliver — add, edit, pick at checkout." />
+                <Link
+                    href={PORTAL_CHAT_HREF}
+                    className="group flex flex-col justify-between gap-2 rounded-2xl bg-[linear-gradient(160deg,#0d3a9e_0%,#1658d6_70%,#1e6cf0_100%)] p-3 text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg sm:p-4"
+                >
+                    <div className="flex items-start gap-3">
+                        <Headset className="size-7 shrink-0 text-sky-200" />
+                        <div className="min-w-0">
+                            <p className="font-bold sm:text-lg">Need Help?</p>
+                            <p className="hidden text-sm text-blue-100 sm:block">Chat with us about orders, repairs, bills and more.</p>
+                        </div>
+                    </div>
+                    <span className="inline-flex w-fit items-center gap-1 rounded-full bg-white px-3.5 py-1 text-sm font-bold text-blue-700 shadow">
+                        Chat Now <ArrowRight className="size-4 transition group-hover:translate-x-0.5" />
+                    </span>
+                </Link>
             </section>
         </main>
     );
@@ -87,18 +103,18 @@ function PortalCard({
     const t = TONE[tone];
     return (
         <Link href={href} className="group">
-            <Card className="h-full rounded-2xl border-border/70 transition hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md">
-                <CardContent className="flex h-full flex-col p-3 sm:p-5">
+            <Card className="h-full gap-0 rounded-2xl border-border/70 py-0 transition hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md">
+                <CardContent className="flex h-full flex-col p-3 sm:px-4 sm:py-3.5">
                     <div className="flex items-start justify-between gap-2">
-                        <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl sm:size-11 ${t.icon}`}>
-                            <Icon className="size-5 sm:size-6" />
+                        <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl sm:size-10 ${t.icon}`}>
+                            <Icon className="size-5" />
                         </span>
                         {chip ? <span className={`${CHIP} ${t.chip} truncate`}>{chip}</span> : chipNode}
                     </div>
-                    <p className="mt-3 font-bold tracking-tight text-[#0b1f4d] dark:text-white sm:text-lg">{title}</p>
-                    <div className="mt-1 flex flex-1 items-end justify-between gap-3">
+                    <p className="mt-2 font-bold tracking-tight text-[#0b1f4d] dark:text-white sm:text-lg">{title}</p>
+                    <div className="mt-0.5 flex flex-1 items-end justify-between gap-3">
                         <p className="hidden text-sm text-slate-600 dark:text-slate-300 sm:block">{desc}</p>
-                        <span className="ml-auto hidden size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition group-hover:translate-x-0.5 sm:flex">
+                        <span className="ml-auto hidden size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition group-hover:translate-x-0.5 sm:flex">
                             <ArrowRight className="size-4" />
                         </span>
                     </div>
