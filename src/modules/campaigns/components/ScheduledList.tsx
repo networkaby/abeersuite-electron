@@ -42,7 +42,7 @@ type Data = {
     posts: { id: number; caption: string; scheduledAt: string; channels: string[] }[];
     shares: { id: number; channel: string; sharedAt: string; by: string | null; postId: number; caption: string }[];
     jobs: (ScheduledJob & { next: string | null; last?: JobRunRow; lastFail?: JobRunRow | null; runs7d?: number; waiting: Waiting | null })[];
-    recurring: { id: number; title: string; leadDays: number; dueAt: string }[];
+    recurring: { id: number; title: string; leadDays: number; dueAt: string; makeAt: string }[];
 };
 
 type Waiting = { count: number; summary: string; items: { label: string; detail?: string; at?: string; href?: string }[] };
@@ -108,21 +108,14 @@ function isQuiet(j: Data["jobs"][number], now: number): boolean {
 }
 
 function JobsSection({ jobs, now }: { jobs: Data["jobs"]; now: number }) {
-    const [open, setOpen] = useState<string | null>(null);
     return (
         <section className={card}>
             <SectionHead icon={Cog} title="System jobs" note="Run by themselves on a timer — last run from the job's own log." />
             <ul>
                 {jobs.map((j) => {
                     const quiet = isQuiet(j, now);
-                    const w = j.waiting;
-                    const canOpen = !!w && w.items.length > 0;
                     return (
-                        <li key={j.key} className="border-t first:border-t-0">
-                        <div
-                            className={`${row} border-t-0 ${canOpen ? "cursor-pointer hover:bg-muted/40" : ""}`}
-                            onClick={canOpen ? () => setOpen(open === j.key ? null : j.key) : undefined}
-                        >
+                        <li key={j.key} className={row}>
                             <span className="flex w-5 shrink-0 justify-center">
                                 {!j.last ? (
                                     <span className="size-2 rounded-full bg-muted-foreground/40" title="No run logged yet" />
@@ -136,13 +129,6 @@ function JobsSection({ jobs, now }: { jobs: Data["jobs"]; now: number }) {
                                 <span className="font-medium">{j.href ? <Link href={j.href} className="hover:underline">{j.label}</Link> : j.label}</span>
                                 <span className="text-muted-foreground"> · {j.module}</span>
                                 <span className="block truncate text-xs text-muted-foreground">{j.does}</span>
-                                {w && (
-                                    <span className="mt-0.5 flex items-center gap-1.5 text-xs">
-                                        {w.count > 0 && <span className="rounded-full bg-primary px-1.5 py-px font-medium text-primary-foreground tabular-nums">{w.count} waiting</span>}
-                                        <span className={w.count > 0 ? "font-medium" : "text-muted-foreground"}>{w.summary}</span>
-                                        {canOpen && <span className="text-primary">{open === j.key ? "Hide" : "Show"}</span>}
-                                    </span>
-                                )}
                                 {j.last && !j.last.ok && j.last.note && <span className="block truncate text-xs text-destructive" title={j.last.note}>{j.last.note}</span>}
                                 {j.lastFail && <span className="block truncate text-xs text-amber-700 dark:text-amber-400" title={j.lastFail.note ?? ""}>Failed {ago(j.lastFail.startedAt, now)}{j.lastFail.note ? `: ${j.lastFail.note}` : ""}</span>}
                             </span>
@@ -160,23 +146,32 @@ function JobsSection({ jobs, now }: { jobs: Data["jobs"]; now: number }) {
                                     <span className="text-muted-foreground">Not run yet</span>
                                 )}
                             </span>
-                        </div>
-                        {open === j.key && w && (
-                            <ul className="mb-2 ml-12 mr-4 rounded-md border bg-muted/30 text-sm">
-                                {w.items.map((it, i) => (
-                                    <li key={i} className="flex flex-wrap items-center gap-x-3 border-t px-3 py-1.5 first:border-t-0">
-                                        {it.at && <span className="w-36 shrink-0 tabular-nums text-xs text-muted-foreground">{when(it.at)}</span>}
-                                        <span className="min-w-0 flex-1 truncate">{it.href ? <Link href={it.href} className="hover:underline">{it.label}</Link> : it.label}</span>
-                                        {it.detail && <span className="text-xs text-muted-foreground">{it.detail}</span>}
-                                    </li>
-                                ))}
-                                {w.count > w.items.length && <li className="border-t px-3 py-1.5 text-xs text-muted-foreground">…and {w.count - w.items.length} more</li>}
-                            </ul>
-                        )}
                         </li>
                     );
                 })}
             </ul>
+        </section>
+    );
+}
+
+/** A Pending box fed by a job's waiting list (what its next run will act on). */
+function WaitingBox({ icon, title, w, empty, link }: { icon: LucideIcon; title: string; w: Waiting | null; empty: string; link?: { href: string; label: string } }) {
+    return (
+        <section className={card}>
+            <SectionHead icon={icon} title={title} note={w?.summary ?? ""} link={link} />
+            {w && w.items.length > 0 ? (
+                <ul>
+                    {w.items.map((it, i) => (
+                        <li key={i} className={row}>
+                            {it.at && <span className="w-48 shrink-0 tabular-nums">{when(it.at)}</span>}
+                            <span className="min-w-0 flex-1 truncate">{it.href ? <Link href={it.href} className="hover:underline">{it.label}</Link> : it.label}</span>
+                            {it.detail && <span className="text-muted-foreground">{it.detail}</span>}
+                        </li>
+                    ))}
+                </ul>
+            ) : empty ? (
+                <p className="px-4 py-3 text-sm text-muted-foreground">{empty}</p>
+            ) : null}
         </section>
     );
 }
@@ -239,6 +234,7 @@ export default function ScheduledList() {
     };
 
     const show = (f: Filter) => filter === "ALL" || filter === f;
+    const waitingOf = (key: string) => data?.jobs.find((j) => j.key === key)?.waiting ?? null;
     const r = data?.reminders;
     const list = r?.list.filter((p) => !removed.has(p.accountId)) ?? [];
     // Time has come but not shared everywhere yet — staff also get a push each half hour (runPostReminders).
@@ -312,7 +308,7 @@ export default function ScheduledList() {
                     ))}
                 </div>
 
-                {filter === "SYSTEM" ? null : view === "TIMELINE" ? (
+                {view === "TIMELINE" ? (
                     <ScheduleTimeline show={show} reloadKey={timelineKey} />
                 ) : loading || !data || !r ? (
                     <div className="flex justify-center py-16"><Loader2 className="animate-spin text-muted-foreground" /></div>
@@ -446,22 +442,26 @@ export default function ScheduledList() {
 
                         {show("TASKS") && (
                             <section className={card}>
-                                <SectionHead icon={Repeat} title="Recurring tasks" note="Become Work Board tasks when due (less their lead days)." link={{ href: "/office/administration/recurring", label: "Recurring" }} />
+                                <SectionHead icon={Repeat} title="Recurring tasks" note="Made on the Work Board at the run shown (due date less lead days)." link={{ href: "/office/administration/recurring", label: "Recurring" }} />
                                 {data.recurring.length === 0 ? (
                                     <p className="px-4 py-3 text-sm text-muted-foreground">No recurring tasks.</p>
                                 ) : (
                                     <ul>
                                         {data.recurring.slice(0, 20).map((t) => (
                                             <li key={t.id} className={row}>
-                                                <span className="w-40 shrink-0 tabular-nums">{new Date(t.dueAt).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</span>
+                                                <span className="w-48 shrink-0 tabular-nums">{when(t.makeAt)}</span>
                                                 <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                                                {t.leadDays > 0 && <span className="text-muted-foreground">made {t.leadDays} day{t.leadDays === 1 ? "" : "s"} before</span>}
+                                                <span className="text-muted-foreground">due {new Date(t.dueAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
                                             </li>
                                         ))}
                                     </ul>
                                 )}
                             </section>
                         )}
+
+                        {show("TASKS") && <WaitingBox icon={Cog} title="Ticket auto-moves" w={waitingOf("statusAutoMoves")} empty="No ticket due to move." link={{ href: "/office/repairing/tickets", label: "Tickets" }} />}
+                        {show("SYSTEM") && <WaitingBox icon={Send} title="Counter queue" w={waitingOf("counterQueue")} empty="Nothing queued by the counters." />}
+                        {show("SYSTEM") && <WaitingBox icon={RefreshCw} title="Backup" w={waitingOf("backupDue")} empty="" link={{ href: "/office/settings/backup-restore", label: "Backup" }} />}
 
                         <h2 className="pt-2 text-sm font-semibold text-muted-foreground">Sent today ({sent.length})</h2>
 

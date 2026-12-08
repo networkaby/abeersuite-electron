@@ -10,6 +10,7 @@ import { SCHEDULED_JOBS, SCHEDULED_JOB_KEYS, nextJobRun } from "@/modules/admini
 import { lastJobRuns } from "@/modules/administration/lib/jobRuns";
 import { nextDueAt } from "@/modules/administration/lib/runTaskRecurrences";
 import { jobWaiting } from "@/modules/administration/lib/jobWaiting";
+import { addInterval } from "@/shared/lib/format/addInterval";
 
 /**
  * GET /api/scheduled — Administration → Scheduled: everything in the project that
@@ -90,9 +91,9 @@ export async function GET() {
             posts: postLines,
             jobs: SCHEDULED_JOBS.map((j) => ({ ...j, next: nextJobRun(j.schedule, now), ...runs[j.key], waiting: waiting[j.key] ?? null })),
             recurring: recurrences
-                .map((r) => ({ id: r.id, title: r.title, leadDays: r.leadDays, dueAt: nextDueAt(r) }))
+                .map((r) => { const dueAt = nextDueAt(r); return { id: r.id, title: r.title, leadDays: r.leadDays, dueAt, makeAt: dueAt && addInterval(dueAt, "day", -r.leadDays) }; })
                 .filter((r): r is typeof r & { dueAt: Date } => r.dueAt !== null)
-                .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime()),
+                .sort((a, b) => a.makeAt!.getTime() - b.makeAt!.getTime()),
             shares: shares.map((s) => ({ id: s.id, channel: s.channel, sharedAt: s.sharedAt, by: s.sharedByName, postId: s.post.id, caption: s.post.caption })),
         });
     } catch (e) {

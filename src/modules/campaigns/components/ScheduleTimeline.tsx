@@ -1,18 +1,18 @@
 "use client";
 
-// Campaigns → Scheduled → Timeline. Everything sent and everything due, on every
-// channel, in time order, one India day per block: yesterday, today and tomorrow
+// Administration → Scheduled → Timeline. Everything sent, done and due — messages,
+// posts, tasks, ticket moves and system jobs — in time order, one India day per block: yesterday, today and tomorrow
 // by default, with Earlier / Later adding a day either side. A line marks now.
 // Read from GET /api/campaigns/timeline.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, BellRing, ChevronDown, ChevronUp, Loader2, Mail, Megaphone } from "lucide-react";
+import { Bell, BellRing, ChevronDown, ChevronUp, Cog, Loader2, Mail, Megaphone, Repeat } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 
-type Channel = "WHATSAPP" | "EMAIL" | "NOTIFICATION" | "SOCIAL";
+type Channel = "WHATSAPP" | "EMAIL" | "NOTIFICATION" | "SOCIAL" | "TASKS" | "SYSTEM";
 type Item = { id: string; at: string; channel: Channel; state: "sent" | "due" | "failed" | "unclear"; title: string; detail: string; href: string | null };
 type Data = { from: string; days: number; items: Item[] };
 
@@ -26,9 +26,11 @@ const CHANNEL: Record<Channel, { icon: LucideIcon; label: string; tone: string }
     EMAIL: { icon: Mail, label: "Email", tone: "bg-sky-500" },
     NOTIFICATION: { icon: Bell, label: "Notification", tone: "bg-violet-500" },
     SOCIAL: { icon: Megaphone, label: "Social", tone: "bg-amber-500" },
+    TASKS: { icon: Repeat, label: "Tasks", tone: "bg-indigo-500" },
+    SYSTEM: { icon: Cog, label: "System job", tone: "bg-slate-500" },
 };
 const STATE: Record<Item["state"], { label: string; cls: string }> = {
-    sent: { label: "Sent", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" },
+    sent: { label: "Done", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" },
     due: { label: "Scheduled", cls: "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300" },
     unclear: { label: "Not confirmed", cls: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
     failed: { label: "Failed", cls: "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300" },
