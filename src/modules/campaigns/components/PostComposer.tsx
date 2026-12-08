@@ -74,9 +74,9 @@ export default function PostComposer({
 }) {
     const router = useRouter();
     const [post, setPost] = useState<PostRow | null>(null);
-    // New post only: "Posts" tab lists every post (Queue / Drafts / Sent); the half-written form stays mounted behind it.
+    // New and edit alike: "Posts" tab lists every post (Queue / Drafts / Sent); the half-written form stays mounted behind it.
     const [showDrafts, setShowDrafts] = useState(false);
-    const [posts, setPosts] = useComposePosts(!postId);
+    const [posts, setPosts] = useComposePosts();
     const [form, setForm] = useState<Form>(() => ({ ...blank, scheduledAt: toLocalInput(startAt) }));
     const [campaigns, setCampaigns] = useState<{ value: number; label: string }[]>([]);
     const [loading, setLoading] = useState(postId !== null);
@@ -357,11 +357,11 @@ export default function PostComposer({
                     title={post ? "Edit post" : "New post"}
                     description="Write the idea once, then shape it per channel — its own words, time and photos. Share gets each one ready."
                     actions={
-                        !post && (
+                        (
                             <div className="inline-flex rounded-lg border p-0.5">
                                 {([false, true] as const).map((d) => (
                                     <Button key={String(d)} size="sm" variant={showDrafts === d ? "secondary" : "ghost"} onClick={() => setShowDrafts(d)}>
-                                        {d ? "Posts" : "New post"}
+                                        {d ? "Posts" : "Compose"}
                                     </Button>
                                 ))}
                             </div>
@@ -369,8 +369,8 @@ export default function PostComposer({
                     }
                 />
 
-                {showDrafts && !post && <ComposePosts data={posts} onData={setPosts} />}
-                <div className={showDrafts && !post ? "hidden" : "contents"}>
+                {showDrafts && <ComposePosts data={posts} onData={setPosts} />}
+                <div className={showDrafts ? "hidden" : "contents"}>
                 {loading ? (
                     <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
                 ) : (
