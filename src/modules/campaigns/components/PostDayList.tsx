@@ -7,8 +7,8 @@ import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
 import { postTime } from "./PostsCalendar";
 
 /**
- * The Buffer-style post list, grouped by day — shared by Queue & Calendar
- * (Queue / Sent) and Compose's Drafts tab, so they always look the same.
+ * The Buffer-style post list, grouped by day, shown
+ * on Compose's Posts tab (Queue / Drafts / Sent); the channel chips also on Queue & Calendar.
  */
 
 const DAY_MS = 864e5;

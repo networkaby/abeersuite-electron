@@ -24,7 +24,7 @@ import PostProductPicker, { loadPostProducts } from "./PostProductPicker";
 import PostBlogPicker from "./PostBlogPicker";
 import PostPlatformCards, { type CopyForm } from "./PostPlatformCards";
 import PostMaterials from "./PostMaterials";
-import ComposeDrafts, { useDraftPosts } from "./ComposeDrafts";
+import ComposePosts, { useComposePosts } from "./ComposePosts";
 import { toLocalInput } from "@/modules/campaigns/lib/campaign";
 import { fitPostPhoto, uploadPostFile } from "@/modules/campaigns/lib/postUpload";
 import { takesMedia, variantEmpty } from "@/modules/campaigns/lib/post";
@@ -74,9 +74,9 @@ export default function PostComposer({
 }) {
     const router = useRouter();
     const [post, setPost] = useState<PostRow | null>(null);
-    // New post only: "Drafts" tab lists saved drafts; the half-written form stays mounted behind it.
+    // New post only: "Posts" tab lists every post (Queue / Drafts / Sent); the half-written form stays mounted behind it.
     const [showDrafts, setShowDrafts] = useState(false);
-    const drafts = useDraftPosts(!postId);
+    const posts = useComposePosts(!postId);
     const [form, setForm] = useState<Form>(() => ({ ...blank, scheduledAt: toLocalInput(startAt) }));
     const [campaigns, setCampaigns] = useState<{ value: number; label: string }[]>([]);
     const [loading, setLoading] = useState(postId !== null);
@@ -361,7 +361,7 @@ export default function PostComposer({
                             <div className="inline-flex rounded-lg border p-0.5">
                                 {([false, true] as const).map((d) => (
                                     <Button key={String(d)} size="sm" variant={showDrafts === d ? "secondary" : "ghost"} onClick={() => setShowDrafts(d)}>
-                                        {d ? `Drafts${drafts ? ` (${drafts.posts.length})` : ""}` : "New post"}
+                                        {d ? "Posts" : "New post"}
                                     </Button>
                                 ))}
                             </div>
@@ -369,7 +369,7 @@ export default function PostComposer({
                     }
                 />
 
-                {showDrafts && !post && <ComposeDrafts drafts={drafts} />}
+                {showDrafts && !post && <ComposePosts data={posts} />}
                 <div className={showDrafts && !post ? "hidden" : "contents"}>
                 {loading ? (
                     <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
