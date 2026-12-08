@@ -77,22 +77,4 @@ export const PLANNED_PAGES: Record<string, { title: string; description: string;
             ] },
         ],
     },
-    segments: {
-        title: "Segments",
-        description: "Saved audiences built from POS and shop data, used by broadcasts, newsletters and automations.",
-        sections: [
-            { heading: "Saved", rows: [
-                { title: "Laptop buyers, last 12 months", right: "[#]" },
-                { title: "Gold spend tier", right: "[#]" },
-                { title: "Printer owners (ink due)", right: "[#]" },
-                { title: "Abhayapuri area", right: "[#]" },
-            ] },
-            { heading: "Build from", rows: [
-                { title: "Bought a category / product in the last N days" },
-                { title: "Spend tier, customer group, total spent" },
-                { title: "Area / pin code" },
-                { title: "Has the app, has WhatsApp, has email" },
-            ] },
-        ],
-    },
 };

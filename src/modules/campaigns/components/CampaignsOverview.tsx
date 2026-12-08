@@ -15,7 +15,7 @@ const AREAS = [
     { title: "Broadcast", text: "App, WhatsApp, SMS and email to each customer.", href: "/office/campaigns/broadcast", live: false },
     { title: "Newsletter", text: "Email to subscribers.", href: "/office/campaigns/newsletter", live: false },
     { title: "Automations", text: "Review requests, birthdays, win-back and more.", href: "/office/campaigns/automations", live: false },
-    { title: "Segments", text: "Saved groups of customers.", href: "/office/campaigns/segments", live: false },
+    { title: "Segments", text: "Saved groups of customers.", href: "/office/campaigns/segments", live: true },
     { title: "Consent", text: "Who said no to which channel.", href: "/office/campaigns/consent", live: true },
     { title: "Reports", text: "Posts per channel, campaign results and coupon use.", href: "/office/campaigns/reports", live: true },
     { title: "Channels", text: "Connect Google and Facebook / Instagram.", href: "/office/campaigns/channels", live: true },

@@ -726,7 +726,7 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "Broadcast", icon: RadioTower, href: "/office/campaigns/broadcast", disabled: true },
             { label: "Newsletter", icon: Newspaper, href: "/office/campaigns/newsletter", disabled: true },
             { label: "Automations", icon: Zap, href: "/office/campaigns/automations", disabled: true },
-            { label: "Segments", icon: Blend, href: "/office/campaigns/segments", disabled: true },
+            { label: "Segments", icon: Blend, href: "/office/campaigns/segments" },
             { label: "Consent", icon: BellOff, href: "/office/campaigns/consent" },
             { label: "Reports", icon: ChartNoAxesCombined, href: "/office/campaigns/reports" },
             { label: "Product Feeds", icon: Rss, href: "/office/campaigns/feeds" },
