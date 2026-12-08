@@ -12,10 +12,6 @@ const pct = (n: number) => `${Number(n.toFixed(2))}%`;
 
 export default function PortalTitleWelcome({ name, status, href }: { name: string; status: PortalTierStatus | null; href: string }) {
     const { title, totalPct, closest } = status ?? { title: "", totalPct: 0, closest: null };
-    // "Chapter Platinum" → period "Chapter" (navy) + level "Platinum" (blue).
-    const words = title.split(/\s+/).filter(Boolean);
-    const level = words.pop() ?? "";
-    const period = words.join(" ");
 
     return (
         <Link
@@ -33,31 +29,48 @@ export default function PortalTitleWelcome({ name, status, href }: { name: strin
             </div>
 
             <div className="flex items-center gap-4 @xl:gap-6">
-                {/* Crown medal */}
-                <div className="hidden shrink-0 @xl:block">
-                    <div className="flex size-20 items-center justify-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff3b0_0%,#fbbf24_45%,#d97706_100%)] shadow-[0_8px_20px_-6px_rgb(217_119_6/0.6)] ring-4 ring-amber-100">
-                        <Crown className="size-10 text-amber-900/85" strokeWidth={2.2} />
-                    </div>
+                {/* Gold medal: laurel, coin with crown, ribbon */}
+                <div className="hidden shrink-0 @xl:block" aria-hidden>
+                    <svg viewBox="0 0 120 120" className="size-28 drop-shadow-[0_8px_12px_rgb(180_83_9/0.35)]">
+                        <defs>
+                            <radialGradient id="ptw-coin" cx="38%" cy="32%" r="70%">
+                                <stop offset="0" stopColor="#fff3b0" />
+                                <stop offset="0.45" stopColor="#fbbf24" />
+                                <stop offset="1" stopColor="#b45309" />
+                            </radialGradient>
+                            <linearGradient id="ptw-gold" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0" stopColor="#fde68a" />
+                                <stop offset="1" stopColor="#d97706" />
+                            </linearGradient>
+                        </defs>
+                        {[0, 1, 2, 3, 4, 5].map((i) => (
+                            <g key={i}>
+                                <ellipse cx={22 + i * 1.5} cy={78 - i * 11} rx="5" ry="9" fill="url(#ptw-gold)" transform={`rotate(${-35 + i * 9} ${22 + i * 1.5} ${78 - i * 11})`} />
+                                <ellipse cx={98 - i * 1.5} cy={78 - i * 11} rx="5" ry="9" fill="url(#ptw-gold)" transform={`rotate(${35 - i * 9} ${98 - i * 1.5} ${78 - i * 11})`} />
+                            </g>
+                        ))}
+                        <path d="M40 92 L30 112 L44 106 L50 118 L58 96 Z" fill="#d97706" />
+                        <path d="M80 92 L90 112 L76 106 L70 118 L62 96 Z" fill="#d97706" />
+                        <circle cx="60" cy="58" r="33" fill="url(#ptw-gold)" />
+                        <circle cx="60" cy="58" r="28" fill="url(#ptw-coin)" />
+                        <path d="M45 68 L42 48 L52 56 L60 42 L68 56 L78 48 L75 68 Z" fill="#fff7d6" stroke="#92400e" strokeWidth="2" strokeLinejoin="round" />
+                    </svg>
                 </div>
 
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-slate-700 dark:text-slate-300 @xl:text-base">
-                        Welcome back, <b className="font-bold text-slate-900 dark:text-white">{name}</b>!
-                    </p>
+                    <p className="text-sm text-slate-700 dark:text-slate-300 @xl:text-base">Welcome back,</p>
+                    <p className="truncate text-2xl font-extrabold tracking-tight text-[#0b1f4d] dark:text-white @xl:text-4xl">{name}!</p>
 
                     {title ? (
                         <>
-                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                                <p className="text-2xl font-extrabold leading-tight tracking-tight text-[#0b1f4d] dark:text-white @xl:text-4xl">
-                                    {period && <span>{period} </span>}
-                                    <span className="text-blue-600 dark:text-sky-300">{level}</span>
-                                </p>
-                                <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">
-                                    Your title
+                            <span className="mt-2 inline-flex items-center gap-2 rounded-full bg-[linear-gradient(180deg,#fde68a_0%,#fbbf24_55%,#f59e0b_100%)] px-4 py-1.5 text-[#1f1300] shadow-[0_4px_12px_-4px_rgb(217_119_6/0.6)] ring-1 ring-amber-300 @xl:text-xl">
+                                <Crown className="size-5 shrink-0 @xl:size-6" strokeWidth={2.4} />
+                                <span>
+                                    <b className="font-extrabold">{title}</b> Member
                                 </span>
-                            </div>
-                            <p className="mt-1.5 text-sm text-slate-800 dark:text-slate-200 @xl:text-base">
-                                Enjoy <b className="font-bold text-blue-600 dark:text-sky-300">up to {pct(totalPct)} off</b> on eligible products.
+                            </span>
+                            <p className="mt-2 text-sm text-slate-800 dark:text-slate-200 @xl:text-base">
+                                Enjoy <b className="text-base font-extrabold text-blue-700 dark:text-sky-300 @xl:text-xl">up to {pct(totalPct)} off</b> on eligible products.
                             </p>
                         </>
                     ) : (
@@ -66,7 +79,7 @@ export default function PortalTitleWelcome({ name, status, href }: { name: strin
                     {closest && (
                         <p className="mt-0.5 text-sm text-slate-700 dark:text-slate-300 @xl:text-base">
                             {closest.needed <= 1 ? "Any purchase" : `Just ${formatRupees(Math.ceil(closest.needed))} more`} and you become{" "}
-                            <b className="font-semibold">{closest.periodName} {closest.levelName}</b> — up to {pct(closest.totalPct)}!
+                            {closest.periodName} {closest.levelName} — up to {pct(closest.totalPct)}!
                         </p>
                     )}
                 </div>
