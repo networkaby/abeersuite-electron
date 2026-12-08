@@ -58,6 +58,8 @@ const GUARD_PATTERNS = [
     /\brequireDueRemindersPage\b/,
     /\brequireConsentPage\b/,
     /\brequireConsentEdit\b/,
+    /\brequireAutomationsPage\b/,
+    /\brequireAutomationsEdit\b/,
     /\brequireGoogleStatus\b/,
     /\brequireGoogleConnect\b/,
     /\brequireFacebookStatus\b/,

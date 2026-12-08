@@ -1,10 +1,7 @@
-import { Zap } from "lucide-react";
-import PlannedPage from "@/modules/campaigns/components/PlannedPage";
-import { PLANNED_PAGES } from "@/modules/campaigns/lib/plannedPages";
+import CampaignsAutomations from "@/modules/campaigns/components/CampaignsAutomations";
 
-const page = PLANNED_PAGES.automations;
-export const metadata = { title: page.title };
+export const metadata = { title: "Automations" };
 
 export default function CampaignsAutomationsPage() {
-    return <PlannedPage icon={Zap} {...page} />;
+    return <CampaignsAutomations />;
 }

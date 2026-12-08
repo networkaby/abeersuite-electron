@@ -209,6 +209,7 @@ export const PERMISSION_CATALOG: PermissionSeed[] = [
     { id: "campaigns:google:connect", label: "Connect Google Business Profile", module: "campaigns", description: "Connect, change or disconnect the shop's Google Business Profile on Campaigns → Channels, so posts go to Google by themselves." },
     { id: "campaigns:facebook:connect", label: "Connect Facebook Page / Instagram", module: "campaigns", description: "Connect, change or disconnect the shop's Facebook Page (and the Instagram business account linked to it) on Campaigns → Channels, so posts go to Facebook and Instagram by themselves." },
     { id: "campaigns:consent:edit", label: "Re-subscribe an email", module: "campaigns", description: "On Campaigns → Consent, take an address off the email unsubscribe list — only when the customer asks to get offer emails again." },
+    { id: "campaigns:automations:edit", label: "Change automations", module: "campaigns", description: "On Campaigns → Automations, switch a rule (review request, welcome, win back) on or off and change its channel, words, link or coupon. Once on, it messages customers by itself." },
 
 
     // repair — the ticket resource (All Repair list + ticket page). View rides the

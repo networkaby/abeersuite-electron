@@ -82,3 +82,9 @@ export const requireProductPickRead = () =>
         sidebarChildPermissionId("campaigns", "social-media-calendar"),
         sidebarChildPermissionId("campaigns", "newsletter"),
     );
+
+/** Reading the Automations page and its dry run: its own sidebar tick. */
+export const requireAutomationsPage = () => requireAnyPermission(sidebarChildPermissionId("campaigns", "automations"));
+
+/** Switching a rule on / off and changing it — its own tick, since an On rule messages customers by itself. */
+export const requireAutomationsEdit = () => requirePermission(PERMISSIONS.CAMPAIGNS_AUTOMATIONS_EDIT);

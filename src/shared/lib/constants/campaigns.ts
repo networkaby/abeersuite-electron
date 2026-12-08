@@ -42,3 +42,23 @@ export const NEWSLETTER_GAP_MS = 600;
 
 /** Newsletter: product cards one newsletter may carry. */
 export const NEWSLETTER_MAX_PRODUCTS = 6;
+
+/** Automations: quiet hours, India time — nothing goes out before START or from END (24-hour clock). */
+export const AUTOMATION_SEND_FROM_HOUR = 9;
+export const AUTOMATION_SEND_UNTIL_HOUR = 21;
+
+/** Automations: most automatic messages one customer gets in 7 days, all rules together. */
+export const AUTOMATION_WEEKLY_CAP = 2;
+
+/** Automations: most messages one rule sends in one job run — a gentle start when a rule is switched on. */
+export const AUTOMATION_RUN_LIMIT = 50;
+
+/** Automations: bills this many days back still get a review request / welcome (a missed run catches up). */
+export const AUTOMATION_LOOKBACK_DAYS = 3;
+
+/** Automations: no second review request to one customer within this many days. */
+export const AUTOMATION_REVIEW_GAP_DAYS = 90;
+
+/** Automations: win back — no bill for this many days; bills older than WIN_BACK_UNTIL are left alone. */
+export const AUTOMATION_WIN_BACK_DAYS = 90;
+export const AUTOMATION_WIN_BACK_UNTIL_DAYS = 120;

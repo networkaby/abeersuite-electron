@@ -1,0 +1,43 @@
+// ── Campaigns → Automations: messages that send by themselves ─────────────────
+//
+// Owner, 2026-12-08: each rule (Google review request, Welcome, Win back, …) has
+// an On/Off, a channel and its words; the communications job sends what is due.
+// Safety lives in code (automationServer.ts): once per customer per event (the
+// sent-log's unique key), offers opt-outs, quiet hours, a weekly cap.
+// No FK to Coupon / Person on purpose — a deleted coupon or customer just skips.
+
+/// One rule, keyed by its code name ("REVIEW_REQUEST" | "WELCOME" | "WIN_BACK").
+/// `channel` "PUSH" | "WHATSAPP". `waTemplateKind` the approved MARKETING
+/// template a WhatsApp send uses; `url` the page a notification opens (the
+/// Google review link for REVIEW_REQUEST); `couponId` a coupon whose code rides
+/// on the notification. Rows are made the first time a rule is saved.
+model CampaignAutomation {
+  key            String   @id
+  enabled        Boolean  @default(false)
+  channel        String   @default("PUSH")
+  title          String   @default("")
+  body           String   @default("")
+  url            String?
+  couponId       Int?
+  waTemplateKind String?
+  updatedById    Int?
+  updatedAt      DateTime @updatedAt
+}
+
+/// The sent-log: one row per rule, customer and event (a bill's voucher id,
+/// "first", or the last bill before a win-back), written BEFORE the send so a
+/// rule never goes twice. `status` "SENDING" | "SENT" | "FAILED".
+model CampaignAutomationSend {
+  id        Int      @id @default(autoincrement())
+  key       String
+  personId  Int
+  eventRef  String
+  channel   String
+  status    String   @default("SENDING")
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@unique([key, personId, eventRef])
+  @@index([personId, createdAt])
+  @@index([createdAt])
+}
