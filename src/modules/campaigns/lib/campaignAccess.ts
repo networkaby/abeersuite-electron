@@ -15,7 +15,7 @@ export const requireDueRemindersPage = () =>
 
 /** The Scheduled list — and its Remove, which only edits the due-reminder Never remind list. */
 export const requireScheduledPage = () =>
-    requireAnyPermission(sidebarChildPermissionId("campaigns", "scheduled"), sidebarChildPermissionId("campaigns", "due-reminders"), "settings:manage");
+    requireAnyPermission(sidebarChildPermissionId("administration", "scheduled"), sidebarChildPermissionId("campaigns", "scheduled"), sidebarChildPermissionId("campaigns", "due-reminders"), "settings:manage");
 
 /** Reading the Google connection: the Channels page, or anyone who posts (Post to Google shows it). */
 export const requireGoogleStatus = () =>

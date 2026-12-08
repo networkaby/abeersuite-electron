@@ -357,3 +357,20 @@ model OfflinePolicy {
 
   updatedAt DateTime @updatedAt
 }
+
+/// One line per run of a scheduled job (cron, GitHub tick, the 30-minute
+/// communications run), for Administration → Scheduled: when it last ran, did it
+/// work, a short result. Written by recordJobRun() (jobRuns.ts); lines older than
+/// 30 days are pruned there. Server-only — never copied to a counter.
+model JobRun {
+  id        Int      @id @default(autoincrement())
+  /// Job key from SCHEDULED_JOBS (scheduledJobs.ts), e.g. "backup", "googleReviews".
+  job       String
+  startedAt DateTime @default(now())
+  ms        Int
+  ok        Boolean
+  /// Short result or error, cut to 300 characters.
+  note      String?
+
+  @@index([job, startedAt])
+}

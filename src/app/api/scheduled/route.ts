@@ -6,10 +6,13 @@ import { channelTime } from "@/modules/campaigns/lib/post";
 import { previewDueReminders, remindersSentToday } from "@/shared/lib/whatsapp/dueReminders";
 import { previewEmailReminders } from "@/shared/lib/email/emailReminders";
 import { EMAIL_TEMPLATE_LABEL, isEmailKind } from "@/shared/lib/email/emailTemplates";
+import { SCHEDULED_JOBS, SCHEDULED_JOB_KEYS, nextJobRun } from "@/modules/administration/lib/scheduledJobs";
+import { lastJobRuns } from "@/modules/administration/lib/jobRuns";
+import { nextDueAt } from "@/modules/administration/lib/runTaskRecurrences";
 
 /**
- * GET /api/campaigns/scheduled — Campaigns → Scheduled: everything that goes out
- * on its own, and what already went today.
+ * GET /api/scheduled — Administration → Scheduled: everything in the project that
+ * runs on its own, what it will do next, and what already went today.
  *
  *   reminders   today's automatic due-reminder run: when, and who it would reach (WhatsApp)
  *   remindersSent  every reminder logged today (manual, Send to all, the job)
@@ -18,6 +21,8 @@ import { EMAIL_TEMPLATE_LABEL, isEmailKind } from "@/shared/lib/email/emailTempl
  *   campaigns   scheduled campaigns, soonest first, and those sent today (Notification)
  *   posts       posts with a time and a channel still to share, soonest first (Social)
  *   shares      posts shared today, per channel
+ *   jobs        every scheduled job (SCHEDULED_JOBS) with its next wake-up and last run (JobRun)
+ *   recurring   active recurring tasks, next due first (Work Board tasks to be made)
  *
  * The party dues behind the preview come from loadPartyDues' one-minute cache.
  */
@@ -27,7 +32,7 @@ export async function GET() {
 
     try {
         const todayStart = new Date(`${new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })}T00:00:00+05:30`);
-        const [reminders, remindersSent, emails, emailsSent, campaigns, posts, shares] = await Promise.all([
+        const [reminders, remindersSent, emails, emailsSent, campaigns, posts, shares, runs, recurrences] = await Promise.all([
             previewDueReminders(),
             remindersSentToday(),
             previewEmailReminders(),
@@ -54,7 +59,14 @@ export async function GET() {
                 select: { id: true, channel: true, sharedAt: true, sharedByName: true, post: { select: { id: true, caption: true } } },
                 orderBy: { sharedAt: "desc" },
             }),
+            lastJobRuns(SCHEDULED_JOB_KEYS),
+            prisma.taskRecurrence.findMany({
+                where: { isActive: true, endedAt: null },
+                select: { id: true, title: true, unit: true, every: true, totalCount: true, anchorAt: true, lastOccurrenceNo: true, leadDays: true },
+                take: 200,
+            }),
         ]);
+        const now = new Date();
         return NextResponse.json({
             reminders,
             remindersSent,
@@ -72,6 +84,11 @@ export async function GET() {
                     return [...byTime].map(([at, channels]) => ({ id: p.id, caption: p.caption, scheduledAt: new Date(at), channels }));
                 })
                 .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime()),
+            jobs: SCHEDULED_JOBS.map((j) => ({ ...j, next: nextJobRun(j.schedule, now), ...runs[j.key] })),
+            recurring: recurrences
+                .map((r) => ({ id: r.id, title: r.title, leadDays: r.leadDays, dueAt: nextDueAt(r) }))
+                .filter((r): r is typeof r & { dueAt: Date } => r.dueAt !== null)
+                .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime()),
             shares: shares.map((s) => ({ id: s.id, channel: s.channel, sharedAt: s.sharedAt, by: s.sharedByName, postId: s.post.id, caption: s.post.caption })),
         });
     } catch (e) {

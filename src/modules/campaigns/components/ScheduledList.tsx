@@ -1,17 +1,18 @@
 "use client";
 
-// Campaigns → Scheduled. Everything that goes out on its own, on every channel,
-// soonest first — and what already went today. Pending: scheduled campaigns
+// Administration → Scheduled. Everything in the project that runs on its own —
+// messages on every channel, posts, recurring tasks and the system jobs (backup,
+// stock check, reviews sync…) with their last run — and what already went today. Pending: scheduled campaigns
 // (app notification), the due-reminder run (WhatsApp; Remove puts a customer on
 // the Never remind list), cart / payment emails the next run would send, and
 // posts waiting to be shared (social). Sent today: one timeline of all of them.
-// Read from GET /api/campaigns/scheduled.
+// Read from GET /api/scheduled.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import axios from "axios";
 import { toast } from "sonner";
-import { Bell, BellRing, CalendarClock, ListTodo, Loader2, Mail, Megaphone, RefreshCw, Send, X } from "lucide-react";
+import { Bell, BellRing, CalendarClock, CheckCircle2, Cog, ListTodo, Repeat, XCircle, Loader2, Mail, Megaphone, RefreshCw, Send, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -23,6 +24,7 @@ import { channelOf } from "@/modules/campaigns/lib/post";
 import { ACTION_LABEL, MODE_LABEL, waStatusText, type DuePreview, type ReminderLogRow } from "@/shared/lib/whatsapp/dueReminderTypes";
 import CampaignsHeader from "./CampaignsHeader";
 import ScheduleTimeline from "./ScheduleTimeline";
+import { jobScheduleText, type ScheduledJob } from "@/modules/administration/lib/scheduledJobs";
 
 type EmailPreview = {
     kind: string;
@@ -39,15 +41,21 @@ type Data = {
     campaigns: { id: number; name: string; title: string; channel: string; status: string; scheduledAt: string | null; sentAt: string | null }[];
     posts: { id: number; caption: string; scheduledAt: string; channels: string[] }[];
     shares: { id: number; channel: string; sharedAt: string; by: string | null; postId: number; caption: string }[];
+    jobs: (ScheduledJob & { next: string | null; last?: JobRunRow; lastFail?: JobRunRow | null; runs7d?: number })[];
+    recurring: { id: number; title: string; leadDays: number; dueAt: string }[];
 };
 
-type Filter = "ALL" | "WHATSAPP" | "EMAIL" | "NOTIFICATION" | "SOCIAL";
+type JobRunRow = { startedAt: string; ms: number; ok: boolean; note: string | null };
+
+type Filter = "ALL" | "WHATSAPP" | "EMAIL" | "NOTIFICATION" | "SOCIAL" | "TASKS" | "SYSTEM";
 const FILTERS: { value: Filter; label: string }[] = [
     { value: "ALL", label: "All" },
     { value: "WHATSAPP", label: "WhatsApp" },
     { value: "EMAIL", label: "Email" },
     { value: "NOTIFICATION", label: "Notification" },
     { value: "SOCIAL", label: "Social" },
+    { value: "TASKS", label: "Tasks" },
+    { value: "SYSTEM", label: "System jobs" },
 ];
 
 const card = "rounded-lg border bg-card shadow-sm";
@@ -82,10 +90,73 @@ function SectionHead({ icon: Icon, title, note, link }: { icon: LucideIcon; titl
     );
 }
 
+/** "12 min ago", "3 h ago", "2 days ago". */
+function ago(iso: string, now: number): string {
+    const m = Math.round((now - new Date(iso).getTime()) / 60_000);
+    if (m < 1) return "just now";
+    if (m < 60) return `${m} min ago`;
+    if (m < 48 * 60) return `${Math.round(m / 60)} h ago`;
+    return `${Math.round(m / 1440)} days ago`;
+}
+
+/** A job that should have run by now but has no run in twice its gap is "quiet". */
+function isQuiet(j: Data["jobs"][number], now: number): boolean {
+    if (!j.last) return false;
+    const gapH = j.schedule.kind === "office30" ? 16 : j.schedule.kind === "hourly" ? 2 : j.schedule.kind === "daily" ? 26 : 0;
+    return gapH > 0 && now - new Date(j.last.startedAt).getTime() > gapH * 3_600_000;
+}
+
+function JobsSection({ jobs, now }: { jobs: Data["jobs"]; now: number }) {
+    return (
+        <section className={card}>
+            <SectionHead icon={Cog} title="System jobs" note="Run by themselves on a timer — last run from the job's own log." />
+            <ul>
+                {jobs.map((j) => {
+                    const quiet = isQuiet(j, now);
+                    return (
+                        <li key={j.key} className={row}>
+                            <span className="flex w-5 shrink-0 justify-center">
+                                {!j.last ? (
+                                    <span className="size-2 rounded-full bg-muted-foreground/40" title="No run logged yet" />
+                                ) : j.last.ok ? (
+                                    <CheckCircle2 size={15} className={quiet ? "text-amber-500" : "text-emerald-600"} />
+                                ) : (
+                                    <XCircle size={15} className="text-destructive" />
+                                )}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                <span className="font-medium">{j.href ? <Link href={j.href} className="hover:underline">{j.label}</Link> : j.label}</span>
+                                <span className="text-muted-foreground"> · {j.module}</span>
+                                <span className="block truncate text-xs text-muted-foreground">{j.does}</span>
+                                {j.last && !j.last.ok && j.last.note && <span className="block truncate text-xs text-destructive" title={j.last.note}>{j.last.note}</span>}
+                                {j.lastFail && <span className="block truncate text-xs text-amber-700 dark:text-amber-400" title={j.lastFail.note ?? ""}>Failed {ago(j.lastFail.startedAt, now)}{j.lastFail.note ? `: ${j.lastFail.note}` : ""}</span>}
+                            </span>
+                            <span className="w-60 shrink-0 text-xs text-muted-foreground">
+                                {jobScheduleText(j.schedule)} · {j.by}
+                                {j.next && <span className="block">Next {when(j.next)}</span>}
+                            </span>
+                            <span className="w-32 shrink-0 text-right text-xs" title={j.last?.note ?? undefined}>
+                                {j.last ? (
+                                    <>
+                                        <span className={quiet ? "text-amber-700 dark:text-amber-400" : ""}>Last {ago(j.last.startedAt, now)}</span>
+                                        <span className="block text-muted-foreground">{j.runs7d ?? 0} runs in 7 days</span>
+                                    </>
+                                ) : (
+                                    <span className="text-muted-foreground">Not run yet</span>
+                                )}
+                            </span>
+                        </li>
+                    );
+                })}
+            </ul>
+        </section>
+    );
+}
+
 type SentItem = { key: string; at: string; channel: Filter; icon: LucideIcon; text: React.ReactNode; detail: string };
 
 export default function ScheduledList() {
-    const { data, loading, refreshing, reload } = useApiResource<Data>("/api/campaigns/scheduled", { topics: ["settings"] });
+    const { data, loading, refreshing, reload } = useApiResource<Data>("/api/scheduled", { topics: ["settings"] });
     const [removing, setRemoving] = useState<number | null>(null);
     const [removed, setRemoved] = useState<Set<number>>(new Set());
     const [busyCampaign, setBusyCampaign] = useState<number | null>(null);
@@ -180,7 +251,7 @@ export default function ScheduledList() {
                 <CampaignsHeader
                     icon={ListTodo}
                     title="Scheduled"
-                    description="Everything waiting to go out on every channel, and what already went today."
+                    description="Everything in the project that runs on its own: what is next, how the last run went, and what went today."
                     actions={
                         <Button variant="outline" size="sm" onClick={() => { void reload(); setTimelineKey((k) => k + 1); }} disabled={refreshing}>
                             <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} /> Refresh
@@ -213,7 +284,7 @@ export default function ScheduledList() {
                     ))}
                 </div>
 
-                {view === "TIMELINE" ? (
+                {filter === "SYSTEM" ? null : view === "TIMELINE" ? (
                     <ScheduleTimeline show={show} reloadKey={timelineKey} />
                 ) : loading || !data || !r ? (
                     <div className="flex justify-center py-16"><Loader2 className="animate-spin text-muted-foreground" /></div>
@@ -325,7 +396,7 @@ export default function ScheduledList() {
 
                         {show("SOCIAL") && (
                             <section className={card}>
-                                <SectionHead icon={Megaphone} title="Posts" note="Shared by hand at their time — staff get a reminder when one is due." link={{ href: "/office/campaigns/posts", label: "Calendar" }} />
+                                <SectionHead icon={Megaphone} title="Posts" note="Google, Facebook, Instagram and blog go out by themselves; the rest are shared by hand — staff get a reminder." link={{ href: "/office/campaigns/posts", label: "Calendar" }} />
                                 {data.posts.length === 0 ? (
                                     <p className="px-4 py-3 text-sm text-muted-foreground">No scheduled posts.</p>
                                 ) : (
@@ -338,6 +409,25 @@ export default function ScheduledList() {
                                                 )}
                                                 <Link href={`/office/campaigns/posts/${p.id}`} className="min-w-0 flex-1 truncate hover:underline">{p.caption}</Link>
                                                 <span className="text-muted-foreground">{p.channels.map(channelName).join(", ")}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </section>
+                        )}
+
+                        {show("TASKS") && (
+                            <section className={card}>
+                                <SectionHead icon={Repeat} title="Recurring tasks" note="Become Work Board tasks when due (less their lead days)." link={{ href: "/office/administration/recurring", label: "Recurring" }} />
+                                {data.recurring.length === 0 ? (
+                                    <p className="px-4 py-3 text-sm text-muted-foreground">No recurring tasks.</p>
+                                ) : (
+                                    <ul>
+                                        {data.recurring.slice(0, 20).map((t) => (
+                                            <li key={t.id} className={row}>
+                                                <span className="w-40 shrink-0 tabular-nums">{new Date(t.dueAt).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</span>
+                                                <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                                                {t.leadDays > 0 && <span className="text-muted-foreground">made {t.leadDays} day{t.leadDays === 1 ? "" : "s"} before</span>}
                                             </li>
                                         ))}
                                     </ul>
@@ -365,6 +455,8 @@ export default function ScheduledList() {
                         </section>
                     </>
                 )}
+
+                {show("SYSTEM") && data && <JobsSection jobs={data.jobs} now={now} />}
             </div>
         </ScrollArea>
     );

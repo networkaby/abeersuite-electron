@@ -12,6 +12,7 @@ import { runStatusAutoMoves } from "@/modules/repairing/lib/autoMoveTickets";
 import { requireIncomingKey } from "@/modules/incoming/lib/incomingApi";
 import { runCounterQueue } from "@/shared/lib/counter/counterQueue";
 import { runTaskRecurrences } from "@/modules/administration/lib/runTaskRecurrences";
+import { recordJobRun } from "@/modules/administration/lib/jobRuns";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export const maxDuration = 300;
  * App notifications and emails a counter queued after its own WhatsApp go out (counterQueue.ts).
  * Recurring tasks (EMI, rent, recharges) that have fallen due become Work Board tasks
  * (runTaskRecurrences.ts) — the guaranteed trigger, since staff may never open those pages.
+ * Each job logs its run (JobRun, for Administration → Scheduled) under its key in SCHEDULED_JOBS.
  * Backup is not part of this: Vercel's nightly cron owns it.
  *
  * CRON_SECRET is optional, as for /api/cron/due-reminders — blank counts as absent.
@@ -45,32 +47,32 @@ export async function GET(req: Request) {
 
     const out: Record<string, unknown> = {};
     try {
-        out.googlePosts = await runGooglePosts();
+        out.googlePosts = await recordJobRun("googlePosts", runGooglePosts);
     } catch (e) {
         console.error("[cron/communications] googlePosts failed:", e);
         out.googlePosts = { error: (e as Error)?.message ?? String(e) };
     }
     try {
-        out.facebookPosts = await runFacebookPosts();
+        out.facebookPosts = await recordJobRun("facebookPosts", runFacebookPosts);
     } catch (e) {
         console.error("[cron/communications] facebookPosts failed:", e);
         out.facebookPosts = { error: (e as Error)?.message ?? String(e) };
     }
     try {
-        out.instagramPosts = await runInstagramPosts();
+        out.instagramPosts = await recordJobRun("instagramPosts", runInstagramPosts);
     } catch (e) {
         console.error("[cron/communications] instagramPosts failed:", e);
         out.instagramPosts = { error: (e as Error)?.message ?? String(e) };
     }
     try {
-        out.blogPosts = await runBlogPosts();
+        out.blogPosts = await recordJobRun("blogPosts", runBlogPosts);
     } catch (e) {
         console.error("[cron/communications] blogPosts failed:", e);
         out.blogPosts = { error: (e as Error)?.message ?? String(e) };
     }
 
     const jobs = { googleReviews: syncGoogleReviews, dueReminders: runDueReminders, emailReminders: runEmailReminders, postReminders: runPostReminders, campaigns: runScheduledCampaigns, statusAutoMoves: () => runStatusAutoMoves(), counterQueue: runCounterQueue, recurringTasks: runTaskRecurrences };
-    const settled = await Promise.allSettled(Object.values(jobs).map((run) => run()));
+    const settled = await Promise.allSettled(Object.entries(jobs).map(([name, run]) => recordJobRun<unknown>(name, run)));
     Object.keys(jobs).forEach((name, i) => {
         const r = settled[i];
         if (r.status === "fulfilled") out[name] = r.value;

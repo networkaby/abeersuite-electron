@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { isDue } from "@/shared/lib/backup/schedule";
 import { requireIncomingKey } from "@/modules/incoming/lib/incomingApi";
+import { recordJobResponse } from "@/modules/administration/lib/jobRuns";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,18 +28,19 @@ export async function GET(req: Request) {
     if (!(await requireIncomingKey(req, "CRON"))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    return recordJobResponse("backupDue", async () => {
+        const row = await prisma.backupConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
+        const now = new Date();
+        const result = isDue(row, now);
 
-    const row = await prisma.backupConfig.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
-    const now = new Date();
-    const result = isDue(row, now);
+        // Stamped here rather than after the dump, because this is the only moment both
+        // sides agree a run is starting. A dump that then fails leaves lastRunAt set and
+        // skips the rest of the hour — the next scheduled hour still runs, and a failed
+        // run is visible in the Dropbox log either way.
+        if (result.due) {
+            await prisma.backupConfig.update({ where: { id: 1 }, data: { lastRunAt: now } });
+        }
 
-    // Stamped here rather than after the dump, because this is the only moment both
-    // sides agree a run is starting. A dump that then fails leaves lastRunAt set and
-    // skips the rest of the hour — the next scheduled hour still runs, and a failed
-    // run is visible in the Dropbox log either way.
-    if (result.due) {
-        await prisma.backupConfig.update({ where: { id: 1 }, data: { lastRunAt: now } });
-    }
-
-    return NextResponse.json(result);
+        return NextResponse.json(result);
+    });
 }

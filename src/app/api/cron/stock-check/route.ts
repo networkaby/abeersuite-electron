@@ -3,6 +3,7 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { requireIncomingKey } from "@/modules/incoming/lib/incomingApi";
 import { repairStockDrift } from "@/modules/inventory/lib/stockDrift";
 import { recheckPublished } from "@/modules/ecommerce/lib/applyPublished";
+import { recordJobResponse } from "@/modules/administration/lib/jobRuns";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,15 +23,16 @@ export async function GET(req: Request) {
     if (!(await requireIncomingKey(req, "CRON"))) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-
-    const fixed = await repairStockDrift();
-    if (fixed.length > 0) {
-        const skus = await prisma.invProduct.findMany({ where: { id: { in: fixed } }, select: { sku: true } });
-        console.warn(
-            `[cron/stock-check] repaired ${fixed.length} stock total(s) that did not match their stock entries: ` +
-            skus.map((s) => s.sku).join(", "),
-        );
-    }
-    const recheck = await recheckPublished();
-    return NextResponse.json({ repaired: fixed.length, recheck });
+    return recordJobResponse("stockCheck", async () => {
+        const fixed = await repairStockDrift();
+        if (fixed.length > 0) {
+            const skus = await prisma.invProduct.findMany({ where: { id: { in: fixed } }, select: { sku: true } });
+            console.warn(
+                `[cron/stock-check] repaired ${fixed.length} stock total(s) that did not match their stock entries: ` +
+                skus.map((s) => s.sku).join(", "),
+            );
+        }
+        const recheck = await recheckPublished();
+        return NextResponse.json({ repaired: fixed.length, recheck });
+    });
 }

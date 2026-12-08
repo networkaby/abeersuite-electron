@@ -3,7 +3,8 @@
   "nextNumber": 173,
   "ignore": [
     "_prisma_migrations",
-    "LoginFailure"
+    "LoginFailure",
+    "JobRun"
   ],
   "overrides": {
     "BankStatementMatch": {

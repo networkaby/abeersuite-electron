@@ -697,6 +697,8 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             // sidebarKey pinned so renaming the label can never change the minted
             // permission id (ui:sidebar:administration:recurring-tasks) and drop grants.
             { label: "Recurring Tasks", sidebarKey: "recurring-tasks", icon: Repeat, href: "/office/administration/recurring" },
+            // Every scheduled thing in the project (moved from Campaigns 2026-12-08).
+            { label: "Scheduled", sidebarKey: "scheduled", icon: ListTodo, href: "/office/administration/scheduled" },
         ],
     },
 
@@ -717,7 +719,6 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "Overview", icon: Radar, href: "/office/campaigns/overview" },
             { label: "Compose", icon: SquarePen, href: "/office/campaigns/posts/new" },
             { label: "Queue & Calendar", icon: CalendarFold, href: "/office/campaigns/posts" },
-            { label: "Scheduled", icon: ListTodo, href: "/office/campaigns/scheduled" },
             { label: "Media Library", icon: GalleryVerticalEnd, href: "/office/campaigns/media", disabled: true },
             { label: "Shop Ads", icon: Presentation, href: "/office/campaigns/ads" },
             { label: "Campaigns", icon: Megaphone, href: "/office/campaigns" },
