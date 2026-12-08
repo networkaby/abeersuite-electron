@@ -9,6 +9,7 @@ import { signOutTo } from "@/shared/lib/auth/signOutTo";
 import {
     ChevronDown,
     CreditCard,
+    Headset,
     LayoutDashboard,
     LogOut,
     MoreHorizontal,
@@ -89,6 +90,22 @@ function Sidebar({ pathname, loyaltyOn, onNavigate }: { pathname: string; loyalt
                     );
                 })}
             </nav>
+            <div className="px-3 pb-3">
+                <div className="rounded-2xl bg-gradient-to-br from-blue-600 to-blue-800 p-4 text-white shadow-sm">
+                    <p className="flex items-center gap-2 text-sm font-semibold">
+                        <Headset className="size-4" />
+                        Need help?
+                    </p>
+                    <p className="mt-1 text-xs text-blue-100">Chat with us about orders, repairs and bills.</p>
+                    <Link
+                        href={PORTAL_CHAT_HREF}
+                        onClick={onNavigate}
+                        className="mt-3 inline-flex items-center rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                    >
+                        Chat now →
+                    </Link>
+                </div>
+            </div>
             <div className="space-y-2 border-t border-border/70 p-3 text-xs text-muted-foreground">
                 <Link href="/shop" className="inline-flex items-center gap-1 hover:text-foreground">
                     <CreditCard className="size-3.5" />
