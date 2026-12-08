@@ -13,7 +13,8 @@ import { requirePostsPage } from "@/modules/campaigns/lib/campaignAccess";
  *        edited (staff fix a typo before sharing it again).
  * POST   /api/campaigns/posts/:id — schedule a timed draft as it stands. A new
  *        post is saved as a draft until its photos are in, then this, so no
- *        job can send it without them.
+ *        job can send it without them. Body `{ "to": "DRAFT" }` does the
+ *        reverse: a scheduled post back to draft (Compose → Posts row button).
  * DELETE /api/campaigns/posts/:id — remove it with its share lines. The R2 file
  *        stays behind (a few MB, private), like a replaced chat attachment.
  */
@@ -50,13 +51,19 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 }
 
-export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const { response } = await requirePostsPage();
     if (response) return response;
     const { id, error: idError } = await parseIdParam(params);
     if (idError) return idError;
+    const body = (await req.json().catch(() => null)) as { to?: unknown } | null;
 
     try {
+        if (body?.to === "DRAFT") {
+            const { count } = await prisma.post.updateMany({ where: { id, status: "SCHEDULED" }, data: { status: "DRAFT" } });
+            if (count === 0) return NextResponse.json({ error: "Only a scheduled post can go back to draft." }, { status: 400 });
+            return NextResponse.json(await loadPost(id));
+        }
         // Only a timed draft moves; the photos, variants and times stay exactly as saved.
         const { count } = await prisma.post.updateMany({ where: { id, status: "DRAFT", scheduledAt: { not: null } }, data: { status: "SCHEDULED" } });
         if (count === 0) return NextResponse.json({ error: "Only a draft with a time can be scheduled." }, { status: 400 });

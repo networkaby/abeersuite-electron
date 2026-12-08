@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { CalendarFold, Check } from "lucide-react";
 import { POST_CHANNELS, channelOf, pendingChannels, type PostRow } from "@/modules/campaigns/lib/post";
@@ -65,8 +66,23 @@ export function ChannelFilter({ channel, onChannel }: { channel: string | null; 
 
 export const byChannel = (posts: PostRow[], channel: string | null) => posts.filter((p) => !channel || p.channels.includes(channel));
 
-/** Posts grouped under day headings; `newestFirst` for Sent, else soonest first. */
-export default function PostDayList({ posts, now, newestFirst = false, empty }: { posts: PostRow[]; now: number; newestFirst?: boolean; empty: string }) {
+/**
+ * Posts grouped under day headings; `newestFirst` for Sent, else soonest first.
+ * `actions` puts buttons at the row's right end, outside its link.
+ */
+export default function PostDayList({
+    posts,
+    now,
+    newestFirst = false,
+    empty,
+    actions,
+}: {
+    posts: PostRow[];
+    now: number;
+    newestFirst?: boolean;
+    empty: string;
+    actions?: (p: PostRow) => ReactNode;
+}) {
     if (!posts.length)
         return (
             <div className="rounded-xl border border-dashed py-14 text-center">
@@ -97,7 +113,8 @@ export default function PostDayList({ posts, now, newestFirst = false, empty }: 
                             const draft = p.status === "DRAFT";
                             const late = p.status === "SCHEDULED" && t && t.getTime() <= now;
                             return (
-                                <Link key={p.id} href={`/office/campaigns/posts/${p.id}`} className="flex items-start gap-4 px-4 py-3 hover:bg-muted/50">
+                                <div key={p.id} className="flex items-center gap-2 pr-3 hover:bg-muted/50">
+                                <Link href={`/office/campaigns/posts/${p.id}`} className="flex min-w-0 flex-1 items-start gap-4 px-4 py-3">
                                     <div className={`w-16 shrink-0 pt-0.5 text-xs ${late ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
                                         {t ? (draft ? `plan ${timeLabel(t)}` : timeLabel(t)) : "—"}
                                     </div>
@@ -116,6 +133,8 @@ export default function PostDayList({ posts, now, newestFirst = false, empty }: 
                                     </div>
                                     {p.createdByName && <div className="shrink-0 text-xs text-muted-foreground">{p.createdByName}</div>}
                                 </Link>
+                                {actions && <div className="flex shrink-0 gap-1">{actions(p)}</div>}
+                                </div>
                             );
                         })}
                     </div>

@@ -76,7 +76,7 @@ export default function PostComposer({
     const [post, setPost] = useState<PostRow | null>(null);
     // New post only: "Posts" tab lists every post (Queue / Drafts / Sent); the half-written form stays mounted behind it.
     const [showDrafts, setShowDrafts] = useState(false);
-    const posts = useComposePosts(!postId);
+    const [posts, setPosts] = useComposePosts(!postId);
     const [form, setForm] = useState<Form>(() => ({ ...blank, scheduledAt: toLocalInput(startAt) }));
     const [campaigns, setCampaigns] = useState<{ value: number; label: string }[]>([]);
     const [loading, setLoading] = useState(postId !== null);
@@ -369,7 +369,7 @@ export default function PostComposer({
                     }
                 />
 
-                {showDrafts && !post && <ComposePosts data={posts} />}
+                {showDrafts && !post && <ComposePosts data={posts} onData={setPosts} />}
                 <div className={showDrafts && !post ? "hidden" : "contents"}>
                 {loading ? (
                     <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
