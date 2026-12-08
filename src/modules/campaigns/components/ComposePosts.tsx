@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarX, Pencil, Trash2 } from "lucide-react";
+import { CalendarCheck, CalendarX, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
 import axios from "axios";
@@ -10,6 +10,8 @@ import { toast } from "sonner";
 import { extractApiError } from "@/shared/lib/api/extractApiError";
 import type { PostRow } from "@/modules/campaigns/lib/post";
 import PostDayList, { ChannelFilter, byChannel } from "./PostDayList";
+import PostPreviews from "./PostPreviews";
+import { postPreviewItems } from "@/modules/campaigns/lib/postPreviewItems";
 
 /**
  * Compose's "Posts" tab: every post by status — Queue / Drafts / Sent — the only
@@ -53,6 +55,23 @@ export default function ComposePosts({ data, onData }: { data: Posts | null; onD
     const posts = byChannel(data?.posts ?? [], channel);
     const count = (t: Tab) => posts.filter((p) => tabOf(p) === t).length;
 
+    // Row click → preview on the right, like the editor's. The list carries no photo
+    // links, so the clicked post is read once (GET /posts/:id) and kept by id.
+    const [picked, setPicked] = useState<number | null>(null);
+    const [full, setFull] = useState<Record<number, PostRow>>({});
+    const [previewOf, setPreviewOf] = useState<string | null>(null);
+    const pick = (p: PostRow) => {
+        setPicked(p.id);
+        setPreviewOf(null);
+        if (full[p.id]?.updatedAt === p.updatedAt) return;
+        axios
+            .get<PostRow>(`/api/campaigns/posts/${p.id}`)
+            .then((r) => setFull((m) => ({ ...m, [p.id]: r.data })))
+            .catch((e) => toast.error(extractApiError(e, "Failed to load the post")));
+    };
+    const pickedRow = picked != null ? (data?.posts.find((p) => p.id === picked) ?? null) : null;
+    const previewItems = pickedRow && full[pickedRow.id] ? postPreviewItems(full[pickedRow.id]) : null;
+
     // Optimistic: the row changes at once and comes back if the server refuses.
     const swap = (id: number, row: PostRow | null) => {
         if (!data) return;
@@ -82,6 +101,18 @@ export default function ComposePosts({ data, onData }: { data: Posts | null; onD
             toast.error(extractApiError(e, "Failed to move the post to drafts"));
         }
     };
+    const schedule = async (p: PostRow) => {
+        const before = data;
+        swap(p.id, { ...p, status: "SCHEDULED" });
+        try {
+            const r = await axios.post<PostRow>(`/api/campaigns/posts/${p.id}`);
+            swap(p.id, r.data);
+            toast.success("Scheduled");
+        } catch (e) {
+            if (before) onData(before);
+            toast.error(extractApiError(e, "Failed to schedule the post"));
+        }
+    };
     // Queue and Drafts only — a Sent post's delete would not take it down from the channels (owner, 2026-12-08).
     const actions =
         tab === "sent"
@@ -93,6 +124,20 @@ export default function ComposePosts({ data, onData }: { data: Posts | null; onD
                               <Pencil className="h-4 w-4" />
                           </Link>
                       </Button>
+                      {tab === "drafts" && (
+                          // The server schedules only a draft with a time (POST /posts/[id]).
+                          <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              title={p.scheduledAt ? "Schedule" : "Set a time first — open Edit"}
+                              aria-label="Schedule"
+                              disabled={!p.scheduledAt}
+                              onClick={() => void schedule(p)}
+                          >
+                              <CalendarCheck className="h-4 w-4" />
+                          </Button>
+                      )}
                       {tab === "queue" && (
                           <Button size="icon" variant="ghost" className="h-8 w-8" title="Move to draft" aria-label="Move to draft" onClick={() => void toDraft(p)}>
                               <CalendarX className="h-4 w-4" />
@@ -120,6 +165,8 @@ export default function ComposePosts({ data, onData }: { data: Posts | null; onD
                 </div>
                 <ChannelFilter channel={channel} onChannel={setChannel} />
             </div>
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0 space-y-4">
             {data ? (
                 <PostDayList
                     posts={posts.filter((p) => tabOf(p) === tab)}
@@ -127,10 +174,23 @@ export default function ComposePosts({ data, onData }: { data: Posts | null; onD
                     newestFirst={tab === "sent"}
                     empty={tab === "queue" ? "Nothing scheduled" : tab === "drafts" ? "No drafts" : "Nothing posted yet"}
                     actions={actions}
+                    onPick={pick}
+                    picked={picked}
                 />
             ) : (
                 <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
             )}
+            </div>
+            <aside className="min-w-0 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-6rem)] xl:self-start xl:overflow-y-auto">
+                {previewItems ? (
+                    <PostPreviews items={previewItems} active={previewOf} onPick={setPreviewOf} />
+                ) : (
+                    <section className="rounded-xl border bg-muted/40 px-4 py-10 text-center text-sm text-muted-foreground">
+                        {pickedRow ? "Loading…" : "Click a post to see how it looks on each platform."}
+                    </section>
+                )}
+            </aside>
+            </div>
         </div>
     );
 }

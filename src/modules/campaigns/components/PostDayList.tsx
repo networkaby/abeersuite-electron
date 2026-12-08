@@ -69,6 +69,7 @@ export const byChannel = (posts: PostRow[], channel: string | null) => posts.fil
 /**
  * Posts grouped under day headings; `newestFirst` for Sent, else soonest first.
  * `actions` puts buttons at the row's right end, outside its link.
+ * `onPick` makes a row click choose it (highlighted while `picked`) instead of opening it.
  */
 export default function PostDayList({
     posts,
@@ -76,12 +77,16 @@ export default function PostDayList({
     newestFirst = false,
     empty,
     actions,
+    onPick,
+    picked,
 }: {
     posts: PostRow[];
     now: number;
     newestFirst?: boolean;
     empty: string;
     actions?: (p: PostRow) => ReactNode;
+    onPick?: (p: PostRow) => void;
+    picked?: number | null;
 }) {
     if (!posts.length)
         return (
@@ -113,8 +118,13 @@ export default function PostDayList({
                             const draft = p.status === "DRAFT";
                             const late = p.status === "SCHEDULED" && t && t.getTime() <= now;
                             return (
-                                <div key={p.id} className="flex items-center gap-2 pr-3 hover:bg-muted/50">
-                                <Link href={`/office/campaigns/posts/${p.id}`} className="flex min-w-0 flex-1 items-start gap-4 px-4 py-3">
+                                <div key={p.id} className={`flex items-center gap-2 pr-3 hover:bg-muted/50 ${picked === p.id ? "bg-primary/10" : ""}`}>
+                                <Link
+                                    href={`/office/campaigns/posts/${p.id}`}
+                                    onClick={onPick ? (e) => (e.preventDefault(), onPick(p)) : undefined}
+                                    aria-current={picked === p.id || undefined}
+                                    className="flex min-w-0 flex-1 items-start gap-4 px-4 py-3"
+                                >
                                     <div className={`w-16 shrink-0 pt-0.5 text-xs ${late ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
                                         {t ? (draft ? `plan ${timeLabel(t)}` : timeLabel(t)) : "—"}
                                     </div>
