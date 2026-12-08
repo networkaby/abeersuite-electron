@@ -5,9 +5,9 @@ import { sidebarChildPermissionId } from "@/shared/lib/auth/sidebarModules";
 /** Reading and writing campaigns rides the Campaigns sidebar link (sending is campaigns:send). */
 export const requireCampaignsPage = () => requireAnyPermission(sidebarChildPermissionId("campaigns", "campaigns"));
 
-/** Posts ride the Compose or the Queue & Calendar sidebar tick — either one opens them. */
+/** Posts ride the Compose or the Social Media Calendar sidebar tick — either one opens them. */
 export const requirePostsPage = () =>
-    requireAnyPermission(sidebarChildPermissionId("campaigns", "compose"), sidebarChildPermissionId("campaigns", "queue-calendar"));
+    requireAnyPermission(sidebarChildPermissionId("campaigns", "compose"), sidebarChildPermissionId("campaigns", "social-media-calendar"));
 
 /** Due Reminders' rules page. `settings:manage` too, from when it lived under Settings. */
 export const requireDueRemindersPage = () =>
@@ -22,7 +22,7 @@ export const requireGoogleStatus = () =>
     requireAnyPermission(
         sidebarChildPermissionId("campaigns", "channels"),
         sidebarChildPermissionId("campaigns", "compose"),
-        sidebarChildPermissionId("campaigns", "queue-calendar"),
+        sidebarChildPermissionId("campaigns", "social-media-calendar"),
         PERMISSIONS.CAMPAIGNS_GOOGLE_CONNECT,
     );
 
@@ -34,7 +34,7 @@ export const requireFacebookStatus = () =>
     requireAnyPermission(
         sidebarChildPermissionId("campaigns", "channels"),
         sidebarChildPermissionId("campaigns", "compose"),
-        sidebarChildPermissionId("campaigns", "queue-calendar"),
+        sidebarChildPermissionId("campaigns", "social-media-calendar"),
         PERMISSIONS.CAMPAIGNS_FACEBOOK_CONNECT,
     );
 
@@ -49,7 +49,7 @@ export const requireBlogStatus = () =>
     requireAnyPermission(
         sidebarChildPermissionId("campaigns", "channels"),
         sidebarChildPermissionId("campaigns", "compose"),
-        sidebarChildPermissionId("campaigns", "queue-calendar"),
+        sidebarChildPermissionId("campaigns", "social-media-calendar"),
     );
 
 /** Reading the Consent page: its own sidebar tick. */

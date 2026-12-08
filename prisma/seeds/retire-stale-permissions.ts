@@ -44,6 +44,8 @@ const RETIRE: Record<string, string | null> = {
     "ui:sidebar:settings:due-reminders": "ui:sidebar:crm:due-reminders",
     // 2026-12-08: Due Reminders moved from Campaigns to CRM.
     "ui:sidebar:campaigns:due-reminders": "ui:sidebar:crm:due-reminders",
+    // 340f56057: "Queue & Calendar" renamed "Social Media Calendar" (the tick id follows the label).
+    "ui:sidebar:campaigns:queue-calendar": "ui:sidebar:campaigns:social-media-calendar",
     "ui:sidebar:settings:pos-services": "ui:sidebar:settings:services",
     // e1b2cadb: Settings → Customer Groups retired into Group pricing.
     "ui:sidebar:settings:customer-groups": "ui:sidebar:pricing-strategy:group-pricing",
