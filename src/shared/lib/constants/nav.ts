@@ -104,7 +104,6 @@ import {
     RadioTower,
     Newspaper,
     Zap,
-    Blend,
     BellOff,
     ChartNoAxesCombined,
     Cable,
@@ -726,7 +725,8 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "Broadcast", icon: RadioTower, href: "/office/campaigns", sidebarKey: "campaigns" },
             { label: "Newsletter", icon: Newspaper, href: "/office/campaigns/newsletter", disabled: true },
             { label: "Automations", icon: Zap, href: "/office/campaigns/automations", disabled: true },
-            { label: "Segments", icon: Blend, href: "/office/campaigns/segments" },
+            // sidebarKey keeps the old ui:sidebar:campaigns:segments grants.
+            { label: "Audiences", sidebarKey: "segments", icon: UsersRound, href: "/office/campaigns/audiences" },
             { label: "Consent", icon: BellOff, href: "/office/campaigns/consent" },
             { label: "Reports", icon: ChartNoAxesCombined, href: "/office/campaigns/reports" },
             { label: "Product Feeds", icon: Rss, href: "/office/campaigns/feeds" },

@@ -1,7 +1,7 @@
-import CampaignsSegments from "@/modules/campaigns/components/CampaignsSegments";
+import CampaignsAudiences from "@/modules/campaigns/components/CampaignsAudiences";
 
-export const metadata = { title: "Segments" };
+export const metadata = { title: "Audiences" };
 
-export default function CampaignsSegmentsPage() {
-    return <CampaignsSegments />;
+export default function CampaignsAudiencesPage() {
+    return <CampaignsAudiences />;
 }

@@ -1531,7 +1531,7 @@ ALTER TABLE "FacebookPageLink" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3)
 ALTER TABLE "FacebookPageLink" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
 
 -- CreateTable
-CREATE TABLE IF NOT EXISTS "CampaignSegment" (
+CREATE TABLE IF NOT EXISTS "Audience" (
     "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "rulesJson" JSONB NOT NULL DEFAULT '{}',
@@ -1539,15 +1539,15 @@ CREATE TABLE IF NOT EXISTS "CampaignSegment" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "CampaignSegment_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "Audience_pkey" PRIMARY KEY ("id")
 );
-ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
-ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "name" TEXT NOT NULL;
-ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "rulesJson" JSONB NOT NULL DEFAULT '{}';
-ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "createdById" INTEGER;
-ALTER TABLE "CampaignSegment" ALTER COLUMN "createdById" DROP NOT NULL;
-ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
-ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
+ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "name" TEXT NOT NULL;
+ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "rulesJson" JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "createdById" INTEGER;
+ALTER TABLE "Audience" ALTER COLUMN "createdById" DROP NOT NULL;
+ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "Coupon" (
@@ -6204,7 +6204,7 @@ CREATE INDEX IF NOT EXISTS "Post_campaignId_idx" ON "Post"("campaignId");
 CREATE INDEX IF NOT EXISTS "PostShare_postId_sharedAt_idx" ON "PostShare"("postId", "sharedAt");
 
 -- CreateIndex
-CREATE INDEX IF NOT EXISTS "CampaignSegment_updatedAt_idx" ON "CampaignSegment"("updatedAt");
+CREATE INDEX IF NOT EXISTS "Audience_updatedAt_idx" ON "Audience"("updatedAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "Coupon_code_key" ON "Coupon"("code");
@@ -8876,6 +8876,13 @@ DO $$ BEGIN
     END IF;
 END $$;
 DO $$ BEGIN
+    IF to_regclass('public."Audience"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "Audience";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "Audience"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
     IF to_regclass('public."AuditLog"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "AuditLog";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "AuditLog"
@@ -8963,13 +8970,6 @@ DO $$ BEGIN
     IF to_regclass('public."Campaign"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "Campaign";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "Campaign"
-            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
-    END IF;
-END $$;
-DO $$ BEGIN
-    IF to_regclass('public."CampaignSegment"') IS NOT NULL THEN
-        DROP TRIGGER IF EXISTS "_outbox_capture" ON "CampaignSegment";
-        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "CampaignSegment"
             FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
     END IF;
 END $$;

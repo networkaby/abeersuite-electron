@@ -14,7 +14,7 @@ const AREAS = [
     { title: "Broadcast", text: "An offer, greeting or notice to many customers — app now, WhatsApp and SMS later. Starts from ready-made formats.", href: "/office/campaigns", live: true },
     { title: "Newsletter", text: "Email to subscribers.", href: "/office/campaigns/newsletter", live: false },
     { title: "Automations", text: "Review requests, birthdays, win-back and more.", href: "/office/campaigns/automations", live: false },
-    { title: "Segments", text: "Saved groups of customers.", href: "/office/campaigns/segments", live: true },
+    { title: "Audiences", text: "Customer segments, and the audiences you build from them.", href: "/office/campaigns/audiences", live: true },
     { title: "Consent", text: "Who said no to which channel.", href: "/office/campaigns/consent", live: true },
     { title: "Reports", text: "Posts per channel, campaign results and coupon use.", href: "/office/campaigns/reports", live: true },
     { title: "Channels", text: "Connect Google and Facebook / Instagram.", href: "/office/campaigns/channels", live: true },

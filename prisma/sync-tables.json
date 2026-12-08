@@ -158,6 +158,15 @@
       "parent": "User",
       "fk": "userId"
     },
+    "Audience": {
+      "n": 174,
+      "table": "Audience",
+      "pk": [
+        "id"
+      ],
+      "strategy": "watermark",
+      "column": "updatedAt"
+    },
     "AuditLog": {
       "n": 5,
       "table": "AuditLog",
@@ -269,15 +278,6 @@
     "Campaign": {
       "n": 148,
       "table": "Campaign",
-      "pk": [
-        "id"
-      ],
-      "strategy": "watermark",
-      "column": "updatedAt"
-    },
-    "CampaignSegment": {
-      "n": 174,
-      "table": "CampaignSegment",
       "pk": [
         "id"
       ],

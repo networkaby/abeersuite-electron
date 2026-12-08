@@ -3,23 +3,25 @@ import { unstable_cache } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { CUSTOMER_SALE_VOUCHER_TYPES } from "@/shared/lib/constants/accounting";
-import { parseRules, type SegmentRules } from "./segment";
+import { parseRules, type AudienceRules } from "./audience";
+import { segmentRules } from "./customerSegments";
 
-// Who is in a segment. Rules: segment.ts. Every rule runs as a set query in the
-// DB (no query per customer); the answer is cached for SEGMENT_CACHE_SECONDS so
-// the page's live count and a send moments later read the same figure once.
+// Who is in an audience (or a customer segment, which is just fixed rules).
+// Rules: audience.ts. Every rule runs as a set query in the DB (no query per
+// customer); the answer is cached for AUDIENCE_CACHE_SECONDS so the page's live
+// count and a send moments later read the same figure once.
 //
-// For the Broadcast sender (sendCampaign.ts): call resolveSegment(segmentId) to
-// get Person ids, then drop the ones who said no on that channel
+// For the Broadcast sender (sendCampaign.ts): call resolveAudience(audienceId)
+// to get Person ids, then drop the ones who said no on that channel
 // (MarketingOptOut / EmailOptOut) and keep those you can reach (devices,
 // phones, emails). Consent is deliberately not applied here.
 
-const SEGMENT_CACHE_SECONDS = 120;
+const AUDIENCE_CACHE_SECONDS = 120;
 
 const daysAgo = (days: number | null) => (days ? new Date(Date.now() - days * 86_400_000) : undefined);
 
 /** Posted customer sales, optionally since a date — the base of the bought / spent rules. */
-function salesWhere(days: number | null): Prisma.VoucherDetailWhereInput {
+function salesWhere(days: number | null, product?: Prisma.InvProductWhereInput): Prisma.VoucherDetailWhereInput {
     const since = daysAgo(days);
     return {
         partyType: "customer",
@@ -28,24 +30,25 @@ function salesWhere(days: number | null): Prisma.VoucherDetailWhereInput {
             status: "POSTED",
             type: { in: [...CUSTOMER_SALE_VOUCHER_TYPES] },
             ...(since ? { date: { gte: since } } : {}),
+            ...(product ? { inventoryLines: { some: { product } } } : {}),
         },
     };
 }
 
-async function boughtIds(rule: NonNullable<SegmentRules["bought"]>): Promise<number[]> {
-    const base = salesWhere(rule.days);
+async function buyerIds(days: number | null, product?: Prisma.InvProductWhereInput): Promise<number[]> {
+    const rows = await prisma.voucherDetail.findMany({ where: salesWhere(days, product), select: { partyId: true }, distinct: ["partyId"] });
+    return rows.flatMap((r) => (r.partyId != null ? [r.partyId] : []));
+}
+
+function boughtIds(rule: NonNullable<AudienceRules["bought"]>): Promise<number[]> {
     const productOr: Prisma.InvProductWhereInput[] = [];
     if (rule.skus.length) productOr.push({ sku: { in: rule.skus } });
     if (rule.categoryIds.length) productOr.push({ categoryId: { in: rule.categoryIds } });
-    const where: Prisma.VoucherDetailWhereInput = productOr.length
-        ? { ...base, universalVoucher: { ...(base.universalVoucher as Prisma.UniversalVoucherWhereInput), inventoryLines: { some: { product: { OR: productOr } } } } }
-        : base;
-    const rows = await prisma.voucherDetail.findMany({ where, select: { partyId: true }, distinct: ["partyId"] });
-    return rows.map((r) => r.partyId!).filter((id) => id != null);
+    return buyerIds(rule.days, productOr.length ? { OR: productOr } : undefined);
 }
 
 /** Person filter for the spent rule: `in` for a minimum, `notIn` for a maximum alone. */
-async function spentFilter(rule: NonNullable<SegmentRules["spent"]>): Promise<Prisma.PersonWhereInput | null> {
+async function spentFilter(rule: NonNullable<AudienceRules["spent"]>): Promise<Prisma.PersonWhereInput | null> {
     if (rule.min == null && rule.max == null) return null;
     const sums = await prisma.voucherDetail.groupBy({
         by: ["partyId"],
@@ -62,47 +65,66 @@ async function spentFilter(rule: NonNullable<SegmentRules["spent"]>): Promise<Pr
     return { id: { notIn: over } };
 }
 
-async function computeIds(rules: SegmentRules): Promise<number[]> {
-    const and: Prisma.PersonWhereInput[] = [{ isActive: true }];
+/** The rules as Person filters — the segment keys expanded into their own rules. */
+async function personFilters(rules: AudienceRules): Promise<Prisma.PersonWhereInput[]> {
+    const and: Prisma.PersonWhereInput[] = [];
     if (rules.customerGroupIds.length) and.push({ customerGroupId: { in: rules.customerGroupIds } });
     if (rules.pincodes.length) and.push({ addresses: { some: { pincode: { in: rules.pincodes } } } });
     if (rules.reach.push) and.push({ pushSubscriptions: { some: {} } });
     if (rules.reach.phone) and.push({ phones: { some: {} } });
     if (rules.reach.email) and.push({ emails: { some: {} } });
 
-    const [bought, spent] = await Promise.all([
+    const [bought, notBought, spent, segs] = await Promise.all([
         rules.bought ? boughtIds(rules.bought) : null,
+        rules.notBought ? buyerIds(rules.notBought.days) : null,
         rules.spent ? spentFilter(rules.spent) : null,
+        Promise.all(rules.segments.map((k) => segmentRules(k)).filter((r): r is AudienceRules => r != null).map(personFilters)),
     ]);
     if (bought) and.push({ id: { in: bought } });
+    if (notBought) and.push({ id: { notIn: notBought } });
     if (spent) and.push(spent);
+    for (const s of segs) and.push(...s);
+    return and;
+}
 
+async function computeIds(rules: AudienceRules): Promise<number[]> {
+    const and = [{ isActive: true }, ...(await personFilters(rules))];
     const rows = await prisma.person.findMany({ where: { AND: and }, select: { id: true }, orderBy: { id: "asc" } });
     return rows.map((r) => r.id);
 }
 
 const cachedIds = unstable_cache(
-    async (rulesKey: string) => computeIds(JSON.parse(rulesKey) as SegmentRules),
-    ["campaigns:segment-ids"],
-    { revalidate: SEGMENT_CACHE_SECONDS },
+    async (rulesKey: string) => computeIds(JSON.parse(rulesKey) as AudienceRules),
+    ["campaigns:audience-ids"],
+    { revalidate: AUDIENCE_CACHE_SECONDS },
 );
 
 /** Person ids matching these rules (active customers only; consent not applied). */
-export function resolveRules(rules: SegmentRules): Promise<number[]> {
+export function resolveRules(rules: AudienceRules): Promise<number[]> {
     return cachedIds(JSON.stringify(rules));
 }
 
-/**
- * Person ids in a saved segment, ascending. Throws if the segment is gone.
- * Consent is NOT applied — the sender filters per channel.
- */
-export async function resolveSegment(segmentId: number): Promise<number[]> {
-    const seg = await prisma.campaignSegment.findUnique({ where: { id: segmentId }, select: { rulesJson: true } });
-    if (!seg) throw new Error(`Segment ${segmentId} not found`);
-    return resolveRules(parseRules(seg.rulesJson));
+/** A few of the matched customers by name, for the preview list. */
+export async function sampleCustomers(ids: number[], take = 30) {
+    return prisma.person.findMany({
+        where: { id: { in: ids.slice(-500) } },
+        select: { id: true, name: true, phones: { select: { phone: true }, take: 1, orderBy: { isPrimary: "desc" } } },
+        orderBy: { id: "desc" },
+        take,
+    });
 }
 
-/** How many customers a saved segment holds right now. */
-export async function countSegment(segmentId: number): Promise<number> {
-    return (await resolveSegment(segmentId)).length;
+/**
+ * Person ids in a saved audience, ascending. Throws if the audience is gone.
+ * Consent is NOT applied — the sender filters per channel.
+ */
+export async function resolveAudience(audienceId: number): Promise<number[]> {
+    const row = await prisma.audience.findUnique({ where: { id: audienceId }, select: { rulesJson: true } });
+    if (!row) throw new Error(`Audience ${audienceId} not found`);
+    return resolveRules(parseRules(row.rulesJson));
+}
+
+/** How many customers a saved audience holds right now. */
+export async function countAudience(audienceId: number): Promise<number> {
+    return (await resolveAudience(audienceId)).length;
 }
