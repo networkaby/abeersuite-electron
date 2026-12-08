@@ -5,9 +5,9 @@ import { audienceSchema } from "@/modules/campaigns/lib/audience";
 import { requireAudiencesPage } from "@/modules/campaigns/lib/campaignAccess";
 
 /**
- * PATCH  /api/campaigns/audiences/:id — rename / change the rules.
+ * PATCH  /api/campaigns/audiences/:id — rename / change the rules (audience or saved segment).
  * DELETE /api/campaigns/audiences/:id — remove it. A broadcast already sent keeps
- *        its own results; nothing else points at an audience row.
+ *        its own results; an audience that picked a deleted segment then matches nobody for that part.
  */
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -18,7 +18,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const { data, error } = await validateRequest(req, audienceSchema);
     if (error) return error;
     try {
-        const { count } = await prisma.audience.updateMany({ where: { id }, data: { name: data.name, rulesJson: data.rules } });
+        // The kind never changes on save; a segment keeps no segments of its own.
+        const { count } = await prisma.customerFilter.updateMany({
+            where: { id, kind: data.kind },
+            data: { name: data.name, rulesJson: data.kind === "SEGMENT" ? { ...data.rules, segments: [] } : data.rules },
+        });
         if (count === 0) return NextResponse.json({ error: "Audience not found" }, { status: 404 });
         return NextResponse.json({ id });
     } catch (e) {
@@ -32,7 +36,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     const { id, error: idError } = await parseIdParam(params);
     if (idError) return idError;
     try {
-        const { count } = await prisma.audience.deleteMany({ where: { id } });
+        const { count } = await prisma.customerFilter.deleteMany({ where: { id } });
         if (count === 0) return NextResponse.json({ error: "Audience not found" }, { status: 404 });
         return new NextResponse(null, { status: 204 });
     } catch (e) {

@@ -1,7 +1,7 @@
 -- MarketingOptOut: "no offers" per channel for WhatsApp, SMS and the customer
 -- app (email keeps EmailOptOut). New table only, nothing carried.
--- Also Audience: saved audiences for Campaigns → Audiences (folded in
--- before either reached a database).
+-- Also CustomerFilter: saved segments and audiences for Campaigns → Audiences
+-- (folded in before either reached a database).
 -- Release order: counters first, then d_office applies it.
 
 -- CreateTable
@@ -20,16 +20,20 @@ CREATE TABLE "MarketingOptOut" (
 CREATE INDEX "MarketingOptOut_personId_idx" ON "MarketingOptOut"("personId");
 
 -- CreateTable
-CREATE TABLE "Audience" (
+CREATE TABLE "CustomerFilter" (
     "id" SERIAL NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'AUDIENCE',
     "name" TEXT NOT NULL,
     "rulesJson" JSONB NOT NULL DEFAULT '{}',
     "createdById" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "Audience_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "CustomerFilter_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
-CREATE INDEX "Audience_updatedAt_idx" ON "Audience"("updatedAt");
+CREATE INDEX "CustomerFilter_kind_name_idx" ON "CustomerFilter"("kind", "name");
+
+-- CreateIndex
+CREATE INDEX "CustomerFilter_updatedAt_idx" ON "CustomerFilter"("updatedAt");

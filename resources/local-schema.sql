@@ -1531,23 +1531,25 @@ ALTER TABLE "FacebookPageLink" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3)
 ALTER TABLE "FacebookPageLink" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
 
 -- CreateTable
-CREATE TABLE IF NOT EXISTS "Audience" (
+CREATE TABLE IF NOT EXISTS "CustomerFilter" (
     "id" SERIAL NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'AUDIENCE',
     "name" TEXT NOT NULL,
     "rulesJson" JSONB NOT NULL DEFAULT '{}',
     "createdById" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "Audience_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "CustomerFilter_pkey" PRIMARY KEY ("id")
 );
-ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
-ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "name" TEXT NOT NULL;
-ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "rulesJson" JSONB NOT NULL DEFAULT '{}';
-ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "createdById" INTEGER;
-ALTER TABLE "Audience" ALTER COLUMN "createdById" DROP NOT NULL;
-ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
-ALTER TABLE "Audience" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "CustomerFilter" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
+ALTER TABLE "CustomerFilter" ADD COLUMN IF NOT EXISTS "kind" TEXT NOT NULL DEFAULT 'AUDIENCE';
+ALTER TABLE "CustomerFilter" ADD COLUMN IF NOT EXISTS "name" TEXT NOT NULL;
+ALTER TABLE "CustomerFilter" ADD COLUMN IF NOT EXISTS "rulesJson" JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE "CustomerFilter" ADD COLUMN IF NOT EXISTS "createdById" INTEGER;
+ALTER TABLE "CustomerFilter" ALTER COLUMN "createdById" DROP NOT NULL;
+ALTER TABLE "CustomerFilter" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "CustomerFilter" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "Coupon" (
@@ -6204,7 +6206,10 @@ CREATE INDEX IF NOT EXISTS "Post_campaignId_idx" ON "Post"("campaignId");
 CREATE INDEX IF NOT EXISTS "PostShare_postId_sharedAt_idx" ON "PostShare"("postId", "sharedAt");
 
 -- CreateIndex
-CREATE INDEX IF NOT EXISTS "Audience_updatedAt_idx" ON "Audience"("updatedAt");
+CREATE INDEX IF NOT EXISTS "CustomerFilter_kind_name_idx" ON "CustomerFilter"("kind", "name");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "CustomerFilter_updatedAt_idx" ON "CustomerFilter"("updatedAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "Coupon_code_key" ON "Coupon"("code");
@@ -8876,13 +8881,6 @@ DO $$ BEGIN
     END IF;
 END $$;
 DO $$ BEGIN
-    IF to_regclass('public."Audience"') IS NOT NULL THEN
-        DROP TRIGGER IF EXISTS "_outbox_capture" ON "Audience";
-        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "Audience"
-            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
-    END IF;
-END $$;
-DO $$ BEGIN
     IF to_regclass('public."AuditLog"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "AuditLog";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "AuditLog"
@@ -9054,6 +9052,13 @@ DO $$ BEGIN
     IF to_regclass('public."CreditLimitConfig"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "CreditLimitConfig";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "CreditLimitConfig"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('public."CustomerFilter"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "CustomerFilter";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "CustomerFilter"
             FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
     END IF;
 END $$;

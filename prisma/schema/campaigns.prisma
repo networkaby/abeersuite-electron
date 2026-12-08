@@ -150,19 +150,22 @@ model FacebookPageLink {
   updatedAt       DateTime @updatedAt
 }
 
-/// A saved audience (Campaigns → Audiences): a name plus rules over customers
-/// (Person) — customer segments picked plus filters — counted live, never a
-/// stored list, so it is always current. `rulesJson` shape:
+/// A saved customer filter (Campaigns → Audiences): `kind` "SEGMENT" (a named
+/// group shown on the Segments tab beside the automatic ones) or "AUDIENCE"
+/// (what Broadcast sends to; may pick segments). Both are a name plus rules over
+/// customers (Person), counted live — never a stored list. `rulesJson` shape:
 /// src/modules/campaigns/lib/audience.ts; who is in it: resolveAudience() in
-/// audienceServer.ts. Consent (opt-outs) is NOT part of an audience — the
-/// sender drops opted-out people per channel.
-model Audience {
+/// audienceServer.ts. Consent (opt-outs) is NOT part of it — the sender drops
+/// opted-out people per channel. String, not enum: an ADD VALUE needs its own migration.
+model CustomerFilter {
   id          Int      @id @default(autoincrement())
+  kind        String   @default("AUDIENCE")
   name        String
   rulesJson   Json     @default("{}")
   createdById Int?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
 
+  @@index([kind, name])
   @@index([updatedAt])
 }

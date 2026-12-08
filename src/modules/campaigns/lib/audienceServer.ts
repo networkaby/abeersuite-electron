@@ -6,7 +6,8 @@ import { CUSTOMER_SALE_VOUCHER_TYPES } from "@/shared/lib/constants/accounting";
 import { parseRules, type AudienceRules } from "./audience";
 import { segmentRules } from "./customerSegments";
 
-// Who is in an audience (or a customer segment, which is just fixed rules).
+// Who is in an audience or a segment (built-in, or saved as a CustomerFilter of
+// kind SEGMENT) — all are rules. A segment that is gone matches nobody.
 // Rules: audience.ts. Every rule runs as a set query in the DB (no query per
 // customer); the answer is cached for AUDIENCE_CACHE_SECONDS so the page's live
 // count and a send moments later read the same figure once.
@@ -65,8 +66,19 @@ async function spentFilter(rule: NonNullable<AudienceRules["spent"]>): Promise<P
     return { id: { notIn: over } };
 }
 
-/** The rules as Person filters — the segment keys expanded into their own rules. */
-async function personFilters(rules: AudienceRules): Promise<Prisma.PersonWhereInput[]> {
+/** A segment key's rules: a built-in one, or `saved:<id>` read from CustomerFilter. */
+async function rulesForKey(key: string): Promise<AudienceRules | null> {
+    const saved = /^saved:(\d+)$/.exec(key);
+    if (!saved) return segmentRules(key);
+    const row = await prisma.customerFilter.findFirst({ where: { id: Number(saved[1]), kind: "SEGMENT" }, select: { rulesJson: true } });
+    return row ? parseRules(row.rulesJson) : null;
+}
+
+/**
+ * The rules as Person filters — segment keys expanded into their own rules.
+ * `depth` stops a saved segment that picks segments from looping: one level only.
+ */
+async function personFilters(rules: AudienceRules, depth = 0): Promise<Prisma.PersonWhereInput[]> {
     const and: Prisma.PersonWhereInput[] = [];
     if (rules.customerGroupIds.length) and.push({ customerGroupId: { in: rules.customerGroupIds } });
     if (rules.pincodes.length) and.push({ addresses: { some: { pincode: { in: rules.pincodes } } } });
@@ -78,7 +90,11 @@ async function personFilters(rules: AudienceRules): Promise<Prisma.PersonWhereIn
         rules.bought ? boughtIds(rules.bought) : null,
         rules.notBought ? buyerIds(rules.notBought.days) : null,
         rules.spent ? spentFilter(rules.spent) : null,
-        Promise.all(rules.segments.map((k) => segmentRules(k)).filter((r): r is AudienceRules => r != null).map(personFilters)),
+        depth > 1
+            ? []
+            : Promise.all(rules.segments.map(rulesForKey)).then((list) =>
+                  Promise.all(list.map((r) => (r ? personFilters(r, depth + 1) : [{ id: -1 }]))),
+              ),
     ]);
     if (bought) and.push({ id: { in: bought } });
     if (notBought) and.push({ id: { notIn: notBought } });
@@ -119,7 +135,7 @@ export async function sampleCustomers(ids: number[], take = 30) {
  * Consent is NOT applied — the sender filters per channel.
  */
 export async function resolveAudience(audienceId: number): Promise<number[]> {
-    const row = await prisma.audience.findUnique({ where: { id: audienceId }, select: { rulesJson: true } });
+    const row = await prisma.customerFilter.findUnique({ where: { id: audienceId }, select: { rulesJson: true } });
     if (!row) throw new Error(`Audience ${audienceId} not found`);
     return resolveRules(parseRules(row.rulesJson));
 }

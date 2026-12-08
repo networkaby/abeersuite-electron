@@ -158,15 +158,6 @@
       "parent": "User",
       "fk": "userId"
     },
-    "Audience": {
-      "n": 174,
-      "table": "Audience",
-      "pk": [
-        "id"
-      ],
-      "strategy": "watermark",
-      "column": "updatedAt"
-    },
     "AuditLog": {
       "n": 5,
       "table": "AuditLog",
@@ -387,6 +378,15 @@
     "CreditLimitConfig": {
       "n": 20,
       "table": "CreditLimitConfig",
+      "pk": [
+        "id"
+      ],
+      "strategy": "watermark",
+      "column": "updatedAt"
+    },
+    "CustomerFilter": {
+      "n": 174,
+      "table": "CustomerFilter",
       "pk": [
         "id"
       ],

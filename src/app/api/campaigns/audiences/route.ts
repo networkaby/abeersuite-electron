@@ -12,19 +12,24 @@ import { requireAudiencesPage, requireAudiencesRead } from "@/modules/campaigns/
  * GET  /api/campaigns/audiences — every saved audience with its live count and
  *      a one-line summary (also the Broadcast audience picker), plus what the
  *      filter screen offers: customer segments, categories, customer groups.
- * POST /api/campaigns/audiences — save a new one (Audiences sidebar tick).
+ * POST /api/campaigns/audiences — save a new audience, or a segment with
+ *      `kind: "SEGMENT"` (same filter screen; Audiences sidebar tick).
  */
 
 export async function GET() {
     const { user, response } = await requireAudiencesRead();
     if (response) return response;
 
-    const [rows, categories, groups] = await Promise.all([
-        prisma.audience.findMany({ select: { id: true, name: true, rulesJson: true, updatedAt: true }, orderBy: { name: "asc" } }),
+    const [rows, saved, categories, groups] = await Promise.all([
+        prisma.customerFilter.findMany({ where: { kind: "AUDIENCE" }, select: { id: true, name: true, rulesJson: true, updatedAt: true }, orderBy: { name: "asc" } }),
+        prisma.customerFilter.findMany({ where: { kind: "SEGMENT" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
         prisma.invCategory.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
         prisma.customerGroup.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     ]);
-    const segments = allSegments(groups).map(({ key, family, label }) => ({ key, family, label }));
+    const segments = [
+        ...allSegments(groups).map(({ key, family, label }) => ({ key, family, label })),
+        ...saved.map((s) => ({ key: `saved:${s.id}`, family: "My segments", label: s.name })),
+    ];
     const names = {
         categories: new Map(categories.map((c) => [c.id, c.name])),
         groups: new Map(groups.map((g) => [g.id, g.name])),
@@ -51,8 +56,10 @@ export async function POST(req: Request) {
     const { data, error } = await validateRequest(req, audienceSchema);
     if (error) return error;
     try {
-        const row = await prisma.audience.create({ data: { name: data.name, rulesJson: data.rules, createdById: user.id }, select: { id: true } });
-        const saved = await prismaWhereSaved().audience.findUnique({ where: { id: row.id }, select: { id: true, name: true } });
+        // A segment does not pick other segments: one level keeps the rules readable.
+        const rules = data.kind === "SEGMENT" ? { ...data.rules, segments: [] } : data.rules;
+        const row = await prisma.customerFilter.create({ data: { kind: data.kind, name: data.name, rulesJson: rules, createdById: user.id }, select: { id: true } });
+        const saved = await prismaWhereSaved().customerFilter.findUnique({ where: { id: row.id }, select: { id: true, kind: true, name: true } });
         return NextResponse.json(saved);
     } catch (e) {
         return handleApiError(e, "Failed to save the audience");

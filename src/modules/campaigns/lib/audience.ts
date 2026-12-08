@@ -2,9 +2,10 @@ import { z } from "zod";
 
 /**
  * Two words, kept apart (owner, 2026-12-08):
- * - **Segment** — a fixed, automatic group every customer falls into by their
- *   own data: spend level, how recently they bought, how we can reach them,
- *   customer group. Nobody builds one; the list is in customerSegments.ts.
+ * - **Segment** — a group every customer falls into by their own data. The
+ *   automatic ones (spend level, recency, reach, customer group) are in
+ *   customerSegments.ts; staff add their own with the same filter screen
+ *   (CustomerFilter kind SEGMENT, key `saved:<id>`).
  * - **Audience** — what staff build when they need to send something: pick
  *   segments and add filters. Saved (Audience table) and counted live; Broadcast
  *   picks one. Consent is applied by the sender per channel, not here.
@@ -14,7 +15,7 @@ import { z } from "zod";
  * `segments`, where the customer must be in every picked segment. Only active
  * customers (Person.isActive) are ever counted.
  *
- * - segments: customer segment keys (customerSegments.ts), all must hold.
+ * - segments: segment keys — built-in (customerSegments.ts) or `saved:<id>` — all must hold.
  * - bought: posted customer sales (counter, office SALE, online invoice) in the
  *   last `days` days (blank = ever), of any listed product (by SKU) or any
  *   product in a listed category. With neither listed: "bought anything".
@@ -60,8 +61,13 @@ export const audienceRulesSchema = z.object({
 
 export type AudienceRules = z.infer<typeof audienceRulesSchema>;
 
+/** SEGMENT = a named group on the Segments tab; AUDIENCE = what Broadcast sends to. */
+export const FILTER_KINDS = ["SEGMENT", "AUDIENCE"] as const;
+export type FilterKind = (typeof FILTER_KINDS)[number];
+
 export const audienceSchema = z.object({
-    name: z.string().trim().min(1, "Give the audience a name").max(120),
+    kind: z.enum(FILTER_KINDS).default("AUDIENCE"),
+    name: z.string().trim().min(1, "Give it a name").max(120),
     rules: audienceRulesSchema,
 });
 
