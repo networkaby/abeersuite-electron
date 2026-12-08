@@ -6,14 +6,66 @@ import { z } from "zod";
  * Shared by the API routes and the editor so both read the same rules.
  */
 
+/** Channels a broadcast may go on. `need` says what a channel still waits for.
+ *  Email is not one: offer emails are the Newsletter page (owner, 2026-12-08). */
 export const CAMPAIGN_CHANNELS = [
-    { value: "PUSH", label: "App notification", ready: true },
-    { value: "WHATSAPP", label: "WhatsApp", ready: false },
+    { value: "PUSH", label: "App notification", ready: true, need: null },
+    { value: "WHATSAPP", label: "WhatsApp", ready: false, need: "Needs a Meta-approved marketing template; costs per message" },
+    { value: "SMS", label: "SMS", ready: false, need: "Needs TRAI DLT registration" },
 ] as const;
 
 export const CAMPAIGN_AUDIENCES = [
-    { value: "ALL_PUSH", label: "All customers with notifications on" },
+    { value: "ALL_PUSH", label: "All customers with notifications on, except those who switched app offers off" },
 ] as const;
+
+/**
+ * Ready-made formats to start a broadcast from (owner, 2026-12-08: "give some
+ * format/template"). Picking one fills the fields; staff edit freely. [..]
+ * marks what to change. Kept within CAMPAIGN_TITLE_MAX / CAMPAIGN_BODY_MAX.
+ */
+export const CAMPAIGN_FORMATS: { key: string; label: string; name: string; title: string; body: string; url: string; wantsCoupon?: boolean }[] = [
+    {
+        key: "offer",
+        label: "Offer with coupon",
+        name: "Offer — [month]",
+        title: "[Offer] at Network Service",
+        body: "Get [10% off] on [product / category] till [date]. Show the code at the counter or use it in the app.",
+        url: "/shop",
+        wantsCoupon: true,
+    },
+    {
+        key: "new-stock",
+        label: "New stock arrived",
+        name: "New stock — [product]",
+        title: "New in store: [product]",
+        body: "[Product] has just arrived. Limited stock. Tap to see the price and order, or visit us at the shop.",
+        url: "/shop",
+    },
+    {
+        key: "closed",
+        label: "Shop closed / holiday",
+        name: "Closed — [date]",
+        title: "Shop closed on [date]",
+        body: "Our shop will stay closed on [date] for [reason]. We open again on [date]. Online orders are taken as usual.",
+        url: "",
+    },
+    {
+        key: "festival",
+        label: "Festival greeting",
+        name: "[Festival] greeting",
+        title: "Happy [festival] from Network Service!",
+        body: "Wishing you and your family a happy [festival]. Thank you for shopping with us.",
+        url: "",
+    },
+    {
+        key: "event",
+        label: "Service camp / event",
+        name: "[Event] — [date]",
+        title: "[Free service camp] on [date]",
+        body: "Bring your [printer / laptop] for a free check-up at [place] on [date], [time]. No booking needed.",
+        url: "",
+    },
+];
 
 /** DRAFT and READY are set by staff; SCHEDULED by Schedule; SENT only by the send step. */
 export const CAMPAIGN_STATUSES = [

@@ -38,7 +38,7 @@ export default function CampaignsClient() {
                 setRows(r.data.campaigns);
                 setCanSend(r.data.canSend);
             })
-            .catch((e) => toast.error(extractApiError(e, "Failed to load campaigns")));
+            .catch((e) => toast.error(extractApiError(e, "Failed to load broadcasts")));
     }, []);
 
     useEffect(load, [load]);
@@ -56,15 +56,15 @@ export default function CampaignsClient() {
                             <Megaphone size={22} />
                         </div>
                         <div>
-                            <h1 className="text-xl font-semibold leading-tight">Campaigns</h1>
+                            <h1 className="text-xl font-semibold leading-tight">Broadcast</h1>
                             <p className="text-sm text-muted-foreground">
-                                A greeting or an offer for many customers at once, as an app notification. A campaign can carry a coupon from Retention; its posts are in Posts.
+                                One message to many customers at once — an offer, a greeting or a notice — as an app notification for now. It can carry a coupon from Retention. Offer emails are on Newsletter.
                             </p>
                         </div>
                     </div>
                     <Button onClick={() => setEditing("new")}>
                         <Plus className="mr-2 h-4 w-4" />
-                        New campaign
+                        New broadcast
                     </Button>
                 </div>
 

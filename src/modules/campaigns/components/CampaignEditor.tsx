@@ -17,6 +17,7 @@ import {
     CAMPAIGN_AUDIENCES,
     CAMPAIGN_BODY_MAX,
     CAMPAIGN_CHANNELS,
+    CAMPAIGN_FORMATS,
     CAMPAIGN_TITLE_MAX,
     campaignBody,
     scheduleTimeError,
@@ -73,6 +74,12 @@ export default function CampaignEditor({
 
     const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
+    /** Fill the boxes from a ready-made format; a coupon is kept if one was picked. */
+    function applyFormat(f: (typeof CAMPAIGN_FORMATS)[number]) {
+        setForm((cur) => ({ ...cur, name: f.name, title: f.title, body: f.body, url: f.url }));
+        if (f.wantsCoupon) toast.info("Pick the coupon to carry below.");
+    }
+
     // A coupon picked earlier that has since ended still shows, by its saved name.
     const saved = campaign?.coupon;
     const couponOptions = [
@@ -89,10 +96,10 @@ export default function CampaignEditor({
         try {
             if (campaign) await axios.patch(`/api/campaigns/${campaign.id}`, form);
             else await axios.post("/api/campaigns", form);
-            toast.success("Campaign saved");
+            toast.success("Broadcast saved");
             onSaved();
         } catch (e) {
-            toast.error(extractApiError(e, "Failed to save the campaign"));
+            toast.error(extractApiError(e, "Failed to save the broadcast"));
         } finally {
             setSaving(false);
         }
@@ -115,7 +122,7 @@ export default function CampaignEditor({
             toast.success("Sending now — results fill in over the next few minutes");
             onSaved();
         } catch (e) {
-            toast.error(extractApiError(e, "Failed to send the campaign"));
+            toast.error(extractApiError(e, "Failed to send the broadcast"));
         } finally {
             setSaving(false);
         }
@@ -134,7 +141,7 @@ export default function CampaignEditor({
             toast.success(`Scheduled for ${at.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`);
             onSaved();
         } catch (e) {
-            toast.error(extractApiError(e, "Failed to schedule the campaign"));
+            toast.error(extractApiError(e, "Failed to schedule the broadcast"));
         } finally {
             setSaving(false);
         }
@@ -159,10 +166,10 @@ export default function CampaignEditor({
         if (!(await confirmAction({ title: `Delete "${campaign.name}"?`, body: "This cannot be undone.", confirmLabel: "Delete" }))) return;
         try {
             await axios.delete(`/api/campaigns/${campaign.id}`);
-            toast.success("Campaign deleted");
+            toast.success("Broadcast deleted");
             onSaved();
         } catch (e) {
-            toast.error(extractApiError(e, "Failed to delete the campaign"));
+            toast.error(extractApiError(e, "Failed to delete the broadcast"));
         }
     }
 
@@ -170,10 +177,10 @@ export default function CampaignEditor({
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
                 <DialogHeader>
-                    <DialogTitle>{campaign ? campaign.name : "New campaign"}</DialogTitle>
+                    <DialogTitle>{campaign ? campaign.name : "New broadcast"}</DialogTitle>
                     <DialogDescription>
                         {sent
-                            ? "This campaign was sent and is kept as history."
+                            ? "This broadcast was sent and is kept as history."
                             : scheduled
                               ? `Scheduled for ${new Date(campaign!.scheduledAt!).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} — edits keep the time.`
                               : "Save it as a draft, send it now, or schedule it for later."}
@@ -182,8 +189,27 @@ export default function CampaignEditor({
 
                 <div className="grid gap-6 md:grid-cols-[1fr_260px]">
                     <fieldset disabled={sent} className="min-w-0 space-y-4">
+                        {!campaign && (
+                            <div className="space-y-1.5">
+                                <Label>Start from a format (optional)</Label>
+                                <div className="flex flex-wrap gap-2">
+                                    {CAMPAIGN_FORMATS.map((f) => (
+                                        <button
+                                            key={f.key}
+                                            type="button"
+                                            onClick={() => applyFormat(f)}
+                                            className="rounded-lg border px-3 py-1.5 text-sm text-muted-foreground hover:border-primary hover:text-foreground"
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <p className="text-xs text-muted-foreground">Fills the boxes below; change the parts in [brackets].</p>
+                            </div>
+                        )}
+
                         <div className="space-y-1.5">
-                            <Label htmlFor="cmp-name">Campaign name (staff only)</Label>
+                            <Label htmlFor="cmp-name">Name (staff only)</Label>
                             <Input id="cmp-name" value={form.name} maxLength={120} placeholder="Diwali 2026 greeting" onChange={(e) => set("name", e.target.value)} />
                         </div>
 
@@ -195,13 +221,14 @@ export default function CampaignEditor({
                                         key={ch.value}
                                         type="button"
                                         disabled={!ch.ready}
+                                        title={ch.need ?? undefined}
                                         onClick={() => set("channel", "PUSH")}
                                         className={`rounded-lg border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-60 ${
                                             form.channel === ch.value ? "border-primary bg-primary/10 font-medium" : "text-muted-foreground"
                                         }`}
                                     >
                                         {ch.label}
-                                        {!ch.ready && <span className="ml-1 text-xs">· coming later</span>}
+                                        {ch.need && <span className="ml-1 text-xs">· {ch.need}</span>}
                                     </button>
                                 ))}
                             </div>

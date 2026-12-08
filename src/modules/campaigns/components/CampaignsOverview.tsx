@@ -11,8 +11,7 @@ import CampaignsHeader from "./CampaignsHeader";
 /** Where each part of Campaigns lives — the map of the module, live parts first. */
 const AREAS = [
     { title: "Posts", text: "Google, Facebook, Instagram, WhatsApp Channel and Status — write once, share each.", href: "/office/campaigns/posts", live: true },
-    { title: "Campaigns", text: "An offer or greeting with a coupon, sent as an app notification.", href: "/office/campaigns", live: true },
-    { title: "Broadcast", text: "App, WhatsApp, SMS and email to each customer.", href: "/office/campaigns/broadcast", live: false },
+    { title: "Broadcast", text: "An offer, greeting or notice to many customers — app now, WhatsApp and SMS later. Starts from ready-made formats.", href: "/office/campaigns", live: true },
     { title: "Newsletter", text: "Email to subscribers.", href: "/office/campaigns/newsletter", live: false },
     { title: "Automations", text: "Review requests, birthdays, win-back and more.", href: "/office/campaigns/automations", live: false },
     { title: "Segments", text: "Saved groups of customers.", href: "/office/campaigns/segments", live: false },

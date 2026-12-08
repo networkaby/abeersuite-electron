@@ -722,8 +722,8 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "Social Media Calendar", icon: CalendarFold, href: "/office/campaigns/posts" },
             { label: "Media Library", icon: GalleryVerticalEnd, href: "/office/campaigns/media", disabled: true },
             { label: "Shop Ads", icon: Presentation, href: "/office/campaigns/ads" },
-            { label: "Campaigns", icon: Megaphone, href: "/office/campaigns" },
-            { label: "Broadcast", icon: RadioTower, href: "/office/campaigns/broadcast", disabled: true },
+            // Was "Campaigns" (renamed 2026-12-08); sidebarKey keeps everyone's tick.
+            { label: "Broadcast", icon: RadioTower, href: "/office/campaigns", sidebarKey: "campaigns" },
             { label: "Newsletter", icon: Newspaper, href: "/office/campaigns/newsletter", disabled: true },
             { label: "Automations", icon: Zap, href: "/office/campaigns/automations", disabled: true },
             { label: "Segments", icon: Blend, href: "/office/campaigns/segments", disabled: true },

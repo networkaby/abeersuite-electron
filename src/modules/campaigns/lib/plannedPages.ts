@@ -23,24 +23,6 @@ export const PLANNED_PAGES: Record<string, { title: string; description: string;
             ] },
         ],
     },
-    broadcast: {
-        title: "Broadcast",
-        description: "One message to each customer's own phone or inbox: app notification, WhatsApp, SMS, email.",
-        sections: [
-            { heading: "Channels", note: "Each needs its own approval or setup", rows: [
-                { title: "App notification", sub: "Customer app and browser", right: "Ready" },
-                { title: "WhatsApp message", sub: "Approved marketing template · cost per message", right: "Template needed" },
-                { title: "SMS", sub: "TRAI DLT registration, 9 am – 9 pm only", right: "DLT needed" },
-                { title: "Email", sub: "Resend · unsubscribe link in every mail", right: "Sender needed" },
-                { title: "RCS (rich SMS)", sub: "Through an RCS partner", right: "Later" },
-            ] },
-            { heading: "Before it goes", rows: [
-                { title: "Audience", sub: "A segment, minus everyone who opted out of that channel", right: "[#] customers" },
-                { title: "Cost", sub: "WhatsApp ₹[rate] × [#] · SMS ₹[rate] × [#]", right: "₹[total]" },
-                { title: "Quiet hours and weekly cap", sub: "From Consent" },
-            ] },
-        ],
-    },
     newsletter: {
         title: "Newsletter",
         description: "Email to customers who asked for offers — blocks for products, coupon, posts and a button.",
