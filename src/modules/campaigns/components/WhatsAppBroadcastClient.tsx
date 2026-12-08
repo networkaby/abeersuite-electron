@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import axios from "axios";
 import { toast } from "sonner";
-import { Plus, RadioTower, Send, Trash2 } from "lucide-react";
+import { CalendarClock, Plus, RadioTower, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,6 +15,7 @@ import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { extractApiError } from "@/shared/lib/api/extractApiError";
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
 import { formatDate } from "@/shared/lib/format/formatDate";
+import { scheduleTimeError, toLocalInput } from "@/modules/campaigns/lib/campaign";
 import type { WaBroadcastCount, WaBroadcastRow, WaMarketingTemplate } from "@/modules/campaigns/lib/waBroadcast";
 import CampaignsHeader from "./CampaignsHeader";
 
@@ -48,7 +49,8 @@ export default function WhatsAppBroadcastClient() {
     const [editing, setEditing] = useState<WaBroadcastRow | null>(null);
     const [form, setForm] = useState<Form>(blank([]));
     const [count, setCount] = useState<WaBroadcastCount | null>(null);
-    const [busy, setBusy] = useState<null | "save" | "send" | "delete">(null);
+    const [busy, setBusy] = useState<null | "save" | "send" | "delete" | "schedule">(null);
+    const [when, setWhen] = useState("");
 
     const load = useCallback(() => {
         axios
@@ -66,11 +68,14 @@ export default function WhatsAppBroadcastClient() {
                 ? { name: row.name, waTemplateKind: row.waTemplateKind ?? "", audienceId: row.audienceId, skipAppUsers: row.skipAppUsers }
                 : blank(data?.templates ?? []),
         );
+        setWhen(toLocalInput(row?.scheduledAt ?? null));
         setTab("compose");
     };
 
     // Who it would reach, recounted when the audience or the app choice changes.
     const sent = editing?.status === "SENT";
+    const scheduled = editing?.status === "SCHEDULED";
+    const fmt = (iso: string) => new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
     useEffect(() => {
         if (tab !== "compose" || sent) return;
         let live = true;
@@ -124,6 +129,51 @@ export default function WhatsAppBroadcastClient() {
             load();
         } catch (e) {
             toast.error(extractApiError(e, "Failed to send the broadcast"));
+        } finally {
+            setBusy(null);
+        }
+    }
+
+    /** Saves the latest choices, then puts it on the schedule (or moves its time). */
+    async function schedule() {
+        const at = new Date(when);
+        const bad = scheduleTimeError(at);
+        if (bad) return void toast.error(bad);
+        if (
+            count &&
+            !(await confirmAction({
+                title: `Schedule "${form.name}" for ${fmt(at.toISOString())}?`,
+                body: `Right now that is ${count.free + count.paid} customers, about ${rupees(count.cost)}. The list is worked out again at sending time, so it may differ a little.`,
+                confirmLabel: "Schedule",
+            }))
+        )
+            return;
+        const row = await save();
+        if (!row) return;
+        setBusy("schedule");
+        try {
+            const { data: next } = await axios.post<WaBroadcastRow>(`/api/campaigns/whatsapp/${row.id}/schedule`, { at: at.toISOString() });
+            setEditing(next);
+            toast.success(`Scheduled for ${fmt(at.toISOString())}`);
+            load();
+        } catch (e) {
+            toast.error(extractApiError(e, "Failed to schedule the broadcast"));
+        } finally {
+            setBusy(null);
+        }
+    }
+
+    async function unschedule() {
+        if (!editing) return;
+        setBusy("schedule");
+        try {
+            const { data: next } = await axios.post<WaBroadcastRow>(`/api/campaigns/whatsapp/${editing.id}/schedule`, { at: null });
+            setEditing(next);
+            setWhen("");
+            toast.success("Taken off the schedule");
+            load();
+        } catch (e) {
+            toast.error(extractApiError(e, "Failed to cancel the schedule"));
         } finally {
             setBusy(null);
         }
@@ -214,7 +264,11 @@ export default function WhatsAppBroadcastClient() {
                                         <div className="min-w-0">
                                             <p className="truncate text-sm font-medium">{b.name}</p>
                                             <p className="text-xs text-muted-foreground">
-                                                {b.sentAt ? `Sent ${formatDate(b.sentAt)}` : `Saved ${formatDate(b.createdAt)}`}
+                                                {b.sentAt
+                                                    ? `Sent ${formatDate(b.sentAt)}`
+                                                    : b.status === "SCHEDULED" && b.scheduledAt
+                                                      ? `Goes ${fmt(b.scheduledAt)}`
+                                                      : `Saved ${formatDate(b.createdAt)}`}
                                                 {b.createdBy ? ` · ${b.createdBy.name}` : ""}
                                             </p>
                                         </div>
@@ -225,7 +279,7 @@ export default function WhatsAppBroadcastClient() {
                                                     {b.stats.failed ? ` · ${b.stats.failed} failed` : ""}
                                                 </span>
                                             )}
-                                            <Badge variant="secondary">{b.status === "SENT" ? "Sent" : "Draft"}</Badge>
+                                            <Badge variant="secondary">{b.status === "SENT" ? "Sent" : b.status === "SCHEDULED" ? "Scheduled" : "Draft"}</Badge>
                                         </div>
                                     </button>
                                 ))}
@@ -324,6 +378,27 @@ export default function WhatsAppBroadcastClient() {
                                             <p className="text-xs text-muted-foreground">{note}</p>
                                         </div>
                                     ))}
+                                </section>
+                            )}
+                            {!sent && (
+                                <section className="space-y-1.5 rounded-xl border p-5">
+                                    <Label htmlFor="wab-when">Schedule for (optional)</Label>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Input id="wab-when" type="datetime-local" className="w-auto" value={when} onChange={(e) => setWhen(e.target.value)} />
+                                        <Button type="button" variant="outline" onClick={schedule} disabled={!canSave || !data.canSend || !when}>
+                                            <CalendarClock className="mr-1.5 h-4 w-4" /> {scheduled ? "Move to this time" : "Schedule"}
+                                        </Button>
+                                        {scheduled && (
+                                            <Button type="button" variant="ghost" onClick={unschedule} disabled={busy !== null || !data.canSend}>
+                                                Cancel schedule
+                                            </Button>
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        {scheduled && editing?.scheduledAt ? `Scheduled for ${fmt(editing.scheduledAt)} — edits keep the time. ` : ""}
+                                        Goes out at the first half-hourly run on or after this time, between 8:00 am and 8:00 pm. Customers and cost are worked
+                                        out again then.
+                                    </p>
                                 </section>
                             )}
                             {sent && editing?.stats && (

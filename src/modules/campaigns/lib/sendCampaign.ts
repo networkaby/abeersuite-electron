@@ -4,6 +4,8 @@ import { sendPushToPerson } from "@/shared/lib/push/sendPush";
 import { campaignBody } from "@/modules/campaigns/lib/campaign";
 import { appOptedOutPersonIds } from "@/shared/lib/consent/marketingOptOut";
 import { resolveAudience } from "@/modules/campaigns/lib/audienceServer";
+import { marketingTemplates, sendWaBroadcast } from "@/modules/campaigns/lib/waBroadcastServer";
+import { isTemplateApiConfigured } from "@/shared/lib/whatsapp/metaTemplates";
 
 /** Customers pushed to at once — keeps Google's and the DB's load gentle. */
 const BATCH = 10;
@@ -49,24 +51,37 @@ export async function sendCampaign(id: number): Promise<void> {
 }
 
 /**
- * Scheduled campaigns whose time has come, sent by the communications job. Each
- * is moved SCHEDULED → SENT in its own guarded update first, so a run racing a
- * Send now (or another run) sends it once. Returns how many went.
+ * Scheduled campaigns whose time has come — app notifications and WhatsApp
+ * broadcasts — sent by the communications job. Each is moved SCHEDULED → SENT
+ * in its own guarded update first, so a run racing a Send now (or another run)
+ * sends it once. A WhatsApp broadcast whose template is no longer an approved
+ * marketing one goes back to Draft instead of out; one due while WhatsApp is
+ * not set up waits for the next run. Returns how many went.
  */
 export async function runScheduledCampaigns(now = new Date()): Promise<{ sent: number }> {
     const due = await prisma.campaign.findMany({
-        where: { status: "SCHEDULED", scheduledAt: { lte: now }, channel: "PUSH" },
-        select: { id: true },
+        where: { status: "SCHEDULED", scheduledAt: { lte: now }, channel: { in: ["PUSH", "WHATSAPP"] } },
+        select: { id: true, channel: true, waTemplateKind: true },
         orderBy: { scheduledAt: "asc" },
     });
+    const wa = due.some((c) => c.channel === "WHATSAPP");
+    const [waReady, approved] = wa ? await Promise.all([isTemplateApiConfigured(), marketingTemplates()]) : [false, []];
     let sent = 0;
-    for (const { id } of due) {
+    for (const c of due) {
+        if (c.channel === "WHATSAPP") {
+            if (!waReady) continue;
+            if (!approved.some((t) => t.kind === c.waTemplateKind)) {
+                await prisma.campaign.updateMany({ where: { id: c.id, status: "SCHEDULED" }, data: { status: "DRAFT", scheduledAt: null } });
+                console.error("[wa-broadcast] scheduled template no longer approved — back to Draft", c.id);
+                continue;
+            }
+        }
         const { count } = await prisma.campaign.updateMany({
-            where: { id, status: "SCHEDULED" },
+            where: { id: c.id, status: "SCHEDULED" },
             data: { status: "SENT", sentAt: new Date() },
         });
         if (count === 0) continue;
-        await sendCampaign(id);
+        await (c.channel === "WHATSAPP" ? sendWaBroadcast(c.id) : sendCampaign(c.id));
         sent++;
     }
     return { sent };

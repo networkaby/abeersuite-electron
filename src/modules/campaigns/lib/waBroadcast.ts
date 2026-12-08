@@ -51,6 +51,7 @@ export type WaBroadcastRow = {
     skipAppUsers: boolean;
     status: string;
     sentAt: string | null;
+    scheduledAt: string | null;
     createdAt: string;
     createdBy: { name: string } | null;
     stats?: WaBroadcastStats | null;
@@ -64,6 +65,7 @@ export const WA_BROADCAST_SELECT = {
     skipAppUsers: true,
     status: true,
     sentAt: true,
+    scheduledAt: true,
     createdAt: true,
     createdBy: { select: { name: true } },
 } as const;
