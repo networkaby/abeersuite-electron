@@ -77,12 +77,16 @@ export default function CampaignsSegments() {
     const [form, setForm] = useState<Form | null>(null);
     const [preview, setPreview] = useState<number | null>(null);
     const [busy, setBusy] = useState(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     useEffect(() => {
         axios
             .get<Data>("/api/campaigns/segments")
-            .then((r) => setData(r.data))
-            .catch((e) => toast.error(extractApiError(e, "Could not load segments")));
+            .then((r) => {
+                setData(r.data);
+                setLoadError(null);
+            })
+            .catch((e) => setLoadError(extractApiError(e, "Could not load segments")));
     }, [reload]);
 
     // Live count while building: waits a moment after each change.
@@ -151,7 +155,9 @@ export default function CampaignsSegments() {
 
             <div className="grid gap-4 lg:grid-cols-[1fr_28rem]">
                 <div className="rounded-lg border">
-                    {!data ? (
+                    {loadError && !data ? (
+                        <p className="p-4 text-sm text-destructive">{loadError}</p>
+                    ) : !data ? (
                         <p className="p-4 text-sm text-muted-foreground">Loading…</p>
                     ) : data.segments.length === 0 ? (
                         <p className="p-4 text-sm text-muted-foreground">No segments yet. Press New segment to build one.</p>
