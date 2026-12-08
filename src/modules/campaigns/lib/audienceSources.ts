@@ -150,13 +150,34 @@ const ticketWhere = (days: number | null, open: boolean): Prisma.TicketWhereInpu
     ...(open ? { closedAt: null } : {}),
 });
 
-async function repairFilter(rule: NonNullable<AudienceRules["repair"]>): Promise<PF> {
+/**
+ * Person ids behind tickets. A ticket names its customer in different places
+ * by kind: the ledger account (`Ticket.accountId`), the deal or help-desk
+ * record (`personId`), or — for a repair — the device's owner.
+ */
+async function personsOfTickets(where: Prisma.TicketWhereInput): Promise<number[]> {
     const rows = await prisma.ticket.findMany({
-        where: { ...ticketWhere(rule.days, rule.open), repair: { isNot: null }, accountId: { not: null } },
-        select: { accountId: true },
-        distinct: ["accountId"],
+        where,
+        select: {
+            accountId: true,
+            deal: { select: { personId: true } },
+            help: { select: { personId: true } },
+            repair: { select: { device: { select: { accountId: true } } } },
+        },
     });
-    return idIn(await personsOfAccounts(rows.map((r) => r.accountId!)));
+    const accounts: number[] = [];
+    const persons: number[] = [];
+    for (const t of rows) {
+        if (t.accountId != null) accounts.push(t.accountId);
+        if (t.repair?.device.accountId != null) accounts.push(t.repair.device.accountId);
+        if (t.deal?.personId != null) persons.push(t.deal.personId);
+        if (t.help?.personId != null) persons.push(t.help.personId);
+    }
+    return [...persons, ...(await personsOfAccounts(accounts))];
+}
+
+async function repairFilter(rule: NonNullable<AudienceRules["repair"]>): Promise<PF> {
+    return idIn(await personsOfTickets({ ...ticketWhere(rule.days, rule.open), repair: { isNot: null } }));
 }
 
 /** Won / lost read from the ticket: closed with a lost reason = lost, closed without = won. */
@@ -196,12 +217,7 @@ async function deviceFilter(): Promise<PF> {
 }
 
 async function followUpFilter(): Promise<PF> {
-    const rows = await prisma.ticket.findMany({
-        where: { closedAt: null, dueAt: { not: null }, accountId: { not: null } },
-        select: { accountId: true },
-        distinct: ["accountId"],
-    });
-    return idIn(await personsOfAccounts(rows.map((r) => r.accountId!)));
+    return idIn(await personsOfTickets({ closedAt: null, dueAt: { not: null } }));
 }
 
 // ── Talking to us ───────────────────────────────────────────────────────────
