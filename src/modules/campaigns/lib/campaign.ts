@@ -6,13 +6,10 @@ import { z } from "zod";
  * Shared by the API routes and the editor so both read the same rules.
  */
 
-/** Channels a broadcast may go on. `need` says what a channel still waits for.
- *  Email is not one: offer emails are the Newsletter page (owner, 2026-12-08). */
-export const CAMPAIGN_CHANNELS = [
-    { value: "PUSH", label: "App notification", ready: true, need: null },
-    { value: "WHATSAPP", label: "WhatsApp", ready: false, need: "Needs a Meta-approved marketing template; costs per message" },
-    { value: "SMS", label: "SMS", ready: false, need: "Needs TRAI DLT registration" },
-] as const;
+/** Channels a Campaign row is sent on. This page (App Notifications) is push
+ *  only; WhatsApp offers get their own page because every one needs a
+ *  Meta-approved marketing template (owner, 2026-12-08), email is Newsletter. */
+export const CAMPAIGN_CHANNELS = [{ value: "PUSH", label: "App notification" }] as const;
 
 export const CAMPAIGN_AUDIENCES = [
     { value: "ALL_PUSH", label: "All customers with notifications on, except those who switched app offers off" },

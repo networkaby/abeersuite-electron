@@ -326,7 +326,7 @@ export default function ScheduledList() {
 
                         {show("NOTIFICATION") && (
                             <section className={card}>
-                                <SectionHead icon={Bell} title="Broadcasts" note="App notifications, sent at their time." link={{ href: "/office/campaigns", label: "Broadcast" }} />
+                                <SectionHead icon={Bell} title="App notifications" note="Sent at their time." link={{ href: "/office/campaigns", label: "App Notifications" }} />
                                 {pendingCampaigns.length === 0 ? (
                                     <p className="px-4 py-3 text-sm text-muted-foreground">No scheduled campaigns.</p>
                                 ) : (

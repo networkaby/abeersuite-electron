@@ -102,6 +102,7 @@ import {
     CalendarFold,
     GalleryVerticalEnd,
     RadioTower,
+    Smartphone,
     Newspaper,
     Zap,
     BellOff,
@@ -722,7 +723,8 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "Media Library", icon: GalleryVerticalEnd, href: "/office/campaigns/media", disabled: true },
             { label: "Shop Ads", icon: Presentation, href: "/office/campaigns/ads" },
             // Was "Campaigns" (renamed 2026-12-08); sidebarKey keeps everyone's tick.
-            { label: "Broadcast", icon: RadioTower, href: "/office/campaigns", sidebarKey: "campaigns" },
+            { label: "App Notifications", icon: Smartphone, href: "/office/campaigns", sidebarKey: "campaigns" },
+            { label: "WhatsApp Broadcast", icon: RadioTower, href: "/office/campaigns/whatsapp" },
             { label: "Newsletter", icon: Newspaper, href: "/office/campaigns/newsletter", disabled: true },
             { label: "Automations", icon: Zap, href: "/office/campaigns/automations", disabled: true },
             // sidebarKey keeps the old ui:sidebar:campaigns:segments grants.

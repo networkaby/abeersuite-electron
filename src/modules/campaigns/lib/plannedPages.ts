@@ -23,6 +23,23 @@ export const PLANNED_PAGES: Record<string, { title: string; description: string;
             ] },
         ],
     },
+    whatsapp: {
+        title: "WhatsApp Broadcast",
+        description: "Offers to customers on WhatsApp. Meta allows this only with a marketing template it has approved, and charges for every message.",
+        sections: [
+            { heading: "Compose", note: "Pick an approved template, fill its blanks", rows: [
+                { title: "Template", sub: "Only marketing templates Meta approved are listed" },
+                { title: "Blanks", sub: "Offer, product, date — the [brackets] in the template" },
+                { title: "Photo header", sub: "Optional, when the template has one" },
+                { title: "Cost before sending", sub: "[#] customers × Meta's marketing rate", right: "₹[amount]" },
+            ] },
+            { heading: "Sent", rows: [
+                { title: "Diwali offer", sub: "[#] customers", right: "[delivered] · [read]" },
+                { title: "New stock — printers", sub: "Scheduled [date]", right: "—" },
+            ] },
+        ],
+        footnote: "Customers who replied STOP, or whom you stopped on the Consent page, are always left out.",
+    },
     newsletter: {
         title: "Newsletter",
         description: "Email to customers who asked for offers — blocks for products, coupon, posts and a button.",

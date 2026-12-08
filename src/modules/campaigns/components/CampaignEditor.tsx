@@ -15,7 +15,6 @@ import { confirmAction } from "@/shared/lib/ui/confirmStore";
 import {
     CAMPAIGN_AUDIENCES,
     CAMPAIGN_BODY_MAX,
-    CAMPAIGN_CHANNELS,
     CAMPAIGN_FORMATS,
     CAMPAIGN_TITLE_MAX,
     campaignBody,
@@ -93,10 +92,10 @@ export default function CampaignEditor({
         setSaving(true);
         try {
             const r = campaign ? await axios.patch<CampaignRow>(`/api/campaigns/${campaign.id}`, form) : await axios.post<CampaignRow>("/api/campaigns", form);
-            toast.success(campaign ? "Broadcast saved" : "Broadcast saved — you can send or schedule it now");
+            toast.success(campaign ? "Notification saved" : "Notification saved — you can send or schedule it now");
             onSaved(r.data?.id ? r.data : undefined);
         } catch (e) {
-            toast.error(extractApiError(e, "Failed to save the broadcast"));
+            toast.error(extractApiError(e, "Failed to save the notification"));
         } finally {
             setSaving(false);
         }
@@ -119,7 +118,7 @@ export default function CampaignEditor({
             toast.success("Sending now — results fill in over the next few minutes");
             onSaved();
         } catch (e) {
-            toast.error(extractApiError(e, "Failed to send the broadcast"));
+            toast.error(extractApiError(e, "Failed to send the notification"));
         } finally {
             setSaving(false);
         }
@@ -138,7 +137,7 @@ export default function CampaignEditor({
             toast.success(`Scheduled for ${at.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`);
             onSaved();
         } catch (e) {
-            toast.error(extractApiError(e, "Failed to schedule the broadcast"));
+            toast.error(extractApiError(e, "Failed to schedule the notification"));
         } finally {
             setSaving(false);
         }
@@ -163,10 +162,10 @@ export default function CampaignEditor({
         if (!(await confirmAction({ title: `Delete "${campaign.name}"?`, body: "This cannot be undone.", confirmLabel: "Delete" }))) return;
         try {
             await axios.delete(`/api/campaigns/${campaign.id}`);
-            toast.success("Broadcast deleted");
+            toast.success("Notification deleted");
             onSaved();
         } catch (e) {
-            toast.error(extractApiError(e, "Failed to delete the broadcast"));
+            toast.error(extractApiError(e, "Failed to delete the notification"));
         }
     }
 
@@ -176,10 +175,10 @@ export default function CampaignEditor({
                 <section className="space-y-5 rounded-xl border p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                            <h2 className="text-lg font-semibold">{campaign ? campaign.name : "New broadcast"}</h2>
+                            <h2 className="text-lg font-semibold">{campaign ? campaign.name : "New app notification"}</h2>
                             <p className="text-sm text-muted-foreground">
                                 {sent
-                                    ? "This broadcast was sent and is kept as history."
+                                    ? "This notification was sent and is kept as history."
                                     : scheduled
                                       ? `Scheduled for ${new Date(campaign!.scheduledAt!).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} — edits keep the time.`
                                       : "Save it as a draft, send it now, or schedule it for later."}
@@ -216,27 +215,6 @@ export default function CampaignEditor({
                                 placeholder="Diwali 2026 greeting"
                                 onChange={(e) => set("name", e.target.value)}
                             />
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label>Send as</Label>
-                            <div className="flex flex-wrap gap-2">
-                                {CAMPAIGN_CHANNELS.map((ch) => (
-                                    <button
-                                        key={ch.value}
-                                        type="button"
-                                        disabled={!ch.ready}
-                                        title={ch.need ?? undefined}
-                                        onClick={() => set("channel", "PUSH")}
-                                        className={`rounded-lg border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-60 ${
-                                            form.channel === ch.value ? "border-primary bg-primary/10 font-medium" : "text-muted-foreground"
-                                        }`}
-                                    >
-                                        {ch.label}
-                                        {ch.need && <span className="ml-1 text-xs">· {ch.need}</span>}
-                                    </button>
-                                ))}
-                            </div>
                         </div>
 
                         <div className="space-y-1.5">

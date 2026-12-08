@@ -33,7 +33,7 @@ export default function CampaignsClient() {
     // The page has two tabs; Compose holds one broadcast (null = a new one).
     const [tab, setTab] = useState<"list" | "compose">("list");
     const [editing, setEditing] = useState<CampaignRow | null>(null);
-    // A fresh "New broadcast" starts an empty form even when Compose was open.
+    // A fresh "New notification" starts an empty form even when Compose was open.
     const [fresh, setFresh] = useState(0);
 
     const compose = (row: CampaignRow | null) => {
@@ -49,7 +49,7 @@ export default function CampaignsClient() {
                 setRows(r.data.campaigns);
                 setCanSend(r.data.canSend);
             })
-            .catch((e) => toast.error(extractApiError(e, "Failed to load broadcasts")));
+            .catch((e) => toast.error(extractApiError(e, "Failed to load app notifications")));
     }, []);
 
     useEffect(load, [load]);
@@ -60,8 +60,8 @@ export default function CampaignsClient() {
             <div className="mx-auto max-w-7xl space-y-5 px-6 pt-4 pb-10">
                 <CampaignsHeader
                     icon={Megaphone}
-                    title="Broadcast"
-                    description="One message to many customers at once — an offer, a greeting or a notice — as an app notification for now. It can carry a coupon from Retention. Offer emails are on Newsletter."
+                    title="App Notifications"
+                    description="An offer, a greeting or a notice to every customer who has the shop app, shown as a phone notification. Free to send, no approval needed. It can carry a coupon from Retention. WhatsApp offers are on WhatsApp Broadcast."
                     actions={
                         <div className="flex items-center gap-2">
                             <div className="inline-flex rounded-lg border p-0.5">
@@ -73,7 +73,7 @@ export default function CampaignsClient() {
                             </div>
                             <Button size="sm" variant="outline" onClick={() => compose(null)}>
                                 <Plus className="mr-1.5 h-4 w-4" />
-                                New broadcast
+                                New notification
                             </Button>
                         </div>
                     }
@@ -100,7 +100,7 @@ export default function CampaignsClient() {
                 ) : rows.length === 0 ? (
                     <div className="rounded-xl border border-dashed py-14 text-center">
                         <Megaphone className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-                        <p className="font-medium">No broadcasts yet</p>
+                        <p className="font-medium">No app notifications yet</p>
                         <p className="text-sm text-muted-foreground">Write a festival greeting or an offer to get started.</p>
                     </div>
                 ) : (
