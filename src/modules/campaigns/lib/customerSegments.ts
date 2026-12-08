@@ -122,7 +122,7 @@ export const FIXED_SEGMENTS: CustomerSegment[] = [
         hint: "Data gap — no saved address",
         rules: rules({ missing: { phone: false, email: false, address: true } }),
     },
-    { key: "reach:push", family: "Reach", label: "App users", hint: "App installed, notifications on", rules: rules({ reach: { push: true, phone: false, email: false } }) },
+    { key: "reach:push", family: "Reach", label: "Notifications on", hint: "App or website (browser), notifications on", rules: rules({ reach: { push: true, phone: false, email: false } }) },
     { key: "reach:phone", family: "Reach", label: "Has phone", hint: "WhatsApp / SMS possible", rules: rules({ reach: { push: false, phone: true, email: false } }) },
     { key: "reach:email", family: "Reach", label: "Has email", hint: "Email newsletter possible", rules: rules({ reach: { push: false, phone: false, email: true } }) },
 ];

@@ -276,7 +276,7 @@ export default function CustomerFilterEditor({
                 <div className="space-y-1">
                     <div className="text-xs text-muted-foreground">Can be reached by</div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
-                        <Tick label="App notifications" checked={r.reach.push} onChange={(v) => set({ reach: { ...r.reach, push: v } })} />
+                        <Tick label="Notifications on (app or browser)" checked={r.reach.push} onChange={(v) => set({ reach: { ...r.reach, push: v } })} />
                         <Tick label="Phone" checked={r.reach.phone} onChange={(v) => set({ reach: { ...r.reach, phone: v } })} />
                         <Tick label="Email" checked={r.reach.email} onChange={(v) => set({ reach: { ...r.reach, email: v } })} />
                     </div>
