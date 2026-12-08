@@ -3,6 +3,7 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { sendPushToPerson } from "@/shared/lib/push/sendPush";
 import { campaignBody } from "@/modules/campaigns/lib/campaign";
 import { appOptedOutPersonIds } from "@/shared/lib/consent/marketingOptOut";
+import { resolveAudience } from "@/modules/campaigns/lib/audienceServer";
 
 /** Customers pushed to at once — keeps Google's and the DB's load gentle. */
 const BATCH = 10;
@@ -21,11 +22,13 @@ export async function sendCampaign(id: number): Promise<void> {
     try {
         const c = await prisma.campaign.findUnique({
             where: { id },
-            select: { title: true, body: true, url: true, coupon: { select: { code: true } } },
+            select: { title: true, body: true, url: true, audienceId: true, coupon: { select: { code: true } } },
         });
         if (!c) return;
+        // A saved audience narrows it to its customers; one deleted since → nobody, never everyone.
+        const only = c.audienceId ? await resolveAudience(c.audienceId).catch(() => [] as number[]) : null;
         const [all, optedOut] = await Promise.all([
-            prisma.pushSubscription.findMany({ distinct: ["personId"], select: { personId: true } }),
+            prisma.pushSubscription.findMany({ where: only ? { personId: { in: only } } : {}, distinct: ["personId"], select: { personId: true } }),
             appOptedOutPersonIds(),
         ]);
         const people = all.filter((p) => !optedOut.has(p.personId));

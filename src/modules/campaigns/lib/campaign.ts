@@ -11,9 +11,7 @@ import { z } from "zod";
  *  Meta-approved marketing template (owner, 2026-12-08), email is Newsletter. */
 export const CAMPAIGN_CHANNELS = [{ value: "PUSH", label: "App notification" }] as const;
 
-export const CAMPAIGN_AUDIENCES = [
-    { value: "ALL_PUSH", label: "All customers with notifications on, except those who switched app offers off" },
-] as const;
+export const CAMPAIGN_AUDIENCES = [{ value: "ALL_PUSH", label: "Customers with notifications on, except those who switched app offers off" }] as const;
 
 /**
  * Ready-made formats to start a broadcast from (owner, 2026-12-08: "give some
@@ -91,6 +89,8 @@ export const campaignSchema = z.object({
         .transform((v) => v || null),
     couponId: z.number().int().positive().nullable(),
     audience: z.enum(["ALL_PUSH"]),
+    /** A saved audience (Campaigns → Audiences): only its customers with notifications on. Null = everyone. */
+    audienceId: z.number().int().positive().nullable().default(null),
     status: z.enum(["DRAFT", "READY"]),
 });
 
@@ -112,6 +112,7 @@ export const CAMPAIGN_SELECT = {
     couponId: true,
     coupon: { select: { id: true, code: true, name: true } },
     audience: true,
+    audienceId: true,
     status: true,
     sentAt: true,
     scheduledAt: true,
@@ -130,6 +131,7 @@ export type CampaignRow = {
     couponId: number | null;
     coupon: { id: number; code: string | null; name: string } | null;
     audience: string;
+    audienceId: number | null;
     status: string;
     sentAt: string | null;
     scheduledAt: string | null;

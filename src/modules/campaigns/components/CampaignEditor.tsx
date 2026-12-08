@@ -27,11 +27,12 @@ import {
 type Options = {
     coupons: { id: number; code: string | null; name: string; endsAt: string | null }[];
     audience: Record<string, { devices: number; customers: number }>;
+    audiences: { id: number; name: string }[];
 };
 
 type Form = Omit<CampaignInput, "url"> & { url: string };
 
-const blank: Form = { name: "", channel: "PUSH", title: "", body: "", url: "", couponId: null, audience: "ALL_PUSH", status: "DRAFT" };
+const blank: Form = { name: "", channel: "PUSH", title: "", body: "", url: "", couponId: null, audience: "ALL_PUSH", audienceId: null, status: "DRAFT" };
 
 const fromRow = (c: CampaignRow): Form => ({
     name: c.name,
@@ -41,6 +42,7 @@ const fromRow = (c: CampaignRow): Form => ({
     url: c.url ?? "",
     couponId: c.couponId,
     audience: "ALL_PUSH",
+    audienceId: c.audienceId,
     status: c.status === "READY" ? "READY" : "DRAFT",
 });
 
@@ -62,12 +64,19 @@ export default function CampaignEditor({
     const scheduled = campaign?.status === "SCHEDULED";
     const [when, setWhen] = useState(toLocalInput(campaign?.scheduledAt ?? null));
 
+    // Recounted when the audience changes; the old count stays until the new one lands.
+    const [counting, setCounting] = useState(true);
     useEffect(() => {
+        let live = true;
         axios
-            .get<Options>("/api/campaigns/options")
-            .then((r) => setOptions(r.data))
-            .catch((e) => toast.error(extractApiError(e, "Failed to load coupons")));
-    }, []);
+            .get<Options>(`/api/campaigns/options${form.audienceId ? `?audienceId=${form.audienceId}` : ""}`)
+            .then((r) => live && setOptions(r.data))
+            .catch((e) => live && toast.error(extractApiError(e, "Failed to load coupons")))
+            .finally(() => live && setCounting(false));
+        return () => {
+            live = false;
+        };
+    }, [form.audienceId]);
 
     const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -265,9 +274,26 @@ export default function CampaignEditor({
 
                         <div className="space-y-1.5">
                             <Label>Who gets it</Label>
-                            <p className="text-sm">{CAMPAIGN_AUDIENCES.find((a) => a.value === form.audience)?.label}</p>
+                            <select
+                                aria-label="Who gets it"
+                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                value={form.audienceId ?? ""}
+                                onChange={(e) => {
+                                    setCounting(true);
+                                    set("audienceId", Number(e.target.value) || null);
+                                }}
+                            >
+                                <option value="">All customers</option>
+                                {(options?.audiences ?? []).map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                        {a.name}
+                                    </option>
+                                ))}
+                            </select>
                             <p className="text-xs text-muted-foreground">
-                                {reach ? `${reach.customers} customers on ${reach.devices} phones / browsers right now` : "Counting…"}
+                                {CAMPAIGN_AUDIENCES.find((a) => a.value === form.audience)?.label}.{" "}
+                                {reach && !counting ? `${reach.customers} customers on ${reach.devices} phones / browsers right now.` : "Counting…"} Saved
+                                audiences are built in Campaigns → Audiences.
                             </p>
                         </div>
 
