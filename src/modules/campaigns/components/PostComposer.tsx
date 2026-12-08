@@ -360,7 +360,7 @@ export default function PostComposer({
                         (
                             <div className="inline-flex rounded-lg border p-0.5">
                                 {([false, true] as const).map((d) => (
-                                    <Button key={String(d)} size="sm" variant={showDrafts === d ? "secondary" : "ghost"} onClick={() => setShowDrafts(d)}>
+                                    <Button key={String(d)} size="sm" variant={showDrafts === d ? "default" : "ghost"} aria-pressed={showDrafts === d} onClick={() => setShowDrafts(d)}>
                                         {d ? "Posts" : "Compose"}
                                     </Button>
                                 ))}
