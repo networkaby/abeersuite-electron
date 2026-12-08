@@ -30,7 +30,7 @@ const CHANNEL: Record<Channel, { icon: LucideIcon; label: string; tone: string }
     SYSTEM: { icon: Cog, label: "System job", tone: "bg-slate-500" },
 };
 const STATE: Record<Item["state"], { label: string; cls: string }> = {
-    sent: { label: "Done", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" },
+    sent: { label: "Sent", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" },
     due: { label: "Scheduled", cls: "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300" },
     unclear: { label: "Not confirmed", cls: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
     failed: { label: "Failed", cls: "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300" },
@@ -131,6 +131,8 @@ export default function ScheduleTimeline({ show, reloadKey }: { show: (c: Channe
 function Row({ item }: { item: Item }) {
     const ch = CHANNEL[item.channel];
     const st = STATE[item.state];
+    // A message is Sent; a job run or task is Done.
+    const stLabel = item.state === "sent" && (item.channel === "SYSTEM" || item.channel === "TASKS") ? "Done" : st.label;
     const title = item.href ? <Link href={item.href} className="hover:underline">{item.title}</Link> : item.title;
     return (
         <li className="relative py-1.5 pl-4 text-sm">
@@ -139,7 +141,7 @@ function Row({ item }: { item: Item }) {
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <ch.icon size={14} className="shrink-0 text-muted-foreground" aria-label={ch.label} />
                 <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-                <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${st.cls}`}>{st.label}</span>
+                <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${st.cls}`}>{stLabel}</span>
             </div>
             <p className="truncate text-xs text-muted-foreground">{item.detail}</p>
         </li>

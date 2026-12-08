@@ -21,7 +21,7 @@ import { STUCK_AFTER_MS, takeableWhere } from "@/shared/lib/counter/queueTake";
  * Due:  scheduled campaigns, scheduled posts (each channel not yet shared) and
  *       each day's automatic due-reminder run at its send time.
  * Tasks: recurring tasks at the run that makes them; tickets at the run that auto-moves them.
- * System: daily jobs (backup, stock check) at their time; past job runs (JobRun) that
+ * System: (past runs: the last 7 days only) daily jobs (backup, stock check) at their time; past job runs (JobRun) that
  *       did something or failed — an empty half-hourly run is left out; counter-queue
  *       items at the next run.
  */
@@ -89,7 +89,7 @@ export async function GET(req: Request) {
                 select: { id: true, channel: true, sharedAt: true, sharedByName: true, post: { select: { id: true, caption: true } } },
             }),
             getReminderSettings(),
-            prisma.jobRun.findMany({ where: { startedAt: { gte: from, lt: to } }, orderBy: { startedAt: "asc" }, take: 2000 }),
+            prisma.jobRun.findMany({ where: { startedAt: { gte: new Date(Math.max(from.getTime(), now.getTime() - 7 * DAY_MS)), lt: to } }, orderBy: { startedAt: "asc" }, take: 2000 }),
             prisma.taskRecurrence.findMany({
                 where: { isActive: true, endedAt: null },
                 select: { id: true, title: true, unit: true, every: true, totalCount: true, anchorAt: true, lastOccurrenceNo: true, leadDays: true },
