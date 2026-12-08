@@ -15,8 +15,9 @@ const AUTO_NAME = "Auto (Facebook)";
  * share line; this says how each goes up and what stops it going by itself.
  */
 type Copy = ReturnType<typeof asChannelCopy<Parameters<typeof asChannelCopy>[0]>>;
-const plain = (url: string | null) => ({ url, note: null as string | null });
-const FACEBOOK_CHANNELS: Record<string, { send: (p: Copy) => Promise<{ url: string | null; note: string | null }>; block: (p: Copy) => string | null }> = {
+/** A one-item send: its link and the platform's id (for taking it down later). */
+const plain = (r: { url: string | null; id: string | null }) => ({ url: r.url, note: null as string | null, remoteId: r.id });
+const FACEBOOK_CHANNELS: Record<string, { send: (p: Copy) => Promise<{ url: string | null; note: string | null; remoteId?: string | null }>; block: (p: Copy) => string | null }> = {
     FACEBOOK: { send: async (p) => plain(await postToFacebook(p as never)), block: (p) => facebookAutoBlock(p) },
     FACEBOOK_STORY: { send: (p) => postStoryToFacebook(p), block: (p) => facebookStoryBlock(p) },
     FACEBOOK_REEL: { send: async (p) => plain(await postReelToFacebook(p as never)), block: (p) => facebookReelBlock(p) },
@@ -47,8 +48,8 @@ export async function sendPostToFacebook(postId: number, by: { userId: number | 
     if (!post) return null;
     await claimPostFor(post, channel, channelOf(channel)?.label ?? "Facebook", again, (m) => new FacebookError(m));
     // Some stories up and one failed still counts as shared — a retry would post the first ones twice.
-    const { url, note } = await how.send(asChannelCopy(post, channel));
-    return { post: await recordShare(postId, channel, by.userId, by.name), url, note };
+    const { url, note, remoteId } = await how.send(asChannelCopy(post, channel));
+    return { post: await recordShare(postId, channel, by.userId, by.name, remoteId), url, note };
 }
 
 export type FacebookPostsResult = { sent: number; failed: { id: number; error: string }[]; skipped?: string };

@@ -8,7 +8,7 @@ import { confirmAction } from "@/shared/lib/ui/confirmStore";
 import axios from "axios";
 import { toast } from "sonner";
 import { extractApiError } from "@/shared/lib/api/extractApiError";
-import type { PostRow } from "@/modules/campaigns/lib/post";
+import { channelOf, takeDownHow, type PostRow } from "@/modules/campaigns/lib/post";
 import PostDayList, { ChannelFilter, byChannel } from "./PostDayList";
 import PostPreviews from "./PostPreviews";
 import { postPreviewItems } from "@/modules/campaigns/lib/postPreviewItems";
@@ -78,15 +78,42 @@ export default function ComposePosts({ data, onData }: { data: Posts | null; onD
         onData({ ...data, posts: row ? data.posts.map((p) => (p.id === id ? row : p)) : data.posts.filter((p) => p.id !== id) });
     };
     const remove = async (p: PostRow) => {
-        if (!(await confirmAction({ title: "Delete this post?", body: "Its photo and posted record go too. This cannot be undone.", confirmLabel: "Delete" }))) return;
+        // A sent post: say per channel what happens, then take it down there too.
+        const sent = p.status === "DONE" || p.shares.length > 0;
+        const lines = sent
+            ? [...new Map(p.shares.map((sh) => [sh.channel, sh])).values()].map((sh) => {
+                  const how = takeDownHow(sh);
+                  const name = channelOf(sh.channel)?.label ?? sh.channel;
+                  return how === "app" ? `${name} — removed by the app` : how === "expires" ? `${name} — disappears by itself within 24 hours` : `${name} — delete it by hand on the platform`;
+              })
+            : [];
+        const body = sent ? (
+            <div className="space-y-2">
+                <ul className="list-disc space-y-0.5 pl-5">
+                    {lines.map((l) => (
+                        <li key={l}>{l}</li>
+                    ))}
+                </ul>
+                <p>Then our record goes. This cannot be undone.</p>
+            </div>
+        ) : (
+            "Its photo and posted record go too. This cannot be undone."
+        );
+        if (!(await confirmAction({ title: sent ? "Delete this post everywhere?" : "Delete this post?", body, confirmLabel: "Delete" }))) return;
         const before = data;
         swap(p.id, null);
         try {
-            await axios.delete(`/api/campaigns/posts/${p.id}`);
-            toast.success("Post deleted");
+            await axios.delete(`/api/campaigns/posts/${p.id}`, sent ? { params: { platforms: 1 } } : undefined);
+            toast.success(sent ? "Post deleted from the platforms and here" : "Post deleted");
         } catch (e) {
             if (before) onData(before);
             toast.error(extractApiError(e, "Failed to delete the post"));
+            // Some platforms may have taken it down already — show the post as it is now.
+            if (sent)
+                axios
+                    .get<PostRow>(`/api/campaigns/posts/${p.id}`)
+                    .then((r) => swap(p.id, r.data))
+                    .catch(() => undefined);
         }
     };
     const toDraft = async (p: PostRow) => {
@@ -113,11 +140,8 @@ export default function ComposePosts({ data, onData }: { data: Posts | null; onD
             toast.error(extractApiError(e, "Failed to schedule the post"));
         }
     };
-    // Queue and Drafts only — a Sent post's delete would not take it down from the channels (owner, 2026-12-08).
-    const actions =
-        tab === "sent"
-            ? undefined
-            : (p: PostRow) => (
+    // Sent: Delete also takes it down from the platforms where it can (owner, 2026-12-08).
+    const actions = (p: PostRow) => (
                   <>
                       <Button asChild size="icon" variant="ghost" className="h-8 w-8" title="Edit">
                           <Link href={`/office/campaigns/posts/${p.id}`} aria-label="Edit">

@@ -96,6 +96,10 @@ model PostShare {
   sharedById   Int?
   sharedByName String?
   sharedAt     DateTime @default(now())
+  /// The platform's own id of what went up (Facebook post / video id, Google
+  /// "accounts/…/localPosts/…", Instagram media id) — so it can be taken down
+  /// again (Compose → Posts → Delete). Null for a by-hand share or an old row.
+  remoteId     String?
 
   @@index([postId, sharedAt])
 }

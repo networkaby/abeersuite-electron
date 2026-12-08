@@ -265,7 +265,7 @@ type PostForGoogle = {
  * public link on Google when it gives one. Throws GoogleError with a reason
  * staff can read; the reason is also kept on the link for the Channels page.
  */
-export async function postToGoogle(p: PostForGoogle): Promise<string | null> {
+export async function postToGoogle(p: PostForGoogle): Promise<{ url: string | null; id: string | null }> {
     const block = googleAutoBlock(p);
     if (block) throw new GoogleError(block);
     const shop = COMPANY_DETAILS.sites.shop;
@@ -288,9 +288,9 @@ export async function postToGoogle(p: PostForGoogle): Promise<string | null> {
     }
 
     try {
-        const made = await googleListingApi<{ searchUrl?: string }>("/localPosts", { method: "POST", body: JSON.stringify(body) });
+        const made = await googleListingApi<{ searchUrl?: string; name?: string }>("/localPosts", { method: "POST", body: JSON.stringify(body) });
         await noteGoogleError(null);
-        return made.searchUrl ?? null;
+        return { url: made.searchUrl ?? null, id: made.name ?? null };
     } catch (e) {
         if (e instanceof GoogleError) await noteGoogleError(e.message);
         throw e;

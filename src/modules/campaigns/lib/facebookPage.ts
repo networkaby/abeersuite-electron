@@ -244,7 +244,7 @@ type PostForFacebook = {
  * Returns the post's link on Facebook. Throws FacebookError with a reason staff
  * can read; the reason is also kept on the link for the Channels page.
  */
-export async function postToFacebook(p: PostForFacebook): Promise<string | null> {
+export async function postToFacebook(p: PostForFacebook): Promise<{ url: string | null; id: string | null }> {
     const block = facebookAutoBlock(p);
     if (block) throw new FacebookError(block);
     const { pageId, token } = await pageAccess();
@@ -284,8 +284,8 @@ export async function postToFacebook(p: PostForFacebook): Promise<string | null>
     try {
         const made = await graph<{ id?: string; post_id?: string }>(call.path, { method: "POST", params: { ...call.params, access_token: token } });
         await noteFacebookError(null);
-        const id = made.post_id ?? made.id;
-        return id ? `https://www.facebook.com/${id}` : null;
+        const id = made.post_id ?? made.id ?? null;
+        return { url: id ? `https://www.facebook.com/${id}` : null, id };
     } catch (e) {
         if (e instanceof FacebookError) await noteFacebookError(e.message);
         throw e;
@@ -356,7 +356,7 @@ export async function postStoryToFacebook(p: {
 }
 
 /** Put one MP4 up as a Page reel with its caption. Returns the reel's link. */
-export async function postReelToFacebook(p: { caption: string; link: string | null; mediaKey: string | null; mediaType: string | null }): Promise<string | null> {
+export async function postReelToFacebook(p: { caption: string; link: string | null; mediaKey: string | null; mediaType: string | null }): Promise<{ url: string | null; id: string | null }> {
     const block = facebookReelBlock(p);
     if (block) throw new FacebookError(block);
     const { pageId, token } = await pageAccess();
@@ -368,7 +368,7 @@ export async function postReelToFacebook(p: { caption: string; link: string | nu
             description: postCaption(p, COMPANY_DETAILS.sites.shop),
         });
         await noteFacebookError(null);
-        return `https://www.facebook.com/reel/${done.videoId}`;
+        return { url: `https://www.facebook.com/reel/${done.videoId}`, id: done.videoId };
     } catch (e) {
         if (e instanceof FacebookError) await noteFacebookError(e.message);
         throw e;

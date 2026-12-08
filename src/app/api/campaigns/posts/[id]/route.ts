@@ -6,6 +6,7 @@ import { handleApiError, parseIdParam, validateRequest } from "@/shared/lib/api"
 import { postSchema } from "@/modules/campaigns/lib/post";
 import { forgetPostFolder, loadPost } from "@/modules/campaigns/lib/postServer";
 import { requirePostsPage } from "@/modules/campaigns/lib/campaignAccess";
+import { takeDownPost } from "@/modules/campaigns/lib/postTakeDown";
 
 /**
  * GET    /api/campaigns/posts/:id — one post, with its file links and shares.
@@ -17,6 +18,8 @@ import { requirePostsPage } from "@/modules/campaigns/lib/campaignAccess";
  *        reverse: a scheduled post back to draft (Compose → Posts row button).
  * DELETE /api/campaigns/posts/:id — remove it with its share lines. The R2 file
  *        stays behind (a few MB, private), like a replaced chat attachment.
+ *        `?platforms=1` first takes it down from Facebook / Instagram / Google
+ *        / the blog (postTakeDown.ts); a refusal keeps the post → 502 with why.
  */
 
 const notFound = () => NextResponse.json({ error: "Post not found" }, { status: 404 });
@@ -73,13 +76,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
 }
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const { response } = await requirePostsPage();
     if (response) return response;
     const { id, error: idError } = await parseIdParam(params);
     if (idError) return idError;
 
     try {
+        if (new URL(req.url).searchParams.get("platforms") === "1") {
+            const out = await takeDownPost(id);
+            if (!out) return notFound();
+            if (!out.deleted) return NextResponse.json({ error: `Not deleted — ${out.failed.join("; ")}` }, { status: 502 });
+            return new NextResponse(null, { status: 204 });
+        }
         const { count } = await prisma.post.deleteMany({ where: { id } });
         if (count === 0) return notFound();
         forgetPostFolder(id);

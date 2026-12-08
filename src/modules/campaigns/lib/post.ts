@@ -654,7 +654,7 @@ export const POST_SELECT = {
     createdByName: true,
     createdAt: true,
     updatedAt: true,
-    shares: { select: { id: true, channel: true, sharedAt: true, sharedByName: true }, orderBy: { sharedAt: "desc" } },
+    shares: { select: { id: true, channel: true, sharedAt: true, sharedByName: true, remoteId: true }, orderBy: { sharedAt: "desc" } },
 } as const;
 
 export type PostRow = {
@@ -679,13 +679,27 @@ export type PostRow = {
     createdByName: string | null;
     createdAt: string;
     updatedAt: string;
-    shares: { id: number; channel: string; sharedAt: string; sharedByName: string | null }[];
+    shares: { id: number; channel: string; sharedAt: string; sharedByName: string | null; remoteId: string | null }[];
     /** Signed links to the file: to show it, and to download it. */
     mediaUrl?: string | null;
     mediaDownloadUrl?: string | null;
     /** View / download links of every photo (main + extras), by key. */
     photoLinks?: Record<string, { url: string | null; downloadUrl: string | null }>;
 };
+
+/**
+ * How a sent post comes down from one channel (Compose → Posts → Delete):
+ * "app" — we delete it there (we kept its id, or the blog article's own id);
+ * "expires" — a story / status, gone by itself within 24 hours;
+ * "hand" — staff delete it on the platform (WhatsApp Channel has no API, or the
+ * share was by hand / before ids were kept, 2026-12-08).
+ */
+export const TAKE_DOWN_BY_APP = ["FACEBOOK", "FACEBOOK_REEL", "INSTAGRAM", "INSTAGRAM_REEL", "GOOGLE_BUSINESS"];
+export function takeDownHow(share: { channel: string; remoteId: string | null }): "app" | "expires" | "hand" {
+    if (share.channel === "BLOG") return "app";
+    if (["FACEBOOK_STORY", "INSTAGRAM_STORY", "WA_STATUS"].includes(share.channel)) return "expires";
+    return share.remoteId && TAKE_DOWN_BY_APP.includes(share.channel) ? "app" : "hand";
+}
 
 /** Channels of a post still waiting to be shared. */
 export const pendingChannels = (p: { channels: string[]; shares: { channel: string }[] }) =>

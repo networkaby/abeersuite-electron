@@ -30,8 +30,8 @@ export async function sendPostToGoogle(postId: number, by: { userId: number | nu
     const post = await prisma.post.findUnique({ where: { id: postId }, select: POST_FOR_GOOGLE });
     if (!post) return null;
     await claimPostFor(post, GOOGLE, "Google", again, (m) => new GoogleError(m));
-    const url = await postToGoogle(asChannelCopy(post, GOOGLE));
-    return { post: await recordShare(postId, GOOGLE, by.userId, by.name), url };
+    const { url, id } = await postToGoogle(asChannelCopy(post, GOOGLE));
+    return { post: await recordShare(postId, GOOGLE, by.userId, by.name, id), url };
 }
 
 export type GooglePostsResult = { sent: number; failed: { id: number; error: string }[]; skipped?: string };

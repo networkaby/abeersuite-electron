@@ -74,10 +74,10 @@ async function container(igUserId: string, token: string, item: Item, params: Re
     return box.id;
 }
 
-async function publish(igUserId: string, token: string, creationId: string): Promise<string | null> {
+async function publish(igUserId: string, token: string, creationId: string): Promise<{ url: string | null; id: string | null }> {
     const made = await graph<{ id: string }>(`/${igUserId}/media_publish`, { method: "POST", params: { creation_id: creationId, access_token: token } });
     const { permalink } = await graph<{ permalink?: string }>(`/${made.id}`, { params: { fields: "permalink", access_token: token } }).catch(() => ({ permalink: undefined }));
-    return permalink ?? null;
+    return { url: permalink ?? null, id: made.id ?? null };
 }
 
 async function guarded<T>(run: () => Promise<T>): Promise<T> {
@@ -92,7 +92,7 @@ async function guarded<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** The feed: one photo, a carousel of 2–10, or one MP4 (as a Reel — the only way Instagram takes a lone video). */
-export async function postToInstagram(p: PostForInstagram): Promise<string | null> {
+export async function postToInstagram(p: PostForInstagram): Promise<{ url: string | null; id: string | null }> {
     const block = instagramAutoBlock(p);
     if (block) throw new FacebookError(block);
     const { token, igUserId } = await account();
@@ -138,7 +138,7 @@ export async function postStoryToInstagram(p: PostForInstagram): Promise<{ url: 
     for (const f of items) {
         try {
             const id = await container(igUserId, token, f, { media_type: "STORIES" });
-            first ??= await publish(igUserId, token, id);
+            first ??= (await publish(igUserId, token, id)).url;
             done++;
         } catch (e) {
             if (e instanceof FacebookError) await noteFacebookError(`Instagram — ${e.message}`);
@@ -151,7 +151,7 @@ export async function postStoryToInstagram(p: PostForInstagram): Promise<{ url: 
 }
 
 /** One MP4 as a Reel, with its caption, also shown on the profile grid. */
-export async function postReelToInstagram(p: PostForInstagram): Promise<string | null> {
+export async function postReelToInstagram(p: PostForInstagram): Promise<{ url: string | null; id: string | null }> {
     const block = instagramReelBlock(p);
     if (block) throw new FacebookError(block);
     const { token, igUserId } = await account();
@@ -189,10 +189,11 @@ async function waitUntilProcessed(containerId: string, token: string, what: "pho
 }
 
 type Copy = ReturnType<typeof asChannelCopy<Parameters<typeof asChannelCopy>[0]>>;
-const plain = (url: string | null) => ({ url, note: null as string | null });
+/** A one-item send: its link and the platform's id (for taking it down later). */
+const plain = (r: { url: string | null; id: string | null }) => ({ url: r.url, note: null as string | null, remoteId: r.id });
 
 /** The three Instagram channels: how each goes up and what stops it going by itself. */
-const INSTAGRAM_CHANNELS: Record<string, { send: (p: Copy) => Promise<{ url: string | null; note: string | null }>; block: (p: Copy) => string | null }> = {
+const INSTAGRAM_CHANNELS: Record<string, { send: (p: Copy) => Promise<{ url: string | null; note: string | null; remoteId?: string | null }>; block: (p: Copy) => string | null }> = {
     INSTAGRAM: { send: async (p) => plain(await postToInstagram(p as never)), block: (p) => instagramAutoBlock(p) },
     INSTAGRAM_STORY: { send: (p) => postStoryToInstagram(p as never), block: (p) => instagramStoryBlock(p) },
     INSTAGRAM_REEL: { send: async (p) => plain(await postReelToInstagram(p as never)), block: (p) => instagramReelBlock(p) },
@@ -218,8 +219,8 @@ export async function sendPostToInstagram(postId: number, by: { userId: number |
     if (!post) return null;
     await claimPostFor(post, channel, channelOf(channel)?.label ?? "Instagram", again, (m) => new FacebookError(m));
     // Some stories up and one failed still counts as shared — a retry would post the first ones twice.
-    const { url, note } = await how.send(asChannelCopy(post, channel));
-    return { post: await recordShare(postId, channel, by.userId, by.name), url, note };
+    const { url, note, remoteId } = await how.send(asChannelCopy(post, channel));
+    return { post: await recordShare(postId, channel, by.userId, by.name, remoteId), url, note };
 }
 
 /** Is Instagram posting set up (Facebook page picked, and it has a linked Instagram)? */
