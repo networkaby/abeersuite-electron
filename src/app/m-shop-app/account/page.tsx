@@ -21,9 +21,9 @@ import { AppVersionLine } from "@/shared/components/AppUpdateBar";
 import { SHOP_APP_RELEASE } from "@/shared/lib/constants/appVersions";
 import { SHOP_APP_APK, SHOP_APP_INSTALL, SHOP_APP_ON_PLAY, SHOP_APP_PLAY_URL, SHOP_NATIVE_UA } from "@/shared/lib/device/shopApp";
 
-const ROW = "flex items-center gap-3 px-3 py-2 text-[15px] active:bg-muted";
-const CARD = "overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm divide-y divide-border/60 [&>li]:ml-12 [&>li>a]:-ml-12";
-const ICON_BOX = "flex size-8 shrink-0 items-center justify-center rounded-lg";
+const ROW = "flex items-center gap-3 px-3 py-1.5 text-[15px] font-semibold text-[#0b1f4d] dark:text-white active:bg-muted";
+const CARD = "overflow-hidden rounded-2xl border border-slate-200 bg-background shadow-sm dark:border-white/10 divide-y divide-slate-200 dark:divide-white/10 [&>li]:ml-12 [&>li>a]:-ml-12";
+const ICON_BOX = "flex size-7 shrink-0 items-center justify-center rounded-lg";
 /** Policy icons by slug — the legal list carries none of its own. */
 const LEGAL_ICON: Record<string, LucideIcon> = { "/terms": FileText, "/privacy": ShieldCheck, "/refunds": RefreshCw, "/shipping": Truck, "/delete-account": Trash2 };
 
@@ -87,7 +87,7 @@ export default async function CustomerAppAccountPage() {
                                     <Link
                                         key={href}
                                         href={appHref(href)}
-                                        className="flex min-w-0 items-center gap-2 rounded-2xl border border-border/70 bg-background px-2.5 py-2 shadow-sm active:scale-[0.98] active:bg-muted"
+                                        className="flex min-w-0 items-center gap-2 rounded-2xl border border-border/70 bg-background px-2.5 py-1.5 shadow-sm active:scale-[0.98] active:bg-muted"
                                     >
                                         <span className={`${ICON_BOX} ${tone(href).icon}`}>
                                             <Icon className="size-[18px]" />
@@ -116,9 +116,9 @@ export default async function CustomerAppAccountPage() {
                                             <span className={`${ICON_BOX} ${tone(href).icon}`}>
                                                 <Icon className="size-[18px]" />
                                             </span>
-                                            <span className="flex-1 font-medium">{label}</span>
+                                            <span className="flex-1">{label}</span>
                                             {chip && <span className={`${TILE_CHIP} ${tone(href).chip}`}>{chip}</span>}
-                                            <ChevronRight className="size-4 text-muted-foreground" />
+                                            <ChevronRight className="size-4 text-slate-500" />
                                         </Link>
                                     </li>
                                 );
@@ -165,11 +165,11 @@ export default async function CustomerAppAccountPage() {
                         return (
                         <li key={l.href}>
                             <Link href={`${APP}/policy${l.href}`} className={ROW}>
-                                <span className={`${ICON_BOX} bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300`}>
+                                <span className={`${ICON_BOX} bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200`}>
                                     <Icon className="size-[18px]" />
                                 </span>
-                                <span className="flex-1 font-medium">{l.label}</span>
-                                <ChevronRight className="size-4 text-muted-foreground" />
+                                <span className="flex-1">{l.label}</span>
+                                <ChevronRight className="size-4 text-slate-500" />
                             </Link>
                         </li>
                         );

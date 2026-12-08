@@ -31,29 +31,63 @@ export default function PortalTitleWelcome({ name, status, href }: { name: strin
             <div className="flex items-center gap-3 @xl:gap-6">
                 {/* Gold medal: laurel, coin with crown, ribbon */}
                 <div className="flex shrink-0 items-center gap-3 @xl:gap-6" aria-hidden>
-                    <svg viewBox="0 0 120 120" className="size-[76px] @xl:size-28 drop-shadow-[0_8px_12px_rgb(180_83_9/0.35)]">
+                    <svg viewBox="0 0 120 120" className="size-[72px] @xl:size-28 drop-shadow-[0_6px_10px_rgb(146_64_14/0.3)]">
                         <defs>
-                            <radialGradient id="ptw-coin" cx="38%" cy="32%" r="70%">
-                                <stop offset="0" stopColor="#fff3b0" />
-                                <stop offset="0.45" stopColor="#fbbf24" />
-                                <stop offset="1" stopColor="#b45309" />
-                            </radialGradient>
-                            <linearGradient id="ptw-gold" x1="0" y1="0" x2="0" y2="1">
+                            <linearGradient id="ptw-rim" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stopColor="#fef3c7" />
+                                <stop offset="0.35" stopColor="#f59e0b" />
+                                <stop offset="0.7" stopColor="#fde68a" />
+                                <stop offset="1" stopColor="#92400e" />
+                            </linearGradient>
+                            <radialGradient id="ptw-face" cx="40%" cy="35%" r="75%">
                                 <stop offset="0" stopColor="#fde68a" />
-                                <stop offset="1" stopColor="#d97706" />
+                                <stop offset="0.6" stopColor="#d97706" />
+                                <stop offset="1" stopColor="#78350f" />
+                            </radialGradient>
+                            <linearGradient id="ptw-leaf" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0" stopColor="#fcd34d" />
+                                <stop offset="1" stopColor="#b45309" />
+                            </linearGradient>
+                            <linearGradient id="ptw-crown" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0" stopColor="#fffbeb" />
+                                <stop offset="1" stopColor="#fcd34d" />
                             </linearGradient>
                         </defs>
-                        {[0, 1, 2, 3, 4, 5].map((i) => (
-                            <g key={i}>
-                                <ellipse cx={22 + i * 1.5} cy={78 - i * 11} rx="5" ry="9" fill="url(#ptw-gold)" transform={`rotate(${-35 + i * 9} ${22 + i * 1.5} ${78 - i * 11})`} />
-                                <ellipse cx={98 - i * 1.5} cy={78 - i * 11} rx="5" ry="9" fill="url(#ptw-gold)" transform={`rotate(${35 - i * 9} ${98 - i * 1.5} ${78 - i * 11})`} />
-                            </g>
-                        ))}
-                        <path d="M40 92 L30 112 L44 106 L50 118 L58 96 Z" fill="#d97706" />
-                        <path d="M80 92 L90 112 L76 106 L70 118 L62 96 Z" fill="#d97706" />
-                        <circle cx="60" cy="58" r="33" fill="url(#ptw-gold)" />
-                        <circle cx="60" cy="58" r="28" fill="url(#ptw-coin)" />
-                        <path d="M45 68 L42 48 L52 56 L60 42 L68 56 L78 48 L75 68 Z" fill="#fff7d6" stroke="#92400e" strokeWidth="2" strokeLinejoin="round" />
+                        {/* Laurel: thin stem + slim leaves */}
+                        <path d="M34 96 C 16 82, 12 56, 24 30" stroke="#b45309" strokeWidth="1.6" fill="none" />
+                        <path d="M86 96 C 104 82, 108 56, 96 30" stroke="#b45309" strokeWidth="1.6" fill="none" />
+                        {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+                            const t = i / 6;
+                            const y = 92 - t * 60;
+                            const x = 30 - Math.sin(t * Math.PI) * 13;
+                            const a = -20 - t * 30;
+                            return (
+                                <g key={i}>
+                                    <path d="M0 0 C 3 -5, 3 -11, 0 -15 C -3 -11, -3 -5, 0 0 Z" fill="url(#ptw-leaf)" transform={`translate(${x} ${y}) rotate(${a})`} />
+                                    <path d="M0 0 C 3 -5, 3 -11, 0 -15 C -3 -11, -3 -5, 0 0 Z" fill="url(#ptw-leaf)" transform={`translate(${120 - x} ${y}) rotate(${-a})`} />
+                                </g>
+                            );
+                        })}
+                        {/* Ribbon tails */}
+                        <path d="M48 88 L42 112 L50 107 L55 114 L58 90 Z" fill="#b91c1c" />
+                        <path d="M72 88 L78 112 L70 107 L65 114 L62 90 Z" fill="#991b1b" />
+                        {/* Coin: rim, beaded ring, face */}
+                        <circle cx="60" cy="58" r="31" fill="url(#ptw-rim)" />
+                        <circle cx="60" cy="58" r="26" fill="url(#ptw-face)" />
+                        <circle cx="60" cy="58" r="23.5" fill="none" stroke="#fef3c7" strokeOpacity="0.55" strokeWidth="0.8" strokeDasharray="1.2 2.2" />
+                        {/* Crown: engraved, jewelled */}
+                        <g transform="translate(60 59)">
+                            <path d="M-14 7 L-16 -8 L-8 -1 L0 -12 L8 -1 L16 -8 L14 7 Z" fill="url(#ptw-crown)" stroke="#78350f" strokeWidth="1.2" strokeLinejoin="round" />
+                            <rect x="-14" y="7" width="28" height="4.5" rx="1" fill="url(#ptw-crown)" stroke="#78350f" strokeWidth="1.2" />
+                            <circle cx="-16" cy="-8" r="1.8" fill="#fffbeb" stroke="#78350f" strokeWidth="0.8" />
+                            <circle cx="0" cy="-12" r="2" fill="#fffbeb" stroke="#78350f" strokeWidth="0.8" />
+                            <circle cx="16" cy="-8" r="1.8" fill="#fffbeb" stroke="#78350f" strokeWidth="0.8" />
+                            <circle cx="0" cy="9.2" r="1.5" fill="#dc2626" />
+                            <circle cx="-8" cy="9.2" r="1.1" fill="#2563eb" />
+                            <circle cx="8" cy="9.2" r="1.1" fill="#2563eb" />
+                        </g>
+                        {/* Shine */}
+                        <path d="M38 44 A 24 24 0 0 1 58 33" stroke="#fffbeb" strokeOpacity="0.7" strokeWidth="2" strokeLinecap="round" fill="none" />
                     </svg>
                     <span className="h-16 w-px bg-amber-300/70 @xl:h-24" />
                 </div>
