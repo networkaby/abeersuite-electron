@@ -95,9 +95,9 @@ function PortalCard({
                         </span>
                         {chip ? <span className={`${CHIP} ${t.chip} truncate`}>{chip}</span> : chipNode}
                     </div>
-                    <p className="mt-3 font-semibold tracking-tight sm:text-lg">{title}</p>
+                    <p className="mt-3 font-bold tracking-tight text-[#0b1f4d] dark:text-white sm:text-lg">{title}</p>
                     <div className="mt-1 flex flex-1 items-end justify-between gap-3">
-                        <p className="hidden text-sm text-muted-foreground sm:block">{desc}</p>
+                        <p className="hidden text-sm text-slate-600 dark:text-slate-300 sm:block">{desc}</p>
                         <span className="ml-auto hidden size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition group-hover:translate-x-0.5 sm:flex">
                             <ArrowRight className="size-4" />
                         </span>

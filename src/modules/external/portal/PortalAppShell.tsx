@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { signOutTo } from "@/shared/lib/auth/signOutTo";
 import {
+    ArrowRight,
     ChevronDown,
     CreditCard,
     Headset,
@@ -61,70 +62,98 @@ function isPortalAuthPage(pathname: string) {
     return PORTAL_AUTH_PAGES.includes(pathname);
 }
 
-function Sidebar({ pathname, loyaltyOn, onNavigate }: { pathname: string; loyaltyOn: boolean; onNavigate?: () => void }) {
+/** Main screens on top, the rest under a divider (as the reference design). */
+const SIDEBAR_SPLIT_AFTER = "/portal/repairs";
+
+function SidebarLink({ item, active, onNavigate }: { item: ReturnType<typeof portalNavItems>[number]; active: boolean; onNavigate?: () => void }) {
+    const Icon = item.icon;
     return (
-        <div className="flex h-full flex-col bg-gradient-to-b from-blue-900 via-blue-800 to-blue-700 text-white">
-            <div className="mx-3 flex items-center gap-3 border-b border-white/15 px-1 py-4">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow">
+        <Link
+            href={item.href}
+            onClick={onNavigate}
+            className={[
+                "flex items-center gap-3.5 rounded-xl px-3.5 py-2.5 text-[15px] transition",
+                active
+                    ? "bg-gradient-to-r from-sky-400 to-blue-500 font-semibold text-white shadow-lg shadow-blue-950/30"
+                    : "text-blue-50/90 hover:bg-white/10 hover:text-white",
+            ].join(" ")}
+        >
+            <Icon className="size-5 shrink-0" />
+            <span>{item.label}</span>
+        </Link>
+    );
+}
+
+function Sidebar({ pathname, loyaltyOn, onNavigate }: { pathname: string; loyaltyOn: boolean; onNavigate?: () => void }) {
+    const items = portalNavItems(loyaltyOn);
+    const split = items.findIndex((i) => i.href === SIDEBAR_SPLIT_AFTER) + 1 || items.length;
+    return (
+        <div className="relative isolate flex h-full flex-col overflow-hidden bg-[linear-gradient(165deg,#082463_0%,#0d3a9e_42%,#1658d6_78%,#1e6cf0_100%)] text-white">
+            {/* Depth: soft glows + light swooshes, behind everything */}
+            <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+                <div className="absolute -right-24 -top-24 size-72 rounded-full bg-sky-400/25 blur-3xl" />
+                <div className="absolute -left-24 top-1/3 size-64 rounded-full bg-indigo-500/30 blur-3xl" />
+                <div className="absolute -bottom-16 right-0 size-60 rounded-full bg-cyan-300/25 blur-3xl" />
+                <svg className="absolute bottom-28 left-0 w-full" viewBox="0 0 256 120" preserveAspectRatio="none" fill="none">
+                    <path d="M0 95 C 70 40, 150 120, 256 30" stroke="rgb(125 211 252 / 0.55)" strokeWidth="2.5" />
+                    <path d="M0 110 C 80 60, 160 135, 256 50" stroke="rgb(255 255 255 / 0.18)" strokeWidth="8" />
+                    <path d="M0 120 C 90 80, 170 140, 256 70 L256 120 Z" fill="rgb(56 189 248 / 0.12)" />
+                </svg>
+            </div>
+
+            <div className="mx-4 flex items-center gap-3 border-b border-white/15 py-5">
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-lg shadow-blue-950/30">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src="/logo.svg" alt="" className="size-full object-contain" />
                 </span>
                 <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold tracking-tight">Customer Hub</p>
-                    <p className="truncate text-xs text-blue-100/80">Everything in one place</p>
+                    <p className="truncate text-base font-bold tracking-tight">Network Service</p>
+                    <p className="truncate text-sm text-blue-100/85">Customer Portal</p>
                 </div>
             </div>
-            <nav className="flex-1 space-y-1 overflow-y-auto p-3 [scrollbar-color:rgb(255_255_255/0.3)_transparent] [scrollbar-width:thin]">
-                {portalNavItems(loyaltyOn).map((item) => {
-                    const active = isActive(pathname, item.href);
-                    const Icon = item.icon;
-                    return (
-                        <Link
-                            key={item.href}
-                            href={item.href}
-                            onClick={onNavigate}
-                            className={[
-                                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition md:py-2",
-                                active
-                                    ? "bg-white font-semibold text-blue-800 shadow-sm"
-                                    : "text-blue-50/85 hover:bg-white/10 hover:text-white",
-                            ].join(" ")}
-                        >
-                            <Icon className="size-4" />
-                            <span>{item.label}</span>
-                        </Link>
-                    );
-                })}
+
+            <nav className="flex-1 overflow-y-auto px-3 py-4 [scrollbar-color:rgb(255_255_255/0.3)_transparent] [scrollbar-width:thin]">
+                <div className="space-y-1">
+                    {items.slice(0, split).map((item) => (
+                        <SidebarLink key={item.href} item={item} active={isActive(pathname, item.href)} onNavigate={onNavigate} />
+                    ))}
+                </div>
+                {split < items.length && <div className="mx-3 my-3 border-t border-white/15" />}
+                <div className="space-y-1">
+                    {items.slice(split).map((item) => (
+                        <SidebarLink key={item.href} item={item} active={isActive(pathname, item.href)} onNavigate={onNavigate} />
+                    ))}
+                </div>
             </nav>
+
             <div className="px-3 pb-3">
-                <div className="rounded-2xl bg-white/10 p-3 text-white ring-1 ring-white/15">
-                    <p className="flex items-center gap-2 text-sm font-semibold">
-                        <Headset className="size-4" />
-                        Need help?
-                    </p>
-                    <p className="mt-1 text-xs text-blue-100 [@media(max-height:720px)]:hidden">Chat with us about orders, repairs and bills.</p>
+                <div className="rounded-2xl border border-white/20 bg-white/10 p-4 shadow-xl shadow-blue-950/20 backdrop-blur-md">
+                    <div className="flex items-start gap-3">
+                        <Headset className="mt-0.5 size-7 shrink-0 text-sky-200" />
+                        <div className="min-w-0">
+                            <p className="font-bold">Need Help?</p>
+                            <p className="mt-0.5 text-xs leading-snug text-blue-100/90 [@media(max-height:720px)]:hidden">
+                                Chat with us about orders, repairs, bills and more.
+                            </p>
+                        </div>
+                    </div>
                     <Link
                         href={PORTAL_CHAT_HREF}
                         onClick={onNavigate}
-                        className="mt-2 inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                        className="mt-3 inline-flex items-center gap-1 rounded-full bg-white px-4 py-1.5 text-sm font-bold text-blue-700 shadow hover:bg-blue-50"
                     >
-                        Chat now →
+                        Chat Now <ArrowRight className="size-4" />
                     </Link>
                 </div>
             </div>
-            <div className="space-y-2 border-t border-white/15 p-3 text-xs text-blue-100/75">
+            <div className="space-y-1.5 px-4 pb-4 text-[11px] text-blue-100/70">
                 <Link href="/shop" className="inline-flex items-center gap-1 hover:text-white">
                     <CreditCard className="size-3.5" />
                     Continue shopping
                 </Link>
-                <nav aria-label="Legal" className="flex flex-wrap gap-x-3 gap-y-1">
+                <nav aria-label="Legal" className="flex flex-wrap gap-x-3 gap-y-0.5">
                     {LEGAL_LINKS.map((link) => (
-                        <Link
-                            key={link.href}
-                            href={link.href}
-                            onClick={onNavigate}
-                            className="hover:text-white hover:underline"
-                        >
+                        <Link key={link.href} href={link.href} onClick={onNavigate} className="hover:text-white hover:underline">
                             {link.label}
                         </Link>
                     ))}
@@ -204,7 +233,7 @@ export default function PortalAppShell({ children, loyaltyOn }: PortalAppShellPr
 
             <div className="mx-auto flex max-w-7xl">
                 {isCustomer ? (
-                    <aside className="hidden h-[calc(100vh-56px)] w-64 shrink-0 overflow-hidden md:sticky md:top-14 md:block md:p-3 md:pr-0 [&>div]:rounded-2xl [&>div]:shadow-lg">
+                    <aside className="hidden h-[calc(100vh-56px)] w-72 shrink-0 md:sticky md:top-14 md:block md:py-3 md:pl-3 [&>div]:rounded-3xl [&>div]:shadow-xl [&>div]:shadow-blue-900/20">
                         <Sidebar pathname={pathname} loyaltyOn={loyaltyOn} />
                     </aside>
                 ) : null}
