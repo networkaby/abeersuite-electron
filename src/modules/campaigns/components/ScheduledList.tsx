@@ -135,6 +135,7 @@ function JobsSection({ jobs, now }: { jobs: Data["jobs"]; now: number }) {
                             <span className="w-60 shrink-0 text-xs text-muted-foreground">
                                 {jobScheduleText(j.schedule)} · {j.by}
                                 {j.next && <span className="block">Next {when(j.next)}</span>}
+                                {j.waiting && <span className={`block truncate ${j.waiting.count ? "font-medium text-foreground" : ""}`} title={j.waiting.summary}>{j.waiting.summary}</span>}
                             </span>
                             <span className="w-32 shrink-0 text-right text-xs" title={j.last?.note ?? undefined}>
                                 {j.last ? (
@@ -309,7 +310,7 @@ export default function ScheduledList() {
                 </div>
 
                 {view === "TIMELINE" ? (
-                    <ScheduleTimeline show={show} reloadKey={timelineKey} />
+                    <ScheduleTimeline show={show} reloadKey={timelineKey} jobs={data?.jobs} />
                 ) : loading || !data || !r ? (
                     <div className="flex justify-center py-16"><Loader2 className="animate-spin text-muted-foreground" /></div>
                 ) : (

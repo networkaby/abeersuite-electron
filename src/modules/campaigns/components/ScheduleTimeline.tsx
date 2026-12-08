@@ -5,7 +5,7 @@
 // by default, with Earlier / Later adding a day either side. A line marks now.
 // Read from GET /api/campaigns/timeline.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, BellRing, ChevronDown, ChevronUp, Cog, Loader2, Mail, Megaphone, Repeat } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -15,6 +15,26 @@ import { useApiResource } from "@/shared/hooks/useApiResource";
 type Channel = "WHATSAPP" | "EMAIL" | "NOTIFICATION" | "SOCIAL" | "TASKS" | "SYSTEM";
 type Item = { id: string; at: string; channel: Channel; state: "sent" | "due" | "failed" | "unclear"; title: string; detail: string; href: string | null };
 type Data = { from: string; days: number; items: Item[] };
+/** The list's job rows — what each job would act on now and when it next runs. */
+type JobInfo = { key: string; label: string; href?: string; next: string | null; waiting: { count: number; summary: string } | null };
+
+/** Jobs whose waiting work the timeline does not already show item by item (server adds
+ *  daily jobs, the counter queue, due-reminder runs, recurring tasks and ticket moves). */
+const MARKER_JOBS = new Set(["googlePosts", "facebookPosts", "instagramPosts", "blogPosts", "postReminders", "campaigns", "emailReminders", "backupDue"]);
+
+/** One "due" marker at each job's next run that has work waiting, and the staging copy after each nightly backup. */
+function jobMarkers(jobs: JobInfo[] | undefined, items: Item[]): Item[] {
+    const out: Item[] = [];
+    for (const j of jobs ?? []) {
+        if (!MARKER_JOBS.has(j.key) || !j.next || !j.waiting?.count) continue;
+        out.push({ id: `w${j.key}`, at: j.next, channel: "SYSTEM", state: "due", title: j.label, detail: j.waiting.summary, href: j.href ?? null });
+    }
+    for (const b of items) {
+        if (b.channel !== "SYSTEM" || b.state !== "due" || b.title !== "Nightly backup") continue;
+        out.push({ id: `copy${b.id}`, at: new Date(new Date(b.at).getTime() + 60_000).toISOString(), channel: "SYSTEM", state: "due", title: "Staging copy", detail: "The night's backup is copied into the staging database.", href: null });
+    }
+    return out;
+}
 
 const DAY_MS = 86_400_000;
 const istDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -44,7 +64,7 @@ function dayLabel(date: string, today: string): string {
 }
 
 /** `reloadKey` changes when the page's Refresh is pressed. */
-export default function ScheduleTimeline({ show, reloadKey }: { show: (c: Channel) => boolean; reloadKey: number }) {
+export default function ScheduleTimeline({ show, reloadKey, jobs }: { show: (c: Channel) => boolean; reloadKey: number; jobs?: JobInfo[] }) {
     const [today, setToday] = useState(() => istDate(new Date()));
     const [now, setNow] = useState(() => Date.now());
     const [from, setFrom] = useState(() => shiftDate(istDate(new Date()), -1));
@@ -60,7 +80,7 @@ export default function ScheduleTimeline({ show, reloadKey }: { show: (c: Channe
         return () => clearInterval(t);
     }, []);
 
-    const { data, loading, reload } = useApiResource<Data>(`/api/campaigns/timeline?from=${from}&days=${days}`, { topics: ["settings"] });
+    const { data, loading, error, reload } = useApiResource<Data>(`/api/campaigns/timeline?from=${from}&days=${days}`, { topics: ["settings"] });
     useEffect(() => {
         if (reloadKey) void reload();
         // eslint-disable-next-line react-hooks/exhaustive-deps -- only a Refresh press reloads
@@ -75,7 +95,10 @@ export default function ScheduleTimeline({ show, reloadKey }: { show: (c: Channe
     }, [data]);
 
     const dates = Array.from({ length: days }, (_, i) => shiftDate(from, i));
-    const items = (data?.items ?? []).filter((i) => show(i.channel));
+    const items = useMemo(() => {
+        const all = data?.items ?? [];
+        return [...all, ...jobMarkers(jobs, all)].filter((i) => show(i.channel)).sort((a, b) => a.at.localeCompare(b.at));
+    }, [data, jobs, show]);
 
     return (
         <div className="rounded-lg border bg-card shadow-sm">
@@ -88,6 +111,11 @@ export default function ScheduleTimeline({ show, reloadKey }: { show: (c: Channe
             <div className="max-h-[65vh] overflow-y-auto">
                 {loading && !data ? (
                     <div className="flex justify-center py-16"><Loader2 className="animate-spin text-muted-foreground" /></div>
+                ) : error && !data ? (
+                    <div className="flex flex-col items-center gap-2 py-16 text-sm">
+                        <p className="text-destructive">Couldn&apos;t load the timeline: {error}</p>
+                        <Button variant="outline" size="sm" onClick={() => void reload()}>Retry</Button>
+                    </div>
                 ) : (
                     dates.map((date) => {
                         const start = new Date(`${date}T00:00:00+05:30`).getTime();
