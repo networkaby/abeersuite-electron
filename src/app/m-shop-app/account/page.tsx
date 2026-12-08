@@ -7,6 +7,9 @@ import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
 import { PORTAL_CHAT_HREF, portalNavItems } from "@/modules/external/portal/portalNav";
 import ChatHeaderButton, { ChatUnreadCount } from "@/modules/external/portal/chat/ChatHeaderButton";
 import { loadLoyaltyOn } from "@/modules/external/portal/portalWallet";
+import PortalTitleWelcome from "@/modules/external/portal/PortalTitleWelcome";
+import { loadPortalTierStatus } from "@/modules/external/portal/portalTierStatus";
+import { resolveActivePortalAccount } from "@/shared/lib/auth/portalActiveAccount";
 import { APP, appLoginPath } from "@/modules/external/shopApp/appPaths";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { chromeLinkTo } from "@/shared/lib/device/openInChrome";
@@ -30,8 +33,12 @@ const TILES = ["/portal/orders", "/portal/bills", "/portal/repairs", "/portal/wi
  */
 export default async function CustomerAppAccountPage() {
     const session = await auth();
-    const user = session?.user as { kind?: string; name?: string | null } | undefined;
+    const user = session?.user as { kind?: string; name?: string | null; customerId?: string } | undefined;
     const signedIn = user?.kind === "customer";
+    // The customer's title for the welcome — null when signed out or no tiers.
+    const customerId = Number.parseInt(user?.customerId ?? "", 10);
+    const active = signedIn && Number.isFinite(customerId) ? await resolveActivePortalAccount(customerId) : null;
+    const tierStatus = active ? await loadPortalTierStatus(active.active.accountId) : null;
     // Chat with us sits in the help card below, beside Call and WhatsApp.
     const SCREENS = signedIn ? portalNavItems(await loadLoyaltyOn()).filter((i) => i.href !== "/portal" && i.href !== PORTAL_CHAT_HREF) : [];
     const { phone, whatsapp } = COMPANY_DETAILS.contact;
@@ -54,6 +61,7 @@ export default async function CustomerAppAccountPage() {
                             </div>
                             <PortalProfileSwitch />
                         </div>
+                        {tierStatus && <PortalTitleWelcome name={user.name ?? "Customer"} status={tierStatus} href={`${APP}/status`} />}
                         <div className="grid grid-cols-2 gap-2">
                             {SCREENS.filter((s) => TILES.includes(s.href)).map(({ href, label, icon: Icon }) => (
                                 <Link key={href} href={appHref(href)} className="flex items-center gap-2.5 rounded-xl border bg-background px-3 py-3 text-sm font-medium active:bg-muted">

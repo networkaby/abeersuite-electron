@@ -1,4 +1,4 @@
-import { Heart, LayoutDashboard, MapPin, MessageCircle, Percent, Receipt, ShoppingBag, Ticket, UserRound, Wallet } from "lucide-react";
+import { Crown, Heart, LayoutDashboard, MapPin, MessageCircle, Percent, Receipt, ShoppingBag, Ticket, UserRound, Wallet } from "lucide-react";
 
 /** In-app chat with the shop (CRM → Messages, channel APP). The app's Account
  *  tab lists it in its help card instead of the screen list. */
@@ -8,6 +8,7 @@ export const PORTAL_CHAT_HREF = "/portal/chat";
  *  both list from here, so a new screen shows up in both. */
 export const PORTAL_NAV_ITEMS = [
     { href: "/portal", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/portal/status", label: "My Status", icon: Crown },
     { href: "/portal/orders", label: "My Online Orders", icon: ShoppingBag },
     { href: "/portal/bills", label: "My Bills", icon: Receipt },
     { href: "/portal/repairs", label: "My Repairs", icon: Ticket },

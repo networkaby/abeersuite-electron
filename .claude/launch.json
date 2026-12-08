@@ -15,6 +15,13 @@
       "port": 3000
     },
     {
+      "//": "Same as above without pnpm — pnpm 11 relinks node_modules before a run (docs/agent-notes).",
+      "name": "Next.js Dev Server (npx)",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["next", "dev"],
+      "port": 3000
+    },
+    {
       "//": "Dev server beside the owner's production build (start-production.bat holds 3000 with `next start`). Same .env, so same database.",
       "name": "Next.js Dev Server (3001)",
       "runtimeExecutable": "npx",

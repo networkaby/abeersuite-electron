@@ -55,18 +55,28 @@ export interface TierResult {
     score: number;
     /** Best score the current settings allow — Σ each scored period's top level %. */
     maxScore: number;
-    /** Overall rank from score ÷ maxScore, "" when no title is held. See RANK_BANDS. */
+    /** The customer's title — best title held, named with its period ("Season Gold");
+     *  "" when none. Shown on the QR display, POS, shop and customer app. See customerTitle. */
     badgeLevelName: string;
 }
 
-// Overall rank bands, as a share of maxScore. A share (not fixed numbers) so the
-// ladder follows the settings page: delete or retune a level and the bands move too.
-const RANK_BANDS = [
-    { name: "Platinum", from: 0.75 },
-    { name: "Gold",     from: 0.5 },
-    { name: "Silver",   from: 0.25 },
-    { name: "Bronze",   from: 0 },
-] as const;
+/** Where a title sits on its own period's ladder: 0 = the lowest level. */
+export type RankedTitle = Pick<TierTitle, "periodName" | "levelName" | "fromDay" | "toDay"> & { levelRank: number };
+
+/**
+ * The one title a customer is known by: the highest level held in any period,
+ * named with that period ("Season Gold"). Levels compare by their place on their
+ * own ladder (Platinum = top), so periods with different thresholds still compare.
+ * A tie goes to the shorter period — it is the one at risk soonest — then the newer.
+ */
+export function customerTitle(titles: RankedTitle[]): string {
+    const best = [...titles].sort((a, b) =>
+        b.levelRank - a.levelRank
+        || (a.toDay - a.fromDay) - (b.toDay - b.fromDay)
+        || a.fromDay - b.fromDay,
+    )[0];
+    return best ? `${best.periodName} ${best.levelName}` : "";
+}
 
 /**
  * Does this period count the bill on the counter for this customer?
@@ -142,8 +152,12 @@ export function resolveTierTitles(args: {
     const scoredIds = new Set(scored.map((p) => p.id));
     const score = round2(titles.filter((t) => scoredIds.has(t.periodId)).reduce((sum, t) => sum + t.discountPct, 0));
     const maxScore = round2(scored.reduce((sum, p) => sum + Math.max(0, ...p.levels.map((l) => l.discountPct)), 0));
-    const share = maxScore > 0 ? score / maxScore : 0;
-    const rank = score > 0 ? RANK_BANDS.find((b) => share >= b.from)!.name : "";
+    // Ladder place of each held title (levels are minSpend DESC, so count from the end).
+    const levelsByPeriod = new Map(periods.map((p) => [p.id, p.levels]));
+    const title = customerTitle(titles.map((t) => {
+        const levels = levelsByPeriod.get(t.periodId) ?? [];
+        return { ...t, levelRank: levels.length - 1 - levels.findIndex((l) => l.name === t.levelName) };
+    }));
 
     // Medals — newest bracket first, so they read as history left to right. By
     // fromDay, never sortOrder, so re-ordering the settings page moves nothing.
@@ -157,6 +171,6 @@ export function resolveTierTitles(args: {
         cappedByGuard: discountPct < rawPct,
         score,
         maxScore,
-        badgeLevelName: rank,
+        badgeLevelName: title,
     };
 }

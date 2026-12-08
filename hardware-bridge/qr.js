@@ -78,14 +78,34 @@ async function fileToRgb(filePath) {
 
 // ── POS screens ───────────────────────────────────────────────────────────────
 
+// Shades per level, light → dark. Named periods take a fixed shade (newest
+// lightest); any other period name picks one from its letters, so it is stable.
+const LEVEL_SHADES = {
+    Platinum: ["#8b5cf6", "#7c3aed", "#6d28d9", "#5b21b6", "#4c1d95"],
+    Gold:     ["#f59e0b", "#d97706", "#ca8a04", "#a16207", "#8a6a00"],
+    Silver:   ["#94a3b8", "#64748b", "#475569", "#334155", "#1e293b"],
+    Bronze:   ["#c2410c", "#9a3412", "#92400e", "#7c2d12", "#6b2a0e"],
+};
+const PERIOD_SHADE = { current: 0, season: 1, chapter: 2, voyage: 3, heritage: 4 };
+
+function titleColor(tier, period) {
+    const shades = LEVEL_SHADES[tier];
+    if (!shades) return "#1976d2";
+    const key = period.toLowerCase();
+    const i = key in PERIOD_SHADE
+        ? PERIOD_SHADE[key]
+        : [...key].reduce((n, c) => n + c.charCodeAt(0), 0) % shades.length;
+    return shades[i];
+}
+
 async function renderCustomer({ name, level, loyaltyPoints, lastVisitAt, discountPct, balanceDue }) {
-    const levelColors = {
-        Platinum: "#7c3aed",
-        Gold:     "#d97706",
-        Silver:   "#64748b",
-        Bronze:   "#92400e",
-    };
-    const color = levelColors[level] || "#1976d2";
+    // level is the customer's title, "<period> <level>" ("Chapter Gold"): the
+    // last word is the level (colour family + MEMBER), the rest the period, set
+    // small. Each period takes its own shade, so every title has its own colour.
+    const words  = String(level || "").trim().split(/\s+/).filter(Boolean);
+    const tier   = words.pop() || "";
+    const period = words.join(" ");
+    const color  = titleColor(tier, period);
     const points = Number(loyaltyPoints || 0);
     const disc   = Number(discountPct  || 0);
     const due    = Number(balanceDue   || 0);
@@ -102,8 +122,10 @@ async function renderCustomer({ name, level, loyaltyPoints, lastVisitAt, discoun
         <text x="160" y="135" font-family="sans-serif" font-size="24" font-weight="bold" fill="#000" text-anchor="middle">${escapeXml(String(name || "Guest"))}</text>
 
         ${level ? `
-          <rect x="95" y="160" width="130" height="32" rx="16" fill="${color}"/>
-          <text x="160" y="182" font-family="sans-serif" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">${escapeXml(String(level).toUpperCase())} MEMBER</text>
+          <rect x="30" y="154" width="260" height="48" rx="24" fill="${color}"/>
+          <path d="M58 186 L56 172 L63 178 L68 168 L73 178 L80 172 L78 186 Z" fill="#fde68a"/>
+          ${period ? `<text x="172" y="173" font-family="sans-serif" font-size="11" fill="#fff" text-anchor="middle">${escapeXml(period)}</text>` : ""}
+          <text x="172" y="${period ? 192 : 184}" font-family="sans-serif" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">${escapeXml(tier.toUpperCase())} MEMBER</text>
         ` : ""}
 
         ${points > 0 ? `

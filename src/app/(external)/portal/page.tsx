@@ -4,8 +4,12 @@ import { auth } from "@/auth";
 import { Card, CardContent } from "@/components/ui/card";
 import PortalPushCard from "@/modules/external/pwa/PortalPushCard";
 import { loadLoyaltyOn } from "@/modules/external/portal/portalWallet";
+import PortalTitleWelcome from "@/modules/external/portal/PortalTitleWelcome";
+import { loadPortalTierStatus } from "@/modules/external/portal/portalTierStatus";
+import { resolveActivePortalAccount } from "@/shared/lib/auth/portalActiveAccount";
 import {
     ArrowRight,
+    Crown,
     Heart,
     MapPin,
     Percent,
@@ -22,18 +26,25 @@ import {
  */
 export default async function PortalHomePage() {
     const session = await auth();
-    const user = session?.user as { kind?: string; name?: string } | undefined;
+    const user = session?.user as { kind?: string; name?: string; customerId?: string } | undefined;
     if (user?.kind !== "customer") redirect("/login");
     const name = user.name ?? "Customer";
     const loyaltyOn = await loadLoyaltyOn();
+    // The title greets the customer; no tiers → the plain welcome line stays.
+    const customerId = Number.parseInt(user.customerId ?? "", 10);
+    const active = Number.isFinite(customerId) ? await resolveActivePortalAccount(customerId) : null;
+    const tierStatus = active ? await loadPortalTierStatus(active.active.accountId) : null;
 
     return (
         <main className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-10 lg:py-12 space-y-4 sm:space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {tierStatus ? (
+                <PortalTitleWelcome name={name} status={tierStatus} href="/portal/status" />
+            ) : (
                 <h1 className="text-xl font-semibold tracking-tight sm:text-2xl lg:text-3xl">Welcome back, {name}.</h1>
-            </div>
+            )}
             <PortalPushCard compact />
             <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+                <PortalCard href="/portal/status" icon={Crown} title="My Status" desc="Your title, discount and next target." />
                 <PortalCard href="/portal/orders" icon={ShoppingBag} title="My Online Orders" desc="Track purchases and statuses." />
                 <PortalCard href="/portal/repairs" icon={Ticket} title="My Repairs" desc="Follow service and repair progress." />
                 <PortalCard href="/portal/coupons" icon={Percent} title="My Coupons" desc="View available discount offers." />
