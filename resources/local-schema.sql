@@ -4267,6 +4267,26 @@ ALTER TABLE "EmailOptOut" ADD COLUMN IF NOT EXISTS "email" TEXT NOT NULL;
 ALTER TABLE "EmailOptOut" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "MarketingOptOut" (
+    "channel" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "personId" INTEGER,
+    "source" TEXT NOT NULL DEFAULT 'STAFF',
+    "createdById" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "MarketingOptOut_pkey" PRIMARY KEY ("channel","key")
+);
+ALTER TABLE "MarketingOptOut" ADD COLUMN IF NOT EXISTS "channel" TEXT NOT NULL;
+ALTER TABLE "MarketingOptOut" ADD COLUMN IF NOT EXISTS "key" TEXT NOT NULL;
+ALTER TABLE "MarketingOptOut" ADD COLUMN IF NOT EXISTS "personId" INTEGER;
+ALTER TABLE "MarketingOptOut" ALTER COLUMN "personId" DROP NOT NULL;
+ALTER TABLE "MarketingOptOut" ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'STAFF';
+ALTER TABLE "MarketingOptOut" ADD COLUMN IF NOT EXISTS "createdById" INTEGER;
+ALTER TABLE "MarketingOptOut" ALTER COLUMN "createdById" DROP NOT NULL;
+ALTER TABLE "MarketingOptOut" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "DueReminderSettings" (
     "id" INTEGER NOT NULL DEFAULT 1,
     "enabled" BOOLEAN NOT NULL DEFAULT false,
@@ -6688,6 +6708,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ShopCart_personId_key" ON "ShopCart"("personI
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "ShopCart_updatedAt_idx" ON "ShopCart"("updatedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "MarketingOptOut_personId_idx" ON "MarketingOptOut"("personId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "DueReminderLog_accountId_createdAt_idx" ON "DueReminderLog"("accountId", "createdAt");
@@ -9337,6 +9360,13 @@ DO $$ BEGIN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "LoyaltyMilestoneAward";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "LoyaltyMilestoneAward"
             FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('public."MarketingOptOut"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "MarketingOptOut";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "MarketingOptOut"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('channel', 'key');
     END IF;
 END $$;
 DO $$ BEGIN

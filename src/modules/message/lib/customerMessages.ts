@@ -1,4 +1,5 @@
 import "server-only";
+import { optInMarketing, optOutMarketing, readStopReply } from "@/shared/lib/consent/marketingOptOut";
 import { isTicketBillKind } from "@/modules/message/lib/messageLinks";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import type { Prisma } from "@/generated/prisma/client";
@@ -971,6 +972,14 @@ export async function ingestInbound(
                 },
             });
             stored++;
+            // "STOP" / "START" on its own: no more offers on WhatsApp, or offers
+            // again. Service messages (bills, repairs, due reminders) still go.
+            const stopReply = phone && !spam ? readStopReply(text) : null;
+            if (stopReply === "STOP") {
+                await optOutMarketing({ channel: "WHATSAPP", key: phone!, personId: owner?.kind === "person" ? owner.id : null, source: "CUSTOMER" });
+            } else if (stopReply === "START") {
+                await optInMarketing("WHATSAPP", phone!);
+            }
             if (phone && !spam) onStored?.({ phone, name: owner?.name ?? senderName ?? `+91 ${phone}`, text: text || "[message]" });
 
             // A bare "1" answering the menu is not worth a line in the ticket's history.

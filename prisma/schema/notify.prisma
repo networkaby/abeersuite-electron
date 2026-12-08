@@ -185,6 +185,24 @@ model EmailOptOut {
   createdAt DateTime @default(now())
 }
 
+/// "No offers" on a channel other than email (owner, 2026-12-08: the customer
+/// can stop us, and we can stop a customer, on every channel). Bills, receipts,
+/// repair updates and due reminders are not marketing and still go.
+/// channel WHATSAPP / SMS: key = the phone's 10-digit match key (phoneMatchKey).
+/// channel APP: key = the customer's Person id, as text.
+/// source CUSTOMER (replied STOP, switched Offers off in the app) or STAFF.
+model MarketingOptOut {
+  channel     String
+  key         String
+  personId    Int?
+  source      String   @default("STAFF")
+  createdById Int?
+  createdAt   DateTime @default(now())
+
+  @@id([channel, key])
+  @@index([personId])
+}
+
 // ── Due reminders ────────────────────────────────────────────────────────────
 //
 // A party's whole balance due, sent by hand (Receivables → Send), to many at once

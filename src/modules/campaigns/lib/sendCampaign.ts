@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { sendPushToPerson } from "@/shared/lib/push/sendPush";
 import { campaignBody } from "@/modules/campaigns/lib/campaign";
+import { appOptedOutPersonIds } from "@/shared/lib/consent/marketingOptOut";
 
 /** Customers pushed to at once — keeps Google's and the DB's load gentle. */
 const BATCH = 10;
@@ -10,7 +11,8 @@ const BATCH = 10;
 export const CAMPAIGN_REF = "CAMPAIGN";
 
 /**
- * Push one campaign to every customer with notifications on. Runs after the
+ * Push one campaign to every customer with notifications on, except those who
+ * switched app offers off (MarketingOptOut channel APP). Runs after the
  * response (the campaign is already marked SENT, so it can never go twice).
  * Never throws: sendPushToPerson swallows a failed device, and a crash part-way
  * only means fewer customers got it — the results show how many did.
@@ -22,7 +24,11 @@ export async function sendCampaign(id: number): Promise<void> {
             select: { title: true, body: true, url: true, coupon: { select: { code: true } } },
         });
         if (!c) return;
-        const people = await prisma.pushSubscription.findMany({ distinct: ["personId"], select: { personId: true } });
+        const [all, optedOut] = await Promise.all([
+            prisma.pushSubscription.findMany({ distinct: ["personId"], select: { personId: true } }),
+            appOptedOutPersonIds(),
+        ]);
+        const people = all.filter((p) => !optedOut.has(p.personId));
         const payload = {
             title: c.title,
             body: campaignBody(c.body, c.coupon?.code ?? null),

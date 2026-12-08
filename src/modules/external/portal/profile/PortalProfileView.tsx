@@ -10,6 +10,7 @@ import PortalPushCard from "@/modules/external/pwa/PortalPushCard";
 import ProfileIdentityCard from "@/modules/external/portal/profile/ProfileIdentityCard";
 import ProfileAccountsCard from "@/modules/external/portal/profile/ProfileAccountsCard";
 import ProfileContactsCard from "@/modules/external/portal/profile/ProfileContactsCard";
+import ProfileOffersCard from "@/modules/external/portal/profile/ProfileOffersCard";
 import { usePortalAccountStore } from "@/store/external/portalAccountStore";
 
 /** My Profile — who you are, your profiles, your contacts, your password.
@@ -45,6 +46,7 @@ export default function PortalProfileView({ bare = false }: { bare?: boolean }) 
                         <ProfileIdentityCard profile={profile} />
                         <ProfileAccountsCard />
                         {!bare && <PortalPushCard />}
+                        <ProfileOffersCard />
                         <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
                             <ProfileContactsCard profile={profile} />
                             <PortalPasswordCard />

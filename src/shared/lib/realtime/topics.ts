@@ -202,7 +202,7 @@ export const TOPIC_MODELS: Readonly<Record<Topic, readonly string[]>> = {
         "CreditLimitConfig", "StaffProfile", "StaffSalary", "AiKey", "AiChainStep",
         "AiKeyUsage", "CommissionHead", "CommissionOverride", "Holiday", "LeaveType", "PayrollRun",
         "IncomingApi", "UserCounterPin", "DueReminderRule", "DueReminderSettings", "DueReminderLog",
-        "Campaign", "Post", "Review", "EmailTemplate", "EmailOptOut", "FacebookPageLink",
+        "Campaign", "Post", "Review", "EmailTemplate", "EmailOptOut", "MarketingOptOut", "FacebookPageLink",
         "GoogleBusinessLink", "WhatsAppNumber", "WhatsAppTemplate", "WhatsAppTemplateApproval",
         "QuickReply",
     ],

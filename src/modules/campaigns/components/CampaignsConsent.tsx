@@ -12,18 +12,28 @@ import { extractApiError } from "@/shared/lib/api/extractApiError";
 import CampaignsHeader from "./CampaignsHeader";
 import { formatDate } from "@/shared/lib/format/formatDate";
 
+type Channel = "EMAIL" | "WHATSAPP" | "APP" | "SMS";
+type Row = { key: string; label: string; name: string | null; source: string; createdAt: string };
 type Consent = {
-    emails: { email: string; createdAt: string }[];
-    emailTotal: number;
+    channel: Channel;
+    rows: Row[];
+    total: number;
     pageSize: number;
+    counts: Record<Channel, number>;
     push: { customers: number; devices: number; days: number };
     canEdit: boolean;
 };
 
-const date = (s: string) => formatDate(s);
+const TABS: { value: Channel; label: string; how: string; add: string }[] = [
+    { value: "EMAIL", label: "Email", how: "Pressed the unsubscribe link in an offer email, switched email offers off in the app, or added by staff.", add: "Email address" },
+    { value: "WHATSAPP", label: "WhatsApp", how: "Replied STOP on WhatsApp (START turns it back on), switched it off in the app, or added by staff.", add: "Mobile number" },
+    { value: "APP", label: "App", how: "Switched \"Offers and news\" off in the app or on the website, or added by staff. App campaigns skip them.", add: "Customer's mobile number" },
+    { value: "SMS", label: "SMS", how: "Added by staff. No offer SMS is sent today; this list is kept ready.", add: "Mobile number" },
+];
 
-/** Who said no to marketing, from what we actually record. */
+/** Who said no to offers, per channel — from what we actually record. */
 export default function CampaignsConsent() {
+    const [channel, setChannel] = useState<Channel>("EMAIL");
     const [q, setQ] = useState("");
     const [page, setPage] = useState(0);
     const [data, setData] = useState<Consent | null>(null);
@@ -35,91 +45,99 @@ export default function CampaignsConsent() {
         // Typing waits a moment so each keystroke is not a request.
         const t = setTimeout(() => {
             axios
-                .get<Consent>("/api/campaigns/consent", {
-                    params: { q: q || undefined, page },
-                })
+                .get<Consent>("/api/campaigns/consent", { params: { channel, q: q || undefined, page } })
                 .then((r) => setData(r.data))
                 .catch((e) => toast.error(extractApiError(e, "Could not load consent")));
         }, 300);
         return () => clearTimeout(t);
-    }, [q, page, reload]);
+    }, [channel, q, page, reload]);
 
-    async function resubscribe(email: string) {
-        if (!window.confirm(`Send offer emails to ${email} again? Do this only if the customer asked.`)) return;
-        const before = data;
-        // Optimistic: drop the row now, put it back if the server refuses.
-        setData(
-            (d) =>
-                d && {
-                    ...d,
-                    emails: d.emails.filter((x) => x.email !== email),
-                    emailTotal: d.emailTotal - 1,
-                },
-        );
-        try {
-            await axios.delete("/api/campaigns/consent", { params: { email } });
-            toast.success(`${email} will get offer emails again`);
-            setReload((n) => n + 1);
-        } catch (e) {
-            setData(before);
-            toast.error(extractApiError(e, "Could not re-subscribe"));
-        }
+    const tab = TABS.find((t) => t.value === channel)!;
+    const shown = data?.channel === channel ? data : null;
+
+    function pick(c: Channel) {
+        setChannel(c);
+        setQ("");
+        setPage(0);
+        setAdding("");
     }
 
     async function addOptOut() {
-        const email = adding.trim().toLowerCase();
-        if (!email) return;
+        const value = adding.trim();
+        if (!value) return;
         setBusy(true);
         try {
-            await axios.post("/api/campaigns/consent", { email });
-            toast.success(`${email} will get no offer emails`);
+            await axios.post("/api/campaigns/consent", { channel, value });
+            toast.success(`${tab.label}: no more offers to ${value}`);
             setAdding("");
             setReload((n) => n + 1);
         } catch (e) {
-            toast.error(extractApiError(e, "Could not add the email"));
+            toast.error(extractApiError(e, "Could not stop offers"));
         } finally {
             setBusy(false);
         }
     }
 
-    const pages = data ? Math.max(1, Math.ceil(data.emailTotal / data.pageSize)) : 1;
+    async function resubscribe(row: Row) {
+        if (!window.confirm(`Send ${tab.label} offers to ${row.label} again? Do this only if the customer asked.`)) return;
+        const before = data;
+        // Optimistic: drop the row now, put it back if the server refuses.
+        setData((d) => d && { ...d, rows: d.rows.filter((x) => x.key !== row.key), total: d.total - 1 });
+        try {
+            await axios.delete("/api/campaigns/consent", { params: { channel, key: row.key } });
+            toast.success(`${row.label} will get ${tab.label} offers again`);
+            setReload((n) => n + 1);
+        } catch (e) {
+            setData(before);
+            toast.error(extractApiError(e, "Could not turn offers back on"));
+        }
+    }
+
+    const pages = shown ? Math.max(1, Math.ceil(shown.total / shown.pageSize)) : 1;
 
     return (
         <ScrollArea className="h-full" type="always">
             <div className="mx-auto max-w-5xl space-y-4 px-6 pt-4 pb-10">
-                <CampaignsHeader icon={BellOff} title="Consent" description="Who said no to marketing. Bills and service messages always go." />
+                <CampaignsHeader icon={BellOff} title="Consent" description="Who said no to offers, on each channel. Bills and service messages always go." />
 
                 <div className="grid gap-4 md:grid-cols-2">
                     <section className="rounded-xl border px-4 py-3">
-                        <h2 className="text-sm font-semibold">App notifications on</h2>
+                        <h2 className="text-sm font-semibold">App campaigns reach</h2>
                         <p className="text-2xl font-semibold">{data ? data.push.customers : "…"}</p>
                         <p className="text-xs text-muted-foreground">
-                            customers{data && ` · ${data.push.devices} devices`} seen in the last {data ? data.push.days : "…"} days — the phone holds the yes
-                            or no. Phones not opened for longer are left out; they have likely uninstalled the app.
+                            customers{data && ` · ${data.push.devices} devices`} with notifications on, seen in the last {data ? data.push.days : "…"} days.
+                            Phones not opened for longer, and customers who switched app offers off, are left out.
                         </p>
                     </section>
                     <section className="rounded-xl border px-4 py-3">
                         <h2 className="text-sm font-semibold">Always allowed</h2>
                         <p className="text-xs text-muted-foreground">
-                            Bills, receipts, repair updates and due reminders are not marketing, so an opt-out does not stop them. Customers who should never
-                            get a due reminder are on the{" "}
+                            Bills, receipts, repair updates and due reminders are not offers, so saying no here does not stop them. Customers who
+                            should never get a due reminder are on the{" "}
                             <Link href="/office/crm/due-reminders" className="underline">
                                 Due Reminders
                             </Link>{" "}
-                            page.
-                        </p>
-                        <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-                            WhatsApp: a customer replying STOP is not recorded yet. Respect it by hand until Broadcast is built.
+                            page. Customers set their own choice in the app or on the website under My Profile → Offers and news.
                         </p>
                     </section>
                 </div>
 
                 <section className="rounded-xl border">
+                    <div className="flex flex-wrap gap-1 border-b px-3 pt-2">
+                        {TABS.map((t) => (
+                            <button
+                                key={t.value}
+                                type="button"
+                                onClick={() => pick(t.value)}
+                                className={`rounded-t-md px-3 py-1.5 text-sm ${channel === t.value ? "border-b-2 border-primary font-medium" : "text-muted-foreground hover:text-foreground"}`}
+                            >
+                                {t.label}
+                                {data && <span className="ml-1 text-xs text-muted-foreground">{data.counts[t.value]}</span>}
+                            </button>
+                        ))}
+                    </div>
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-                        <div>
-                            <h2 className="text-sm font-semibold">Email unsubscribed{data && ` · ${data.emailTotal}`}</h2>
-                            <p className="text-xs text-muted-foreground">Pressed the unsubscribe link in an offer email. No offer emails go to these.</p>
-                        </div>
+                        <p className="max-w-md text-xs text-muted-foreground">{tab.how}</p>
                         <div className="flex flex-wrap items-center gap-2">
                             {data?.canEdit && (
                                 <form
@@ -132,11 +150,12 @@ export default function CampaignsConsent() {
                                     <Input
                                         value={adding}
                                         onChange={(e) => setAdding(e.target.value)}
-                                        placeholder="Add email (customer asked)"
+                                        placeholder={`${tab.add} (customer asked)`}
+                                        inputMode={channel === "EMAIL" ? "email" : "tel"}
                                         className="h-8 w-56"
                                     />
                                     <Button size="sm" type="submit" disabled={busy || !adding.trim()}>
-                                        Add
+                                        Stop offers
                                     </Button>
                                 </form>
                             )}
@@ -146,25 +165,30 @@ export default function CampaignsConsent() {
                                     setQ(e.target.value);
                                     setPage(0);
                                 }}
-                                placeholder="Search email"
-                                className="h-8 w-56"
+                                placeholder="Search"
+                                className="h-8 w-44"
                             />
                         </div>
                     </div>
-                    {!data && <p className="px-4 py-3 text-sm text-muted-foreground">…</p>}
-                    {data && data.emails.length === 0 && (
-                        <p className="px-4 py-3 text-sm text-muted-foreground">{q ? "No address matches." : "Nobody has unsubscribed."}</p>
+                    {!shown && <p className="px-4 py-3 text-sm text-muted-foreground">…</p>}
+                    {shown && shown.rows.length === 0 && (
+                        <p className="px-4 py-3 text-sm text-muted-foreground">{q ? "Nothing matches." : `Nobody has said no on ${tab.label}.`}</p>
                     )}
                     <div className="divide-y">
-                        {data?.emails.map((e) => (
-                            <div key={e.email} className="flex items-center justify-between gap-3 px-4 py-2">
+                        {shown?.rows.map((r) => (
+                            <div key={r.key} className="flex items-center justify-between gap-3 px-4 py-2">
                                 <div className="min-w-0">
-                                    <p className="truncate text-sm">{e.email}</p>
-                                    <p className="text-xs text-muted-foreground">since {date(e.createdAt)}</p>
+                                    <p className="truncate text-sm">
+                                        {r.label}
+                                        {r.name && <span className="text-muted-foreground"> · {r.name}</span>}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                        since {formatDate(r.createdAt)} · {r.source === "STAFF" ? "added by staff" : "customer's choice"}
+                                    </p>
                                 </div>
-                                {data.canEdit && (
-                                    <Button size="sm" variant="outline" onClick={() => resubscribe(e.email)}>
-                                        Re-subscribe
+                                {shown.canEdit && (
+                                    <Button size="sm" variant="outline" onClick={() => resubscribe(r)}>
+                                        Offers again
                                     </Button>
                                 )}
                             </div>
