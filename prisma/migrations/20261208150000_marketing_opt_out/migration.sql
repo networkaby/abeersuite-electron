@@ -2,7 +2,14 @@
 -- app (email keeps EmailOptOut). New table only, nothing carried.
 -- Also CustomerFilter: saved segments and audiences for Campaigns → Audiences
 -- (folded in before either reached a database).
+-- Also pg_trgm + fuzzystrmatch: fuzzy word matching for the audience
+-- "Mentioned" filter (printer ≈ priter, printr). Code falls back to plain
+-- "contains" where they are missing.
 -- Release order: counters first, then d_office applies it.
+
+-- Extension
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;
 
 -- CreateTable
 CREATE TABLE "MarketingOptOut" (

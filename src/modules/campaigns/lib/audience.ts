@@ -38,6 +38,9 @@ import { z } from "zod";
  * Talking: WhatsApp in / out in N days, open chat, called us, app / website
  * account, tapped a push notification. Messages and calls are kept by phone,
  * matched to customers by the 10-digit phone key.
+ * Mentioned: any of these words in their chats, call notes, tickets and
+ * timeline notes, devices, staff comments or products bought — fuzzy spelling
+ * (audienceMentions.ts).
  */
 const days = z.number().int().min(1).max(3650).nullable().default(null);
 
@@ -49,6 +52,16 @@ export const HELP_OUTCOME_LABELS: Record<(typeof HELP_OUTCOMES)[number], string>
     RESOLVED_INFO: "Info given",
     CONVERTED_TO_SERVICE: "Became a repair",
     CONVERTED_TO_SALE: "Became a sale",
+};
+/** Where the "Mentioned" filter looks. Empty = everywhere. */
+export const MENTION_PLACES = ["CHAT", "CALLS", "TICKETS", "DEVICES", "NOTES", "BOUGHT"] as const;
+export const MENTION_PLACE_LABELS: Record<(typeof MENTION_PLACES)[number], string> = {
+    CHAT: "WhatsApp / app chat",
+    CALLS: "Call notes",
+    TICKETS: "Tickets & timeline notes",
+    DEVICES: "Devices",
+    NOTES: "Staff comments",
+    BOUGHT: "Products bought",
 };
 export const CHANNEL_LABELS = { POS: "Counter", SALE: "Office", ONLINE_INVOICE: "Online" } as const;
 
@@ -122,6 +135,17 @@ export const audienceRulesSchema = z.object({
     called: z.object({ days }).nullable().default(null),
     appAccount: z.boolean().default(false),
     pushTapped: z.object({ days }).nullable().default(null),
+
+    // ── Mentioned: words anywhere we hold text about them, fuzzy spelling ──
+    mentioned: z
+        .object({
+            words: z.array(z.string().trim().toLowerCase().min(2).max(40)).min(1).max(10),
+            places: z.array(z.enum(MENTION_PLACES)).default([]),
+            strictness: z.enum(["STRICT", "NORMAL", "LOOSE"]).default("NORMAL"),
+            days,
+        })
+        .nullable()
+        .default(null),
 });
 
 export type AudienceRules = z.infer<typeof audienceRulesSchema>;
@@ -213,5 +237,6 @@ export function describeRules(
     if (r.called) parts.push(`Called${within(r.called.days)}`);
     if (r.appAccount) parts.push("App / website account");
     if (r.pushTapped) parts.push(`Tapped a notification${within(r.pushTapped.days)}`);
+    if (r.mentioned) parts.push(`Mentioned "${r.mentioned.words.join('" / "')}"${within(r.mentioned.days)}`);
     return parts.length ? parts.join(" · ") : "Every active customer";
 }

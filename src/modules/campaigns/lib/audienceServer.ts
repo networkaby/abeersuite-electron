@@ -5,6 +5,7 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { parseRules, type AudienceRules } from "./audience";
 import { segmentRules } from "./customerSegments";
 import { buyerIds, salesWhere, sourceFilters } from "./audienceSources";
+import { mentionedFilter } from "./audienceMentions";
 
 // Who is in an audience or a segment (built-in, or saved as a CustomerFilter of
 // kind SEGMENT) — all are rules. A segment that is gone matches nobody.
@@ -80,6 +81,7 @@ async function personFilters(rules: AudienceRules, depth = 0): Promise<Prisma.Pe
     if (spent) and.push(spent);
     for (const s of segs) and.push(...s);
     and.push(...(await sourceFilters(rules)));
+    if (rules.mentioned) and.push(await mentionedFilter(rules.mentioned));
     return and;
 }
 

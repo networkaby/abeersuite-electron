@@ -43,7 +43,7 @@ export async function buyerIds(o: Parameters<typeof salesWhere>[0]): Promise<num
 }
 
 /** Person ids behind ledger accounts (tickets, devices, coupons, loyalty hang off Account). */
-async function personsOfAccounts(accountIds: Iterable<number>): Promise<number[]> {
+export async function personsOfAccounts(accountIds: Iterable<number>): Promise<number[]> {
     const ids = [...new Set(accountIds)];
     if (!ids.length) return [];
     const rows = await prisma.account.findMany({ where: { id: { in: ids }, personId: { not: null } }, select: { personId: true } });
@@ -51,7 +51,7 @@ async function personsOfAccounts(accountIds: Iterable<number>): Promise<number[]
 }
 
 /** Person ids owning any of these raw phone numbers (messages and calls are kept by phone). */
-async function personsOfPhones(raw: Iterable<string | null>): Promise<number[]> {
+export async function personsOfPhones(raw: Iterable<string | null>): Promise<number[]> {
     const keys = new Set<string>();
     for (const p of raw) {
         const k = phoneMatchKey(p);
@@ -155,7 +155,7 @@ const ticketWhere = (days: number | null, open: boolean): Prisma.TicketWhereInpu
  * by kind: the ledger account (`Ticket.accountId`), the deal or help-desk
  * record (`personId`), or — for a repair — the device's owner.
  */
-async function personsOfTickets(where: Prisma.TicketWhereInput): Promise<number[]> {
+export async function personsOfTickets(where: Prisma.TicketWhereInput): Promise<number[]> {
     const rows = await prisma.ticket.findMany({
         where,
         select: {

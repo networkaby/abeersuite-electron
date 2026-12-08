@@ -15,6 +15,8 @@ import {
     HELP_OUTCOME_LABELS,
     HELP_OUTCOMES,
     LIFECYCLE_STAGES,
+    MENTION_PLACE_LABELS,
+    MENTION_PLACES,
     type AudienceRules,
     type FilterKind,
 } from "../lib/audience";
@@ -36,6 +38,10 @@ export type FilterDraft = { kind: FilterKind; id: number | null; name: string; r
 const list = (s: string) => s.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 const str = (n: number | null | undefined) => (n == null ? "" : String(n));
+/** Mentioned words split on commas only, so "ink tank" stays one phrase. */
+const wordList = (s: string) => [...new Set(s.split(",").map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 2).map((x) => x.slice(0, 40)))].slice(0, 10);
+const STRICTNESS = ["STRICT", "NORMAL", "LOOSE"] as const;
+const STRICTNESS_LABELS = { STRICT: "Exact spelling", NORMAL: "Small typos", LOOSE: "Rough spelling" };
 const CHANNELS = Object.keys(CHANNEL_LABELS) as (keyof typeof CHANNEL_LABELS)[];
 
 /**
@@ -63,6 +69,7 @@ export default function CustomerFilterEditor({
     // Typed lists stay as text until saved, so a comma being typed is not lost.
     const [skus, setSkus] = useState(draft.rules.bought?.skus.join(", ") ?? "");
     const [pins, setPins] = useState(draft.rules.pincodes.join(", "));
+    const [words, setWords] = useState(draft.rules.mentioned?.words.join(", ") ?? "");
     const [count, setCount] = useState<number | null>(null);
     const [busy, setBusy] = useState(false);
     const set = (patch: Partial<AudienceRules>) => setR((x) => ({ ...x, ...patch }));
@@ -73,6 +80,8 @@ export default function CustomerFilterEditor({
         segments: draft.kind === "AUDIENCE" ? r.segments : [],
         bought: r.bought ? { ...r.bought, skus: list(skus) } : null,
         pincodes: list(pins),
+        // No word typed yet = the rule is not on.
+        mentioned: r.mentioned && wordList(words).length ? { ...r.mentioned, words: wordList(words) } : null,
     };
 
     // Live count while building: waits a moment after each change.
@@ -120,6 +129,7 @@ export default function CustomerFilterEditor({
     const nBuying = on(r.bought, r.notBought, r.spent, r.bills, r.firstBoughtDays, r.warrantyEndsDays, r.dueMin, r.pointsMin, r.coupon, r.giftCard, r.cartWaiting);
     const nProfile = on(r.customerGroupIds, pins.trim() ? 1 : null, r.lifecycle, r.tags, r.ownerPositionIds, r.noDiscount, r.partyType, r.atCompany, r.addedDays, r.missing.phone || r.missing.email || r.missing.address);
     const nService = on(r.repair, r.deal, r.help, r.hasDevice, r.followUp);
+    const nMentioned = on(rules.mentioned);
     const nTalking = on(r.reach.push || r.reach.phone || r.reach.email, r.whatsapp, r.openChat, r.called, r.appAccount, r.pushTapped);
 
     return (
@@ -292,6 +302,32 @@ export default function CustomerFilterEditor({
                 <Tick label="Has an app / website account" checked={r.appAccount} onChange={(v) => set({ appAccount: v })} />
                 <Rule label="Tapped an app notification" on={r.pushTapped != null} onToggle={(v) => set({ pushTapped: v ? { days: null } : null })}>
                     {r.pushTapped && <DaysBox value={r.pushTapped.days} onChange={(d) => set({ pushTapped: { days: d } })} />}
+                </Rule>
+            </Section>
+
+            <Section title="Mentioned" count={nMentioned}>
+                <Rule label="Said or wrote any of these words" on={r.mentioned != null} onToggle={(v) => set({ mentioned: v ? { words: [], places: [], strictness: "NORMAL", days: null } : null })}>
+                    {r.mentioned && (
+                        <>
+                            <Input placeholder="Words, comma separated, e.g. printer, ink, cartridge" value={words} onChange={(e) => setWords(e.target.value)} />
+                            <Chips
+                                values={MENTION_PLACES}
+                                label={(p) => MENTION_PLACE_LABELS[p]}
+                                picked={r.mentioned.places}
+                                onChange={(v) => set({ mentioned: { ...r.mentioned!, places: v } })}
+                                hint="Look in (none ticked = everywhere)"
+                            />
+                            <Chips
+                                values={STRICTNESS}
+                                label={(x) => STRICTNESS_LABELS[x]}
+                                picked={[r.mentioned.strictness]}
+                                onChange={(v) => set({ mentioned: { ...r.mentioned!, strictness: v.at(-1) ?? r.mentioned!.strictness } })}
+                                hint="Spelling"
+                            />
+                            <DaysBox value={r.mentioned.days} onChange={(d) => set({ mentioned: { ...r.mentioned!, days: d } })} />
+                            <div className="text-xs text-muted-foreground">Devices and staff comments carry no date, so the days do not narrow them.</div>
+                        </>
+                    )}
                 </Rule>
             </Section>
 
