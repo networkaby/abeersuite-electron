@@ -104,7 +104,9 @@ export default function ComposePosts({ data, onData }: { data: Posts | null; onD
         swap(p.id, null);
         try {
             await axios.delete(`/api/campaigns/posts/${p.id}`, sent ? { params: { platforms: 1 } } : undefined);
-            toast.success(sent ? "Post deleted from the platforms and here" : "Post deleted");
+            // Say only what the app really took down; the rest was listed as by hand / expiring.
+            const byApp = p.shares.some((sh) => takeDownHow(sh) === "app");
+            toast.success(byApp ? "Post deleted from the platforms and here" : "Post deleted here — remove it by hand where listed");
         } catch (e) {
             if (before) onData(before);
             toast.error(extractApiError(e, "Failed to delete the post"));
