@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import axios from "axios";
 import { toast } from "sonner";
-import { Bell, BellRing, CalendarClock, CheckCircle2, Cog, ListTodo, Repeat, XCircle, Loader2, Mail, Megaphone, RefreshCw, Send, X } from "lucide-react";
+import { Bell, BellRing, CalendarClock, CheckCircle2, Cog, ListTodo, RadioTower, Repeat, XCircle, Loader2, Mail, Megaphone, RefreshCw, Send, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -207,11 +207,16 @@ export default function ScheduledList() {
         }
     };
 
+    // A WhatsApp broadcast has its own routes; the app ones are /api/campaigns/:id.
+    const campaignApi = (c: Data["campaigns"][number]) => (c.channel === "WHATSAPP" ? `/api/campaigns/whatsapp/${c.id}` : `/api/campaigns/${c.id}`);
     const sendCampaignNow = async (c: Data["campaigns"][number]) => {
-        if (!(await confirmAction({ title: `Send "${c.title}" now?`, body: "It goes to every customer with notifications on, at once.", confirmLabel: "Send" }))) return;
+        const body = c.channel === "WHATSAPP"
+            ? "It goes on WhatsApp to its customers at once, and paid messages are charged. The cost is on the WhatsApp Broadcast page."
+            : "It goes to every customer with notifications on, at once.";
+        if (!(await confirmAction({ title: `Send "${c.name}" now?`, body, confirmLabel: "Send" }))) return;
         setBusyCampaign(c.id);
         try {
-            await axios.post(`/api/campaigns/${c.id}/send`);
+            await axios.post(`${campaignApi(c)}/send`);
             toast.success("Sending now");
             await reload();
         } catch (e) {
@@ -224,7 +229,7 @@ export default function ScheduledList() {
     const cancelCampaign = async (c: Data["campaigns"][number]) => {
         setBusyCampaign(c.id);
         try {
-            await axios.post(`/api/campaigns/${c.id}/schedule`, { at: null });
+            await axios.post(`${campaignApi(c)}/schedule`, { at: null });
             toast.success(`"${c.name}" taken off the schedule`);
             await reload();
         } catch (e) {
@@ -241,7 +246,28 @@ export default function ScheduledList() {
     // Time has come but not shared everywhere yet — staff also get a push each half hour (runPostReminders).
     const dueNow = (iso: string) => new Date(iso).getTime() <= now;
     const dueCount = data?.posts.filter((p) => dueNow(p.scheduledAt)).length ?? 0;
-    const pendingCampaigns = data?.campaigns.filter((c) => c.status === "SCHEDULED") ?? [];
+    const pendingCampaigns = data?.campaigns.filter((c) => c.status === "SCHEDULED" && c.channel !== "WHATSAPP") ?? [];
+    const pendingWaBroadcasts = data?.campaigns.filter((c) => c.status === "SCHEDULED" && c.channel === "WHATSAPP") ?? [];
+
+    const campaignRows = (list: Data["campaigns"], empty: string) =>
+        list.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">{empty}</p>
+        ) : (
+            <ul>
+                {list.map((c) => (
+                                            <li key={c.id} className={row}>
+                                                <span className="flex w-48 shrink-0 items-center gap-1 whitespace-nowrap tabular-nums"><CalendarClock size={14} className="text-muted-foreground" />{when(c.scheduledAt!)}</span>
+                                                <span className="min-w-0 flex-1 truncate"><span className="font-medium">{c.title}</span> <span className="text-muted-foreground">· {c.name}</span></span>
+                                                <Button variant="ghost" size="sm" disabled={busyCampaign === c.id} onClick={() => void sendCampaignNow(c)}>
+                                                    <Send size={14} /> Send now
+                                                </Button>
+                                                <Button variant="ghost" size="sm" disabled={busyCampaign === c.id} onClick={() => void cancelCampaign(c)}>
+                                                    <X size={14} /> Cancel
+                                                </Button>
+                                            </li>
+                                        ))}
+            </ul>
+        );
 
     const sent: SentItem[] = data
         ? [
@@ -256,9 +282,11 @@ export default function ScheduledList() {
                   detail: EMAIL_STATUS[e.status] ?? e.status,
               })),
               ...data.campaigns.filter((c) => c.status === "SENT" && c.sentAt).map((c) => ({
-                  key: `c${c.id}`, at: c.sentAt!, channel: "NOTIFICATION" as const, icon: Bell,
-                  text: <Link href="/office/campaigns" className="hover:underline">{c.title}</Link>,
-                  detail: `Campaign · ${c.name}`,
+                  key: `c${c.id}`, at: c.sentAt!,
+                  channel: c.channel === "WHATSAPP" ? ("WHATSAPP" as const) : ("NOTIFICATION" as const),
+                  icon: c.channel === "WHATSAPP" ? RadioTower : Bell,
+                  text: <Link href={c.channel === "WHATSAPP" ? "/office/campaigns/whatsapp" : "/office/campaigns"} className="hover:underline">{c.title}</Link>,
+                  detail: c.channel === "WHATSAPP" ? `WhatsApp broadcast · ${c.name}` : `App notification · ${c.name}`,
               })),
               ...data.shares.map((s) => ({
                   key: `s${s.id}`, at: s.sharedAt, channel: "SOCIAL" as const, icon: Megaphone,
@@ -327,24 +355,14 @@ export default function ScheduledList() {
                         {show("NOTIFICATION") && (
                             <section className={card}>
                                 <SectionHead icon={Bell} title="App notifications" note="Sent at their time." link={{ href: "/office/campaigns", label: "App Notifications" }} />
-                                {pendingCampaigns.length === 0 ? (
-                                    <p className="px-4 py-3 text-sm text-muted-foreground">No scheduled campaigns.</p>
-                                ) : (
-                                    <ul>
-                                        {pendingCampaigns.map((c) => (
-                                            <li key={c.id} className={row}>
-                                                <span className="flex w-48 shrink-0 items-center gap-1 whitespace-nowrap tabular-nums"><CalendarClock size={14} className="text-muted-foreground" />{when(c.scheduledAt!)}</span>
-                                                <span className="min-w-0 flex-1 truncate"><span className="font-medium">{c.title}</span> <span className="text-muted-foreground">· {c.name}</span></span>
-                                                <Button variant="ghost" size="sm" disabled={busyCampaign === c.id} onClick={() => void sendCampaignNow(c)}>
-                                                    <Send size={14} /> Send now
-                                                </Button>
-                                                <Button variant="ghost" size="sm" disabled={busyCampaign === c.id} onClick={() => void cancelCampaign(c)}>
-                                                    <X size={14} /> Cancel
-                                                </Button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
+                                {campaignRows(pendingCampaigns, "No scheduled app notifications.")}
+                            </section>
+                        )}
+
+                        {show("WHATSAPP") && (
+                            <section className={card}>
+                                <SectionHead icon={RadioTower} title="WhatsApp broadcasts" note="Sent at their time; paid outside the 24-hour window." link={{ href: "/office/campaigns/whatsapp", label: "WhatsApp Broadcast" }} />
+                                {campaignRows(pendingWaBroadcasts, "No scheduled WhatsApp broadcasts.")}
                             </section>
                         )}
 

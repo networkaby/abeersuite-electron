@@ -20,7 +20,7 @@ export type WaitingInputs = {
     now: Date;
     /** One line per post + time, channels not yet shared (all future and past). */
     posts: { id: number; caption: string; scheduledAt: Date; channels: string[] }[];
-    campaigns: { id: number; name: string; title: string; status: string; scheduledAt: Date | null }[];
+    campaigns: { id: number; name: string; title: string; channel: string; status: string; scheduledAt: Date | null }[];
     reminders: { enabled: boolean; ranToday: boolean; skipToday: boolean; list: { name: string; balance: number; overCap?: boolean }[] };
     emails: { label: string; enabled: boolean; rows: { name: string }[] }[];
     recurring: { id: number; title: string; leadDays: number; unit: string; every: number; totalCount: number | null; anchorAt: Date; lastOccurrenceNo: number }[];
@@ -70,7 +70,7 @@ export async function jobWaiting(inp: WaitingInputs): Promise<Record<string, Job
     out.campaigns = {
         count: dueCamp.length,
         summary: dueCamp.length ? `${plural(dueCamp.length, "campaign")} due now` : sched.length ? `${plural(sched.length, "campaign")} scheduled, none due yet` : "No scheduled campaigns",
-        items: sched.slice(0, MAX_ITEMS).map((c) => ({ label: c.title, detail: c.name, at: iso(c.scheduledAt!), href: "/office/campaigns" })),
+        items: sched.slice(0, MAX_ITEMS).map((c) => ({ label: c.title, detail: c.name, at: iso(c.scheduledAt!), href: c.channel === "WHATSAPP" ? "/office/campaigns/whatsapp" : "/office/campaigns" })),
     };
 
     // Due reminders: the preview the job itself uses.

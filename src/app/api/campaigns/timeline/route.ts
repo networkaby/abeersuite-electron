@@ -77,7 +77,7 @@ export async function GET(req: Request) {
             }),
             prisma.campaign.findMany({
                 where: { OR: [{ status: "SCHEDULED", scheduledAt: { gte: from, lt: to } }, { status: "SENT", sentAt: { gte: from, lt: to } }] },
-                select: { id: true, name: true, title: true, status: true, scheduledAt: true, sentAt: true },
+                select: { id: true, name: true, title: true, channel: true, status: true, scheduledAt: true, sentAt: true },
             }),
             prisma.post.findMany({
                 // scheduledAt is the first channel's time; a later channel copy may still fall in range.
@@ -115,9 +115,12 @@ export async function GET(req: Request) {
                 title: isEmailKind(e.kind) ? EMAIL_TEMPLATE_LABEL[e.kind] : e.kind, detail: e.email ?? e.status, href: null,
             })),
             ...campaigns.map((c) => ({
-                id: `c${c.id}`, at: (c.status === "SENT" ? c.sentAt : c.scheduledAt)!.toISOString(), channel: "NOTIFICATION" as const,
+                id: `c${c.id}`, at: (c.status === "SENT" ? c.sentAt : c.scheduledAt)!.toISOString(),
+                channel: c.channel === "WHATSAPP" ? ("WHATSAPP" as const) : ("NOTIFICATION" as const),
                 state: c.status === "SENT" ? ("sent" as const) : ("due" as const),
-                title: c.title, detail: `Campaign · ${c.name}`, href: "/office/campaigns",
+                title: c.title,
+                detail: c.channel === "WHATSAPP" ? `WhatsApp broadcast · ${c.name}` : `App notification · ${c.name}`,
+                href: c.channel === "WHATSAPP" ? "/office/campaigns/whatsapp" : "/office/campaigns",
             })),
             ...posts.flatMap((p) => {
                 // One marker per time: channels sharing a time go together, a copy with its own time stands alone.
