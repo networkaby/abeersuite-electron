@@ -11,6 +11,7 @@ import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { extractApiError } from "@/shared/lib/api/extractApiError";
 import { CAMPAIGN_CHANNELS, CAMPAIGN_STATUSES, type CampaignRow } from "@/modules/campaigns/lib/campaign";
 import CampaignEditor from "./CampaignEditor";
+import CampaignsHeader from "./CampaignsHeader";
 import { formatDate } from "@/shared/lib/format/formatDate";
 
 const STATUS_TONE: Record<string, string> = {
@@ -29,7 +30,17 @@ const labelOf = (list: readonly { value: string; label: string }[], v: string) =
 export default function CampaignsClient() {
     const [rows, setRows] = useState<CampaignRow[] | null>(null);
     const [canSend, setCanSend] = useState(false);
-    const [editing, setEditing] = useState<CampaignRow | "new" | null>(null);
+    // The page has two tabs; Compose holds one broadcast (null = a new one).
+    const [tab, setTab] = useState<"list" | "compose">("list");
+    const [editing, setEditing] = useState<CampaignRow | null>(null);
+    // A fresh "New broadcast" starts an empty form even when Compose was open.
+    const [fresh, setFresh] = useState(0);
+
+    const compose = (row: CampaignRow | null) => {
+        setEditing(row);
+        if (!row) setFresh((n) => n + 1);
+        setTab("compose");
+    };
 
     const load = useCallback(() => {
         axios
@@ -46,34 +57,50 @@ export default function CampaignsClient() {
 
     return (
         <ScrollArea className="h-full" type="always">
-            <div className="mx-auto max-w-5xl space-y-6 px-6 pt-4 pb-10">
-                <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                        <div
-                            className="flex h-11 w-11 items-center justify-center rounded-xl"
-                            style={{ background: "color-mix(in oklab, var(--m-campaigns) 18%, var(--background))", color: "var(--m-campaigns)" }}
-                        >
-                            <Megaphone size={22} />
+            <div className="mx-auto max-w-7xl space-y-5 px-6 pt-4 pb-10">
+                <CampaignsHeader
+                    icon={Megaphone}
+                    title="Broadcast"
+                    description="One message to many customers at once — an offer, a greeting or a notice — as an app notification for now. It can carry a coupon from Retention. Offer emails are on Newsletter."
+                    actions={
+                        <div className="flex items-center gap-2">
+                            <div className="inline-flex rounded-lg border p-0.5">
+                                {(["list", "compose"] as const).map((t) => (
+                                    <Button key={t} size="sm" variant={tab === t ? "default" : "ghost"} aria-pressed={tab === t} onClick={() => setTab(t)}>
+                                        {t === "list" ? `List${rows ? ` · ${rows.length}` : ""}` : "Compose"}
+                                    </Button>
+                                ))}
+                            </div>
+                            <Button size="sm" variant="outline" onClick={() => compose(null)}>
+                                <Plus className="mr-1.5 h-4 w-4" />
+                                New broadcast
+                            </Button>
                         </div>
-                        <div>
-                            <h1 className="text-xl font-semibold leading-tight">Broadcast</h1>
-                            <p className="text-sm text-muted-foreground">
-                                One message to many customers at once — an offer, a greeting or a notice — as an app notification for now. It can carry a coupon from Retention. Offer emails are on Newsletter.
-                            </p>
-                        </div>
-                    </div>
-                    <Button onClick={() => setEditing("new")}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        New broadcast
-                    </Button>
-                </div>
+                    }
+                />
 
-                {rows === null ? (
+                {/* Compose stays mounted under List, so switching tabs keeps what was typed. */}
+                <div className={tab === "compose" ? "contents" : "hidden"}>
+                    <CampaignEditor
+                        key={editing ? `row-${editing.id}` : `new-${fresh}`}
+                        campaign={editing}
+                        canSend={canSend}
+                        onSaved={(row) => {
+                            load();
+                            if (row) setEditing(row);
+                            else {
+                                setEditing(null);
+                                setTab("list");
+                            }
+                        }}
+                    />
+                </div>
+                {tab === "compose" ? null : rows === null ? (
                     <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
                 ) : rows.length === 0 ? (
                     <div className="rounded-xl border border-dashed py-14 text-center">
                         <Megaphone className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-                        <p className="font-medium">No campaigns yet</p>
+                        <p className="font-medium">No broadcasts yet</p>
                         <p className="text-sm text-muted-foreground">Write a festival greeting or an offer to get started.</p>
                     </div>
                 ) : (
@@ -82,7 +109,7 @@ export default function CampaignsClient() {
                             <button
                                 key={c.id}
                                 type="button"
-                                onClick={() => setEditing(c)}
+                                onClick={() => compose(c)}
                                 className="flex w-full items-start gap-4 px-4 py-3 text-left hover:bg-muted/50"
                             >
                                 <div className="min-w-0 flex-1">
@@ -90,7 +117,8 @@ export default function CampaignsClient() {
                                         <span className="font-medium">{c.name}</span>
                                         <Badge variant="secondary" className={STATUS_TONE[c.status]}>
                                             {labelOf(CAMPAIGN_STATUSES, c.status)}
-                                            {c.status === "SCHEDULED" && c.scheduledAt &&
+                                            {c.status === "SCHEDULED" &&
+                                                c.scheduledAt &&
                                                 ` · ${new Date(c.scheduledAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`}
                                         </Badge>
                                         <span className="text-xs text-muted-foreground">{labelOf(CAMPAIGN_CHANNELS, c.channel)}</span>
@@ -118,18 +146,6 @@ export default function CampaignsClient() {
                     </div>
                 )}
             </div>
-
-            {editing && (
-                <CampaignEditor
-                    campaign={editing === "new" ? null : editing}
-                    canSend={canSend}
-                    onClose={() => setEditing(null)}
-                    onSaved={() => {
-                        setEditing(null);
-                        load();
-                    }}
-                />
-            )}
         </ScrollArea>
     );
 }

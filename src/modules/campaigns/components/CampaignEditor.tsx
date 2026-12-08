@@ -9,7 +9,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SearchableSelect } from "@/shared/components/SearchableSelect";
 import { extractApiError } from "@/shared/lib/api/extractApiError";
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
@@ -50,13 +49,12 @@ const fromRow = (c: CampaignRow): Form => ({
 export default function CampaignEditor({
     campaign,
     canSend,
-    onClose,
     onSaved,
 }: {
     campaign: CampaignRow | null;
     canSend: boolean;
-    onClose: () => void;
-    onSaved: () => void;
+    /** A saved row keeps the page on Compose with it (so Send / Schedule open up); none goes back to the list. */
+    onSaved: (row?: CampaignRow) => void;
 }) {
     const [form, setForm] = useState<Form>(campaign ? fromRow(campaign) : blank);
     const [options, setOptions] = useState<Options | null>(null);
@@ -94,10 +92,9 @@ export default function CampaignEditor({
     async function save() {
         setSaving(true);
         try {
-            if (campaign) await axios.patch(`/api/campaigns/${campaign.id}`, form);
-            else await axios.post("/api/campaigns", form);
-            toast.success("Broadcast saved");
-            onSaved();
+            const r = campaign ? await axios.patch<CampaignRow>(`/api/campaigns/${campaign.id}`, form) : await axios.post<CampaignRow>("/api/campaigns", form);
+            toast.success(campaign ? "Broadcast saved" : "Broadcast saved — you can send or schedule it now");
+            onSaved(r.data?.id ? r.data : undefined);
         } catch (e) {
             toast.error(extractApiError(e, "Failed to save the broadcast"));
         } finally {
@@ -174,20 +171,22 @@ export default function CampaignEditor({
     }
 
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
-                <DialogHeader>
-                    <DialogTitle>{campaign ? campaign.name : "New broadcast"}</DialogTitle>
-                    <DialogDescription>
-                        {sent
-                            ? "This broadcast was sent and is kept as history."
-                            : scheduled
-                              ? `Scheduled for ${new Date(campaign!.scheduledAt!).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} — edits keep the time.`
-                              : "Save it as a draft, send it now, or schedule it for later."}
-                    </DialogDescription>
-                </DialogHeader>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0 space-y-5">
+                <section className="space-y-5 rounded-xl border p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h2 className="text-lg font-semibold">{campaign ? campaign.name : "New broadcast"}</h2>
+                            <p className="text-sm text-muted-foreground">
+                                {sent
+                                    ? "This broadcast was sent and is kept as history."
+                                    : scheduled
+                                      ? `Scheduled for ${new Date(campaign!.scheduledAt!).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} — edits keep the time.`
+                                      : "Save it as a draft, send it now, or schedule it for later."}
+                            </p>
+                        </div>
+                    </div>
 
-                <div className="grid gap-6 md:grid-cols-[1fr_260px]">
                     <fieldset disabled={sent} className="min-w-0 space-y-4">
                         {!campaign && (
                             <div className="space-y-1.5">
@@ -210,7 +209,13 @@ export default function CampaignEditor({
 
                         <div className="space-y-1.5">
                             <Label htmlFor="cmp-name">Name (staff only)</Label>
-                            <Input id="cmp-name" value={form.name} maxLength={120} placeholder="Diwali 2026 greeting" onChange={(e) => set("name", e.target.value)} />
+                            <Input
+                                id="cmp-name"
+                                value={form.name}
+                                maxLength={120}
+                                placeholder="Diwali 2026 greeting"
+                                onChange={(e) => set("name", e.target.value)}
+                            />
                         </div>
 
                         <div className="space-y-1.5">
@@ -275,7 +280,9 @@ export default function CampaignEditor({
                                 placeholder="— no coupon —"
                                 ariaLabel="Coupon"
                             />
-                            <p className="text-xs text-muted-foreground">Only active coupons with a code. Coupons are made and changed in Retention → Coupons.</p>
+                            <p className="text-xs text-muted-foreground">
+                                Only active coupons with a code. Coupons are made and changed in Retention → Coupons.
+                            </p>
                         </div>
 
                         <div className="space-y-1.5">
@@ -305,60 +312,66 @@ export default function CampaignEditor({
                                     </Button>
                                 )}
                             </div>
-                            <p className="text-xs text-muted-foreground">Goes out at the first half-hourly run on or after this time. Between 8:00 am and 8:00 pm.</p>
+                            <p className="text-xs text-muted-foreground">
+                                Goes out at the first half-hourly run on or after this time. Between 8:00 am and 8:00 pm.
+                            </p>
                         </div>
 
                         {!scheduled && (
-                        <label className="flex items-center gap-2 text-sm">
-                            <Checkbox checked={form.status === "READY"} onCheckedChange={(v) => set("status", v === true ? "READY" : "DRAFT")} />
-                            Ready to send (checked by the writer)
-                        </label>
+                            <label className="flex items-center gap-2 text-sm">
+                                <Checkbox checked={form.status === "READY"} onCheckedChange={(v) => set("status", v === true ? "READY" : "DRAFT")} />
+                                Ready to send (checked by the writer)
+                            </label>
                         )}
                     </fieldset>
+                </section>
 
-                    <div>
-                        <Label className="mb-1.5 block">Preview</Label>
-                        <div className="rounded-2xl bg-slate-800 p-3 shadow-inner">
-                            <div className="rounded-xl bg-white p-3 text-slate-900 shadow">
-                                <div className="mb-1 flex items-center gap-1.5 text-[11px] text-slate-500">
-                                    <Bell size={11} /> Network Service · now
-                                </div>
-                                <p className="text-sm font-semibold leading-snug">{form.title || "Title"}</p>
-                                <p className="whitespace-pre-line text-[13px] leading-snug text-slate-700">
-                                    {form.body ? campaignBody(form.body, couponCode) : "Your message shows here."}
-                                </p>
-                            </div>
+                {/* Always in reach, however long the page — as on Posts Compose. */}
+                <section className="sticky bottom-2 z-20 rounded-xl border bg-card/95 px-4 py-3 text-card-foreground shadow-lg backdrop-blur">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            {campaign && !sent && (
+                                <Button variant="ghost" className="text-destructive" onClick={remove}>
+                                    <Trash2 className="mr-1.5 h-4 w-4" /> Delete
+                                </Button>
+                            )}
+                        </div>
+                        <div className="flex gap-2">
+                            {!sent && (
+                                <Button
+                                    variant="outline"
+                                    onClick={send}
+                                    disabled={saving || !campaign || !canSend}
+                                    title={!campaign ? "Save it first" : !canSend ? "Needs the Send campaigns tick" : undefined}
+                                >
+                                    <Send className="mr-1.5 h-4 w-4" /> Send now
+                                </Button>
+                            )}
+                            {!sent && (
+                                <Button onClick={save} disabled={saving}>
+                                    {saving ? "Saving…" : "Save"}
+                                </Button>
+                            )}
                         </div>
                     </div>
-                </div>
+                </section>
+            </div>
 
-                <DialogFooter className="gap-2 sm:justify-between">
-                    <div>
-                        {campaign && !sent && (
-                            <Button variant="ghost" className="text-destructive" onClick={remove}>
-                                <Trash2 className="mr-1.5 h-4 w-4" /> Delete
-                            </Button>
-                        )}
+            <aside className="min-w-0 space-y-2 xl:sticky xl:top-4 xl:self-start">
+                <Label className="mb-1.5 block">Preview</Label>
+                <div className="rounded-2xl bg-slate-800 p-3 shadow-inner">
+                    <div className="rounded-xl bg-white p-3 text-slate-900 shadow">
+                        <div className="mb-1 flex items-center gap-1.5 text-[11px] text-slate-500">
+                            <Bell size={11} /> Network Service · now
+                        </div>
+                        <p className="text-sm font-semibold leading-snug">{form.title || "Title"}</p>
+                        <p className="whitespace-pre-line text-[13px] leading-snug text-slate-700">
+                            {form.body ? campaignBody(form.body, couponCode) : "Your message shows here."}
+                        </p>
                     </div>
-                    <div className="flex gap-2">
-                        {!sent && (
-                            <Button
-                                variant="outline"
-                                onClick={send}
-                                disabled={saving || !campaign || !canSend}
-                                title={!campaign ? "Save it first" : !canSend ? "Needs the Send campaigns tick" : undefined}
-                            >
-                                <Send className="mr-1.5 h-4 w-4" /> Send now
-                            </Button>
-                        )}
-                        {!sent && (
-                            <Button onClick={save} disabled={saving}>
-                                {saving ? "Saving…" : "Save"}
-                            </Button>
-                        )}
-                    </div>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                </div>
+                <p className="text-xs text-muted-foreground">How it looks on a customer&apos;s phone. The coupon code is added on its own line.</p>
+            </aside>
+        </div>
     );
 }
