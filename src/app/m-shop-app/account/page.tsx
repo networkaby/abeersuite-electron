@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, MessageCircle, Phone, UserRound } from "lucide-react";
+import { ArrowRight, ChevronRight, FileText, Headset, MessageCircle, Phone, RefreshCw, ShieldCheck, Trash2, Truck, UserRound, type LucideIcon } from "lucide-react";
 import { auth } from "@/auth";
 import MobileHeader from "@/modules/mobile/components/MobileHeader";
 import AppSignOutButton from "@/modules/external/shopApp/AppSignOutButton";
@@ -9,6 +9,9 @@ import ChatHeaderButton, { ChatUnreadCount } from "@/modules/external/portal/cha
 import { loadLoyaltyOn } from "@/modules/external/portal/portalWallet";
 import PortalTitleWelcome from "@/modules/external/portal/PortalTitleWelcome";
 import { loadPortalTierStatus } from "@/modules/external/portal/portalTierStatus";
+import { loadPortalHomeCounts } from "@/modules/external/portal/portalHomeCounts";
+import PortalWishlistChip from "@/modules/external/portal/PortalWishlistChip";
+import { SCREEN_TONE, TILE_CHIP, TILE_TONE } from "@/modules/external/portal/portalTileStyle";
 import { resolveActivePortalAccount } from "@/shared/lib/auth/portalActiveAccount";
 import { APP, appLoginPath } from "@/modules/external/shopApp/appPaths";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
@@ -18,8 +21,11 @@ import { AppVersionLine } from "@/shared/components/AppUpdateBar";
 import { SHOP_APP_RELEASE } from "@/shared/lib/constants/appVersions";
 import { SHOP_APP_APK, SHOP_APP_INSTALL, SHOP_APP_ON_PLAY, SHOP_APP_PLAY_URL, SHOP_NATIVE_UA } from "@/shared/lib/device/shopApp";
 
-const ROW = "flex items-center gap-3 px-4 py-3.5 text-[15px] active:bg-muted";
-const CARD = "overflow-hidden rounded-2xl border border-border/70 bg-background divide-y divide-border/60";
+const ROW = "flex items-center gap-3 px-3 py-2 text-[15px] active:bg-muted";
+const CARD = "overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm divide-y divide-border/60 [&>li]:ml-12 [&>li>a]:-ml-12";
+const ICON_BOX = "flex size-8 shrink-0 items-center justify-center rounded-lg";
+/** Policy icons by slug — the legal list carries none of its own. */
+const LEGAL_ICON: Record<string, LucideIcon> = { "/terms": FileText, "/privacy": ShieldCheck, "/refunds": RefreshCw, "/shipping": Truck, "/delete-account": Trash2 };
 
 /** Every portal screen has an app screen of the same name: /portal/bills → /m-shop-app/bills. */
 const appHref = (portalHref: string) => `${APP}${portalHref.slice("/portal".length)}`;
@@ -38,7 +44,19 @@ export default async function CustomerAppAccountPage() {
     // The customer's title for the welcome — null when signed out or no tiers.
     const customerId = Number.parseInt(user?.customerId ?? "", 10);
     const active = signedIn && Number.isFinite(customerId) ? await resolveActivePortalAccount(customerId) : null;
-    const tierStatus = active ? await loadPortalTierStatus(active.active.accountId) : null;
+    const [tierStatus, counts] = active
+        ? await Promise.all([loadPortalTierStatus(active.active.accountId), loadPortalHomeCounts(customerId, active.active.accountId)])
+        : [null, null];
+    // Small numbers on the tiles, as on the portal home ("2 Active").
+    const chipFor = (href: string): string | undefined => {
+        const n = (c: number | undefined, label: string) => (c ? `${c} ${label}` : undefined);
+        if (href === "/portal/orders") return n(counts?.activeOrders, "Active");
+        if (href === "/portal/repairs") return n(counts?.openRepairs, "In Progress");
+        if (href === "/portal/coupons") return n(counts?.coupons, counts?.coupons === 1 ? "Offer" : "Offers");
+        if (href === "/portal/status") return tierStatus?.title || undefined;
+        return undefined;
+    };
+    const tone = (href: string) => TILE_TONE[SCREEN_TONE[href] ?? "sky"];
     // Chat with us sits in the help card below, beside Call and WhatsApp.
     const SCREENS = signedIn ? portalNavItems(await loadLoyaltyOn()).filter((i) => i.href !== "/portal" && i.href !== PORTAL_CHAT_HREF) : [];
     const { phone, whatsapp } = COMPANY_DETAILS.contact;
@@ -46,7 +64,7 @@ export default async function CustomerAppAccountPage() {
     return (
         <>
             <MobileHeader title="Account" menu={false} actions={<ChatHeaderButton href={appHref(PORTAL_CHAT_HREF)} className="mr-1 active:bg-muted" />} />
-            <main className="space-y-4 px-4 py-4">
+            <main className="space-y-2.5 px-3.5 py-3">
                 {signedIn ? (
                     <>
                         <div className="flex items-center gap-3">
@@ -63,23 +81,48 @@ export default async function CustomerAppAccountPage() {
                         </div>
                         {tierStatus && <PortalTitleWelcome name={user.name ?? "Customer"} status={tierStatus} href={`${APP}/status`} />}
                         <div className="grid grid-cols-2 gap-2">
-                            {SCREENS.filter((s) => TILES.includes(s.href)).map(({ href, label, icon: Icon }) => (
-                                <Link key={href} href={appHref(href)} className="flex items-center gap-2.5 rounded-xl border bg-background px-3 py-3 text-sm font-medium active:bg-muted">
-                                    <Icon className="size-5 text-primary" />
-                                    {label.replace(/^My /, "")}
-                                </Link>
-                            ))}
+                            {SCREENS.filter((sc) => TILES.includes(sc.href)).map(({ href, label, icon: Icon }) => {
+                                const chip = chipFor(href);
+                                return (
+                                    <Link
+                                        key={href}
+                                        href={appHref(href)}
+                                        className="flex min-w-0 items-center gap-2 rounded-2xl border border-border/70 bg-background px-2.5 py-2 shadow-sm active:scale-[0.98] active:bg-muted"
+                                    >
+                                        <span className={`${ICON_BOX} ${tone(href).icon}`}>
+                                            <Icon className="size-[18px]" />
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate text-[15px] font-bold text-[#0b1f4d] dark:text-white">{label.replace(/^My /, "")}</span>
+                                            {chip ? (
+                                                <span className={`${TILE_CHIP} ${tone(href).chip} mt-0.5 inline-block max-w-full truncate !px-2 !py-0 text-[11px]`}>{chip}</span>
+                                            ) : href === "/portal/wishlist" ? (
+                                                <PortalWishlistChip className={`${TILE_CHIP} ${tone(href).chip} mt-0.5 inline-block !px-2 !py-0 text-[11px]`} />
+                                            ) : null}
+                                        </span>
+                                        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300">
+                                            <ArrowRight className="size-3.5" />
+                                        </span>
+                                    </Link>
+                                );
+                            })}
                         </div>
                         <ul className={CARD}>
-                            {SCREENS.filter((s) => !TILES.includes(s.href)).map(({ href, label, icon: Icon }) => (
-                                <li key={href}>
-                                    <Link href={appHref(href)} className={ROW}>
-                                        <Icon className="size-5 text-primary" />
-                                        <span className="flex-1">{label}</span>
-                                        <ChevronRight className="size-4 text-muted-foreground" />
-                                    </Link>
-                                </li>
-                            ))}
+                            {SCREENS.filter((sc) => !TILES.includes(sc.href)).map(({ href, label, icon: Icon }) => {
+                                const chip = chipFor(href);
+                                return (
+                                    <li key={href}>
+                                        <Link href={appHref(href)} className={ROW}>
+                                            <span className={`${ICON_BOX} ${tone(href).icon}`}>
+                                                <Icon className="size-[18px]" />
+                                            </span>
+                                            <span className="flex-1 font-medium">{label}</span>
+                                            {chip && <span className={`${TILE_CHIP} ${tone(href).chip}`}>{chip}</span>}
+                                            <ChevronRight className="size-4 text-muted-foreground" />
+                                        </Link>
+                                    </li>
+                                );
+                            })}
                         </ul>
                     </>
                 ) : (
@@ -94,42 +137,43 @@ export default async function CustomerAppAccountPage() {
                     </div>
                 )}
 
-                <ul className={CARD}>
-                    <li>
-                        <Link href={appHref(PORTAL_CHAT_HREF)} className={ROW}>
-                            <MessageCircle className="size-5 text-primary" />
-                            <span className="flex-1">
-                                Chat with us
-                                <span className="block text-xs text-muted-foreground">Free, in the app — we reply here</span>
-                            </span>
-                            <ChatUnreadCount />
-                            <ChevronRight className="size-4 text-muted-foreground" />
+                <div className="rounded-2xl bg-[linear-gradient(160deg,#0d3a9e_0%,#1658d6_70%,#1e6cf0_100%)] p-4 text-white shadow-md">
+                    <Link href={appHref(PORTAL_CHAT_HREF)} className="flex items-start gap-3">
+                        <Headset className="size-7 shrink-0 text-sky-200" />
+                        <span className="min-w-0 flex-1">
+                            <span className="block text-base font-bold">Need Help?</span>
+                            <span className="block text-sm text-blue-100">Chat with us free, in the app — we reply here.</span>
+                        </span>
+                        <ChatUnreadCount />
+                    </Link>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                        <Link href={appHref(PORTAL_CHAT_HREF)} className="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-sm font-bold text-blue-700 shadow active:opacity-90">
+                            Chat Now <ArrowRight className="size-4" />
                         </Link>
-                    </li>
-                    <li>
-                        <a href={`tel:${phone.replace(/\s/g, "")}`} className={ROW}>
-                            <Phone className="size-5 text-primary" />
-                            <span className="flex-1">Call the shop</span>
-                            <span className="text-xs text-muted-foreground">{phone}</span>
+                        <a href={`tel:${phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold ring-1 ring-white/25 active:bg-white/25">
+                            <Phone className="size-4" /> Call
                         </a>
-                    </li>
-                    <li>
-                        <a href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`} className={ROW}>
-                            <MessageCircle className="size-5 text-emerald-600" />
-                            <span className="flex-1">WhatsApp us</span>
+                        <a href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`} className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold ring-1 ring-white/25 active:bg-white/25">
+                            <MessageCircle className="size-4" /> WhatsApp
                         </a>
-                    </li>
-                </ul>
+                    </div>
+                </div>
 
                 <ul className={CARD}>
-                    {LEGAL_LINKS.map((l) => (
+                    {LEGAL_LINKS.map((l) => {
+                        const Icon = LEGAL_ICON[l.href] ?? FileText;
+                        return (
                         <li key={l.href}>
-                            <Link href={`${APP}/policy${l.href}`} className={`${ROW} text-sm`}>
-                                <span className="flex-1">{l.label}</span>
+                            <Link href={`${APP}/policy${l.href}`} className={ROW}>
+                                <span className={`${ICON_BOX} bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300`}>
+                                    <Icon className="size-[18px]" />
+                                </span>
+                                <span className="flex-1 font-medium">{l.label}</span>
                                 <ChevronRight className="size-4 text-muted-foreground" />
                             </Link>
                         </li>
-                    ))}
+                        );
+                    })}
                 </ul>
 
                 {signedIn && <AppSignOutButton />}

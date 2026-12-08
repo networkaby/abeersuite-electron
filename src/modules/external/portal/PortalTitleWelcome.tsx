@@ -16,22 +16,22 @@ export default function PortalTitleWelcome({ name, status, href }: { name: strin
     return (
         <Link
             href={href}
-            className="@container group relative isolate block overflow-hidden rounded-3xl border border-white bg-[linear-gradient(120deg,#ffffff_0%,#eef5ff_45%,#dbe9ff_100%)] p-4 shadow-[0_10px_30px_-12px_rgb(30_64_175/0.35)] ring-1 ring-blue-100 transition hover:shadow-[0_14px_36px_-12px_rgb(30_64_175/0.45)] active:scale-[0.995] dark:bg-[linear-gradient(120deg,#0b1a36_0%,#0f2550_100%)] dark:ring-blue-400/20 @xl:p-6"
+            className="@container group relative isolate block overflow-hidden rounded-3xl border border-amber-200/80 bg-[linear-gradient(120deg,#fffdf5_0%,#fff6dc_50%,#ffe9b0_100%)] p-3.5 shadow-[0_10px_28px_-14px_rgb(180_83_9/0.45)] ring-1 ring-amber-100 transition hover:shadow-[0_14px_36px_-12px_rgb(180_83_9/0.5)] active:scale-[0.995] dark:bg-[linear-gradient(120deg,#0b1a36_0%,#0f2550_100%)] dark:ring-blue-400/20 @xl:p-6"
         >
             {/* Soft wave + glow behind the content */}
             <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-                <div className="absolute -right-16 -top-20 size-72 rounded-full bg-sky-300/30 blur-3xl" />
+                <div className="absolute -right-16 -top-20 size-72 rounded-full bg-amber-300/35 blur-3xl" />
                 <svg className="absolute bottom-0 right-0 h-24 w-3/4" viewBox="0 0 400 100" preserveAspectRatio="none" fill="none">
-                    <path d="M0 100 C 120 70, 220 20, 400 30 L400 100 Z" fill="rgb(147 197 253 / 0.28)" />
+                    <path d="M0 100 C 120 70, 220 20, 400 30 L400 100 Z" fill="rgb(252 211 77 / 0.25)" />
                     <path d="M40 100 C 160 80, 260 45, 400 55" stroke="rgb(255 255 255 / 0.9)" strokeWidth="3" />
                     <path d="M120 100 C 220 85, 300 70, 400 78" stroke="rgb(251 191 36 / 0.55)" strokeWidth="2" />
                 </svg>
             </div>
 
-            <div className="flex items-center gap-4 @xl:gap-6">
+            <div className="flex items-center gap-3 @xl:gap-6">
                 {/* Gold medal: laurel, coin with crown, ribbon */}
-                <div className="hidden shrink-0 @xl:block" aria-hidden>
-                    <svg viewBox="0 0 120 120" className="size-28 drop-shadow-[0_8px_12px_rgb(180_83_9/0.35)]">
+                <div className="flex shrink-0 items-center gap-3 @xl:gap-6" aria-hidden>
+                    <svg viewBox="0 0 120 120" className="size-[76px] @xl:size-28 drop-shadow-[0_8px_12px_rgb(180_83_9/0.35)]">
                         <defs>
                             <radialGradient id="ptw-coin" cx="38%" cy="32%" r="70%">
                                 <stop offset="0" stopColor="#fff3b0" />
@@ -55,21 +55,22 @@ export default function PortalTitleWelcome({ name, status, href }: { name: strin
                         <circle cx="60" cy="58" r="28" fill="url(#ptw-coin)" />
                         <path d="M45 68 L42 48 L52 56 L60 42 L68 56 L78 48 L75 68 Z" fill="#fff7d6" stroke="#92400e" strokeWidth="2" strokeLinejoin="round" />
                     </svg>
+                    <span className="h-16 w-px bg-amber-300/70 @xl:h-24" />
                 </div>
 
                 <div className="min-w-0 flex-1">
                     <p className="text-sm text-slate-700 dark:text-slate-300 @xl:text-base">Welcome back,</p>
-                    <p className="truncate text-2xl font-extrabold tracking-tight text-[#0b1f4d] dark:text-white @xl:text-4xl">{name}!</p>
+                    <p className="truncate text-[22px] leading-tight font-extrabold tracking-tight text-[#0b1f4d] dark:text-white @xl:text-4xl">{name}!</p>
 
                     {title ? (
                         <>
-                            <span className="mt-2 inline-flex items-center gap-2 rounded-full bg-[linear-gradient(180deg,#fde68a_0%,#fbbf24_55%,#f59e0b_100%)] px-4 py-1.5 text-[#1f1300] shadow-[0_4px_12px_-4px_rgb(217_119_6/0.6)] ring-1 ring-amber-300 @xl:text-xl">
-                                <Crown className="size-5 shrink-0 @xl:size-6" strokeWidth={2.4} />
+                            <span className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full bg-[linear-gradient(180deg,#fde68a_0%,#fbbf24_55%,#f59e0b_100%)] px-3 py-1 text-[15px] text-[#1f1300] @xl:px-4 @xl:py-1.5 shadow-[0_4px_12px_-4px_rgb(217_119_6/0.6)] ring-1 ring-amber-300 @xl:text-xl">
+                                <Crown className="size-4 shrink-0 @xl:size-6" strokeWidth={2.4} />
                                 <span>
                                     <b className="font-extrabold">{title}</b> Member
                                 </span>
                             </span>
-                            <p className="mt-2 text-sm text-slate-800 dark:text-slate-200 @xl:text-base">
+                            <p className="mt-1.5 text-[13px] leading-snug text-slate-800 dark:text-slate-200 @xl:text-base">
                                 Enjoy <b className="text-base font-extrabold text-blue-700 dark:text-sky-300 @xl:text-xl">up to {pct(totalPct)} off</b> on eligible products.
                             </p>
                         </>
@@ -77,7 +78,7 @@ export default function PortalTitleWelcome({ name, status, href }: { name: strin
                         <p className="mt-1 text-xl font-bold text-[#0b1f4d] dark:text-white">Your first title is one purchase away</p>
                     )}
                     {closest && (
-                        <p className="mt-0.5 text-sm text-slate-700 dark:text-slate-300 @xl:text-base">
+                        <p className="mt-0.5 text-[13px] leading-snug text-slate-700 dark:text-slate-300 @xl:text-base">
                             {closest.needed <= 1 ? "Any purchase" : `Just ${formatRupees(Math.ceil(closest.needed))} more`} and you become{" "}
                             {closest.periodName} {closest.levelName} — up to {pct(closest.totalPct)}!
                         </p>
@@ -100,7 +101,7 @@ export default function PortalTitleWelcome({ name, status, href }: { name: strin
                     </div>
                 </div>
 
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-blue-700 shadow-md ring-1 ring-blue-100 transition group-hover:translate-x-0.5 dark:bg-blue-500/20 dark:text-blue-100 dark:ring-blue-400/30">
+                <span className="hidden size-11 shrink-0 @xl:flex items-center justify-center rounded-full bg-white text-blue-700 shadow-md ring-1 ring-blue-100 transition group-hover:translate-x-0.5 dark:bg-blue-500/20 dark:text-blue-100 dark:ring-blue-400/30">
                     <ArrowRight className="size-5" />
                 </span>
             </div>
