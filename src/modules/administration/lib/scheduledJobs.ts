@@ -12,7 +12,7 @@ export type JobSchedule =
     | { kind: "office30" }
     /** Once a day at this IST time (Vercel cron, vercel.json). */
     | { kind: "daily"; hh: number; mm: number }
-    /** Every hour on the hour (GitHub Actions, backup-scheduled.yml). */
+    /** Every hour at :30 IST (GitHub Actions, backup-scheduled.yml, on the UTC hour). */
     | { kind: "hourly" }
     /** Follows another job; no clock of its own. */
     | { kind: "after"; what: string };
@@ -69,7 +69,8 @@ export function nextJobRun(s: JobSchedule, now: Date): Date | null {
             return at(today > ist ? today : day(1, s.hh, s.mm));
         }
         case "hourly":
-            return at(day(0, ist.getUTCHours() + 1, 0));
+            // GitHub's "0 * * * *" is on the UTC hour, i.e. :30 past in IST.
+            return new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000 + 3_600_000);
         case "office30": {
             const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
             const next = Math.floor(mins / 30) * 30 + 30;
@@ -87,7 +88,7 @@ export function jobScheduleText(s: JobSchedule): string {
     switch (s.kind) {
         case "office30": return "Every 30 min, 08:00–20:00";
         case "daily": return `Daily ${String(s.hh).padStart(2, "0")}:${String(s.mm).padStart(2, "0")}`;
-        case "hourly": return "Every hour";
+        case "hourly": return "Every hour at :30";
         case "after": return `After ${s.what}`;
     }
 }

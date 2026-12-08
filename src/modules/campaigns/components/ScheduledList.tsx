@@ -41,10 +41,11 @@ type Data = {
     campaigns: { id: number; name: string; title: string; channel: string; status: string; scheduledAt: string | null; sentAt: string | null }[];
     posts: { id: number; caption: string; scheduledAt: string; channels: string[] }[];
     shares: { id: number; channel: string; sharedAt: string; by: string | null; postId: number; caption: string }[];
-    jobs: (ScheduledJob & { next: string | null; last?: JobRunRow; lastFail?: JobRunRow | null; runs7d?: number })[];
+    jobs: (ScheduledJob & { next: string | null; last?: JobRunRow; lastFail?: JobRunRow | null; runs7d?: number; waiting: Waiting | null })[];
     recurring: { id: number; title: string; leadDays: number; dueAt: string }[];
 };
 
+type Waiting = { count: number; summary: string; items: { label: string; detail?: string; at?: string; href?: string }[] };
 type JobRunRow = { startedAt: string; ms: number; ok: boolean; note: string | null };
 
 type Filter = "ALL" | "WHATSAPP" | "EMAIL" | "NOTIFICATION" | "SOCIAL" | "TASKS" | "SYSTEM";
@@ -107,14 +108,21 @@ function isQuiet(j: Data["jobs"][number], now: number): boolean {
 }
 
 function JobsSection({ jobs, now }: { jobs: Data["jobs"]; now: number }) {
+    const [open, setOpen] = useState<string | null>(null);
     return (
         <section className={card}>
             <SectionHead icon={Cog} title="System jobs" note="Run by themselves on a timer — last run from the job's own log." />
             <ul>
                 {jobs.map((j) => {
                     const quiet = isQuiet(j, now);
+                    const w = j.waiting;
+                    const canOpen = !!w && w.items.length > 0;
                     return (
-                        <li key={j.key} className={row}>
+                        <li key={j.key} className="border-t first:border-t-0">
+                        <div
+                            className={`${row} border-t-0 ${canOpen ? "cursor-pointer hover:bg-muted/40" : ""}`}
+                            onClick={canOpen ? () => setOpen(open === j.key ? null : j.key) : undefined}
+                        >
                             <span className="flex w-5 shrink-0 justify-center">
                                 {!j.last ? (
                                     <span className="size-2 rounded-full bg-muted-foreground/40" title="No run logged yet" />
@@ -128,6 +136,13 @@ function JobsSection({ jobs, now }: { jobs: Data["jobs"]; now: number }) {
                                 <span className="font-medium">{j.href ? <Link href={j.href} className="hover:underline">{j.label}</Link> : j.label}</span>
                                 <span className="text-muted-foreground"> · {j.module}</span>
                                 <span className="block truncate text-xs text-muted-foreground">{j.does}</span>
+                                {w && (
+                                    <span className="mt-0.5 flex items-center gap-1.5 text-xs">
+                                        {w.count > 0 && <span className="rounded-full bg-primary px-1.5 py-px font-medium text-primary-foreground tabular-nums">{w.count} waiting</span>}
+                                        <span className={w.count > 0 ? "font-medium" : "text-muted-foreground"}>{w.summary}</span>
+                                        {canOpen && <span className="text-primary">{open === j.key ? "Hide" : "Show"}</span>}
+                                    </span>
+                                )}
                                 {j.last && !j.last.ok && j.last.note && <span className="block truncate text-xs text-destructive" title={j.last.note}>{j.last.note}</span>}
                                 {j.lastFail && <span className="block truncate text-xs text-amber-700 dark:text-amber-400" title={j.lastFail.note ?? ""}>Failed {ago(j.lastFail.startedAt, now)}{j.lastFail.note ? `: ${j.lastFail.note}` : ""}</span>}
                             </span>
@@ -145,6 +160,19 @@ function JobsSection({ jobs, now }: { jobs: Data["jobs"]; now: number }) {
                                     <span className="text-muted-foreground">Not run yet</span>
                                 )}
                             </span>
+                        </div>
+                        {open === j.key && w && (
+                            <ul className="mb-2 ml-12 mr-4 rounded-md border bg-muted/30 text-sm">
+                                {w.items.map((it, i) => (
+                                    <li key={i} className="flex flex-wrap items-center gap-x-3 border-t px-3 py-1.5 first:border-t-0">
+                                        {it.at && <span className="w-36 shrink-0 tabular-nums text-xs text-muted-foreground">{when(it.at)}</span>}
+                                        <span className="min-w-0 flex-1 truncate">{it.href ? <Link href={it.href} className="hover:underline">{it.label}</Link> : it.label}</span>
+                                        {it.detail && <span className="text-xs text-muted-foreground">{it.detail}</span>}
+                                    </li>
+                                ))}
+                                {w.count > w.items.length && <li className="border-t px-3 py-1.5 text-xs text-muted-foreground">…and {w.count - w.items.length} more</li>}
+                            </ul>
+                        )}
                         </li>
                     );
                 })}

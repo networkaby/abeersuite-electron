@@ -9,6 +9,7 @@ import { EMAIL_TEMPLATE_LABEL, isEmailKind } from "@/shared/lib/email/emailTempl
 import { SCHEDULED_JOBS, SCHEDULED_JOB_KEYS, nextJobRun } from "@/modules/administration/lib/scheduledJobs";
 import { lastJobRuns } from "@/modules/administration/lib/jobRuns";
 import { nextDueAt } from "@/modules/administration/lib/runTaskRecurrences";
+import { jobWaiting } from "@/modules/administration/lib/jobWaiting";
 
 /**
  * GET /api/scheduled — Administration → Scheduled: everything in the project that
@@ -21,7 +22,8 @@ import { nextDueAt } from "@/modules/administration/lib/runTaskRecurrences";
  *   campaigns   scheduled campaigns, soonest first, and those sent today (Notification)
  *   posts       posts with a time and a channel still to share, soonest first (Social)
  *   shares      posts shared today, per channel
- *   jobs        every scheduled job (SCHEDULED_JOBS) with its next wake-up and last run (JobRun)
+ *   jobs        every scheduled job (SCHEDULED_JOBS) with its next wake-up, last run (JobRun)
+ *               and `waiting`: what it would act on if it ran now (jobWaiting.ts)
  *   recurring   active recurring tasks, next due first (Work Board tasks to be made)
  *
  * The party dues behind the preview come from loadPartyDues' one-minute cache.
@@ -67,14 +69,8 @@ export async function GET() {
             }),
         ]);
         const now = new Date();
-        return NextResponse.json({
-            reminders,
-            remindersSent,
-            emails: emails.map((e) => ({ ...e, label: EMAIL_TEMPLATE_LABEL[e.kind] })),
-            emailsSent: emailsSent.map((e) => ({ ...e, label: isEmailKind(e.kind) ? EMAIL_TEMPLATE_LABEL[e.kind] : e.kind })),
-            campaigns,
-            // One line per time: a channel copy with its own time gets its own line.
-            posts: posts
+        // One line per time: a channel copy with its own time gets its own line.
+        const postLines = posts
                 .flatMap((p) => {
                     const byTime = new Map<number, string[]>();
                     for (const c of p.channels.filter((c) => !p.shares.some((s) => s.channel === c))) {
@@ -83,8 +79,16 @@ export async function GET() {
                     }
                     return [...byTime].map(([at, channels]) => ({ id: p.id, caption: p.caption, scheduledAt: new Date(at), channels }));
                 })
-                .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime()),
-            jobs: SCHEDULED_JOBS.map((j) => ({ ...j, next: nextJobRun(j.schedule, now), ...runs[j.key] })),
+                .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+        const waiting = await jobWaiting({ now, posts: postLines, campaigns, reminders, emails: emails.map((e) => ({ ...e, label: EMAIL_TEMPLATE_LABEL[e.kind] })), recurring: recurrences });
+        return NextResponse.json({
+            reminders,
+            remindersSent,
+            emails: emails.map((e) => ({ ...e, label: EMAIL_TEMPLATE_LABEL[e.kind] })),
+            emailsSent: emailsSent.map((e) => ({ ...e, label: isEmailKind(e.kind) ? EMAIL_TEMPLATE_LABEL[e.kind] : e.kind })),
+            campaigns,
+            posts: postLines,
+            jobs: SCHEDULED_JOBS.map((j) => ({ ...j, next: nextJobRun(j.schedule, now), ...runs[j.key], waiting: waiting[j.key] ?? null })),
             recurring: recurrences
                 .map((r) => ({ id: r.id, title: r.title, leadDays: r.leadDays, dueAt: nextDueAt(r) }))
                 .filter((r): r is typeof r & { dueAt: Date } => r.dueAt !== null)
