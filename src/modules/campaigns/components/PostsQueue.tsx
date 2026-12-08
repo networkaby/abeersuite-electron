@@ -49,7 +49,7 @@ export default function PostsQueue() {
             <div className="mx-auto max-w-6xl space-y-4 px-6 pt-4 pb-10">
                 <CampaignsHeader
                     icon={CalendarFold}
-                    title="Queue & Calendar"
+                    title="Social Media Calendar"
                     description="Past and coming posts in their time slots. Open one to share it on each channel and mark it done."
                     actions={
                         <>
