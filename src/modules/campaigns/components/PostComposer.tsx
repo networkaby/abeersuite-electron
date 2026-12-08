@@ -24,6 +24,7 @@ import PostProductPicker, { loadPostProducts } from "./PostProductPicker";
 import PostBlogPicker from "./PostBlogPicker";
 import PostPlatformCards, { type CopyForm } from "./PostPlatformCards";
 import PostMaterials from "./PostMaterials";
+import ComposeDrafts, { useDraftPosts } from "./ComposeDrafts";
 import { toLocalInput } from "@/modules/campaigns/lib/campaign";
 import { fitPostPhoto, uploadPostFile } from "@/modules/campaigns/lib/postUpload";
 import { takesMedia, variantEmpty } from "@/modules/campaigns/lib/post";
@@ -73,6 +74,9 @@ export default function PostComposer({
 }) {
     const router = useRouter();
     const [post, setPost] = useState<PostRow | null>(null);
+    // New post only: "Drafts" tab lists saved drafts; the half-written form stays mounted behind it.
+    const [showDrafts, setShowDrafts] = useState(false);
+    const drafts = useDraftPosts(!postId);
     const [form, setForm] = useState<Form>(() => ({ ...blank, scheduledAt: toLocalInput(startAt) }));
     const [campaigns, setCampaigns] = useState<{ value: number; label: string }[]>([]);
     const [loading, setLoading] = useState(postId !== null);
@@ -352,8 +356,21 @@ export default function PostComposer({
                     icon={SquarePen}
                     title={post ? "Edit post" : "New post"}
                     description="Write the idea once, then shape it per channel — its own words, time and photos. Share gets each one ready."
+                    actions={
+                        !post && (
+                            <div className="inline-flex rounded-lg border p-0.5">
+                                {([false, true] as const).map((d) => (
+                                    <Button key={String(d)} size="sm" variant={showDrafts === d ? "secondary" : "ghost"} onClick={() => setShowDrafts(d)}>
+                                        {d ? `Drafts${drafts ? ` (${drafts.length})` : ""}` : "New post"}
+                                    </Button>
+                                ))}
+                            </div>
+                        )
+                    }
                 />
 
+                {showDrafts && !post && <ComposeDrafts drafts={drafts} />}
+                <div className={showDrafts && !post ? "hidden" : "contents"}>
                 {loading ? (
                     <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
                 ) : (
@@ -448,6 +465,7 @@ export default function PostComposer({
                         </section>}
                         />
                 )}
+                </div>
             </div>
             <PostProductPicker open={picking} onOpenChange={setPicking} onPick={pickProduct} />
             <PostBlogPicker open={pickingBlog} onOpenChange={setPickingBlog} onPick={pickBlog} />
