@@ -361,7 +361,7 @@ export default function PostComposer({
                             <div className="inline-flex rounded-lg border p-0.5">
                                 {([false, true] as const).map((d) => (
                                     <Button key={String(d)} size="sm" variant={showDrafts === d ? "secondary" : "ghost"} onClick={() => setShowDrafts(d)}>
-                                        {d ? `Drafts${drafts ? ` (${drafts.length})` : ""}` : "New post"}
+                                        {d ? `Drafts${drafts ? ` (${drafts.posts.length})` : ""}` : "New post"}
                                     </Button>
                                 ))}
                             </div>
