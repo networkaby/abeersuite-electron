@@ -149,3 +149,19 @@ model FacebookPageLink {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
+
+/// A saved audience (Campaigns → Segments): a name plus rules over customers
+/// (Person), counted live — never a stored list, so it is always current.
+/// `rulesJson` shape and meaning: src/modules/campaigns/lib/segment.ts; who is
+/// in it: resolveSegment() in segmentServer.ts. Consent (opt-outs) is NOT part
+/// of a segment — the sender drops opted-out people per channel.
+model CampaignSegment {
+  id          Int      @id @default(autoincrement())
+  name        String
+  rulesJson   Json     @default("{}")
+  createdById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([updatedAt])
+}

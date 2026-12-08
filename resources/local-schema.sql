@@ -1531,6 +1531,25 @@ ALTER TABLE "FacebookPageLink" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3)
 ALTER TABLE "FacebookPageLink" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "CampaignSegment" (
+    "id" SERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "rulesJson" JSONB NOT NULL DEFAULT '{}',
+    "createdById" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "CampaignSegment_pkey" PRIMARY KEY ("id")
+);
+ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
+ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "name" TEXT NOT NULL;
+ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "rulesJson" JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "createdById" INTEGER;
+ALTER TABLE "CampaignSegment" ALTER COLUMN "createdById" DROP NOT NULL;
+ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "CampaignSegment" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "Coupon" (
     "id" SERIAL NOT NULL,
     "code" TEXT,
@@ -6185,6 +6204,9 @@ CREATE INDEX IF NOT EXISTS "Post_campaignId_idx" ON "Post"("campaignId");
 CREATE INDEX IF NOT EXISTS "PostShare_postId_sharedAt_idx" ON "PostShare"("postId", "sharedAt");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "CampaignSegment_updatedAt_idx" ON "CampaignSegment"("updatedAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "Coupon_code_key" ON "Coupon"("code");
 
 -- CreateIndex
@@ -8941,6 +8963,13 @@ DO $$ BEGIN
     IF to_regclass('public."Campaign"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "Campaign";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "Campaign"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('public."CampaignSegment"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "CampaignSegment";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "CampaignSegment"
             FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
     END IF;
 END $$;

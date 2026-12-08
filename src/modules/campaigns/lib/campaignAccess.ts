@@ -57,3 +57,13 @@ export const requireConsentPage = () => requireAnyPermission(sidebarChildPermiss
 
 /** Taking an address off the email unsubscribe list — its own tick. */
 export const requireConsentEdit = () => requirePermission(PERMISSIONS.CAMPAIGNS_CONSENT_EDIT);
+
+/** Building, changing and deleting segments: the Segments sidebar tick. */
+export const requireSegmentsPage = () => requireAnyPermission(sidebarChildPermissionId("campaigns", "segments"));
+
+/** Reading segments: the Segments page, or Broadcast (the `campaigns` tick), which picks one as the audience. */
+export const requireSegmentsRead = () =>
+    requireAnyPermission(
+        sidebarChildPermissionId("campaigns", "segments"),
+        sidebarChildPermissionId("campaigns", "campaigns"),
+    );
