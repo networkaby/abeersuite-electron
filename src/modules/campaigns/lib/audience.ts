@@ -92,10 +92,14 @@ export const audienceRulesSchema = z.object({
     reach: z
         .object({
             push: z.boolean().default(false),
+            /** Notifications on in the Android app (an fcm: address). */
+            pushApp: z.boolean().default(false),
+            /** Notifications on in a browser (web push). */
+            pushWeb: z.boolean().default(false),
             phone: z.boolean().default(false),
             email: z.boolean().default(false),
         })
-        .default({ push: false, phone: false, email: false }),
+        .default({ push: false, pushApp: false, pushWeb: false, phone: false, email: false }),
 
     // ── Profile (CRM) ──
     lifecycle: z.array(z.enum(LIFECYCLE_STAGES)).default([]),
@@ -201,7 +205,7 @@ export function describeRules(
     }
     if (r.customerGroupIds.length) parts.push(`Group: ${r.customerGroupIds.map((id) => names?.groups?.get(id) ?? `#${id}`).join(" / ")}`);
     if (r.pincodes.length) parts.push(`Pin ${r.pincodes.join(" / ")}`);
-    const reach = [r.reach.push && "notifications on (app or browser)", r.reach.phone && "phone", r.reach.email && "email"].filter(Boolean);
+    const reach = [r.reach.push && "notifications on (app or browser)", r.reach.pushApp && "app notifications", r.reach.pushWeb && "browser notifications", r.reach.phone && "phone", r.reach.email && "email"].filter(Boolean);
     if (reach.length) parts.push(`Has ${reach.join(" + ")}`);
 
     if (r.lifecycle.length) parts.push(`Stage ${r.lifecycle.map((x) => x.toLowerCase()).join(" / ")}`);

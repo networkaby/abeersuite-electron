@@ -1,4 +1,5 @@
 import "server-only";
+import { FCM_PREFIX } from "@/shared/lib/push/fcm";
 import { unstable_cache } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
@@ -63,6 +64,8 @@ async function personFilters(rules: AudienceRules, depth = 0): Promise<Prisma.Pe
     if (rules.customerGroupIds.length) and.push({ customerGroupId: { in: rules.customerGroupIds } });
     if (rules.pincodes.length) and.push({ addresses: { some: { pincode: { in: rules.pincodes } } } });
     if (rules.reach.push) and.push({ pushSubscriptions: { some: {} } });
+    if (rules.reach.pushApp) and.push({ pushSubscriptions: { some: { endpoint: { startsWith: FCM_PREFIX } } } });
+    if (rules.reach.pushWeb) and.push({ pushSubscriptions: { some: { NOT: { endpoint: { startsWith: FCM_PREFIX } } } } });
     if (rules.reach.phone) and.push({ phones: { some: {} } });
     if (rules.reach.email) and.push({ emails: { some: {} } });
 

@@ -130,7 +130,7 @@ export default function CustomerFilterEditor({
     const nProfile = on(r.customerGroupIds, pins.trim() ? 1 : null, r.lifecycle, r.tags, r.ownerPositionIds, r.noDiscount, r.partyType, r.atCompany, r.addedDays, r.missing.phone || r.missing.email || r.missing.address);
     const nService = on(r.repair, r.deal, r.help, r.hasDevice, r.followUp);
     const nMentioned = on(rules.mentioned);
-    const nTalking = on(r.reach.push || r.reach.phone || r.reach.email, r.whatsapp, r.openChat, r.called, r.appAccount, r.pushTapped);
+    const nTalking = on(r.reach.push || r.reach.pushApp || r.reach.pushWeb || r.reach.phone || r.reach.email, r.whatsapp, r.openChat, r.called, r.appAccount, r.pushTapped);
 
     return (
         <div className="space-y-3 rounded-lg border p-3">
@@ -277,6 +277,8 @@ export default function CustomerFilterEditor({
                     <div className="text-xs text-muted-foreground">Can be reached by</div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                         <Tick label="Notifications on (app or browser)" checked={r.reach.push} onChange={(v) => set({ reach: { ...r.reach, push: v } })} />
+                        <Tick label="App notifications" checked={r.reach.pushApp} onChange={(v) => set({ reach: { ...r.reach, pushApp: v } })} />
+                        <Tick label="Browser notifications" checked={r.reach.pushWeb} onChange={(v) => set({ reach: { ...r.reach, pushWeb: v } })} />
                         <Tick label="Phone" checked={r.reach.phone} onChange={(v) => set({ reach: { ...r.reach, phone: v } })} />
                         <Tick label="Email" checked={r.reach.email} onChange={(v) => set({ reach: { ...r.reach, email: v } })} />
                     </div>
