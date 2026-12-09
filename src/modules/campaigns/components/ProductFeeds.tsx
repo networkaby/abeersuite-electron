@@ -25,12 +25,25 @@ const FEEDS = [
         steps: "Commerce Manager → Catalog → Data sources → Data feed → Scheduled feed. Paste the link, repeat daily.",
         gives: "A shop on the Facebook Page and Instagram, product tags, and the WhatsApp Business catalog.",
     },
+    {
+        title: "Microsoft Merchant Center (Bing)",
+        path: "/feeds/google.xml",
+        steps: "Microsoft Advertising → Tools → Microsoft Merchant Center → your store → Feeds → Create feed → Scheduled download. Paste the link, daily. Same file as Google.",
+        gives: "Free listings on Bing Shopping and Microsoft Edge.",
+    },
+    {
+        title: "Pinterest catalog",
+        path: "/feeds/google.xml",
+        steps: "Pinterest business account → Ads → Catalogs → Add data source → paste the link, daily. Same file as Google.",
+        gives: "Product Pins with price and stock, and shopping on the shop's Pinterest profile.",
+    },
 ];
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /**
- * Product Feeds — the two links to paste into Google and Meta, and how the feed
+ * Product Feeds — the links to paste into Google, Meta, Microsoft and Pinterest
+ * (the last two read the Google XML), and how the feed
  * stands. Rebuilt at most once a day, only when the products changed; "Rebuild
  * now" is for a change the daily check cannot see.
  */
@@ -74,7 +87,7 @@ export default function ProductFeeds() {
                 <CampaignsHeader
                     icon={Rss}
                     title="Product Feeds"
-                    description="The shop's products for Google and Meta. Paste a link once; they fetch it daily."
+                    description="The shop's products for Google, Meta, Microsoft and Pinterest. Paste a link once; they fetch it daily."
                     actions={
                         <Button variant="outline" onClick={rebuild} disabled={busy}>
                             <RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} /> {busy ? "Rebuilding…" : "Rebuild now"}
@@ -100,7 +113,7 @@ export default function ProductFeeds() {
                 {FEEDS.map((f) => {
                     const url = `${COMPANY_DETAILS.sites.shop}${f.path}`;
                     return (
-                        <section key={f.path} className="space-y-2 rounded-xl border p-4">
+                        <section key={f.title} className="space-y-2 rounded-xl border p-4">
                             <h2 className="font-semibold">{f.title}</h2>
                             <p className="text-sm text-muted-foreground">{f.gives}</p>
                             <div className="flex flex-wrap items-center gap-2">
