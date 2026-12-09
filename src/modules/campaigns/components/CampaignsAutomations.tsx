@@ -163,7 +163,8 @@ function RulePanel({ rule, data, onSaved }: { rule: AutomationRule; data: Data; 
     const [form, setForm] = useState(rule);
     const [busy, setBusy] = useState(false);
     const [sel, setSel] = useState(0);
-    const dirty = JSON.stringify(form) !== JSON.stringify(rule);
+    // A never-saved rule counts as changed, so its starting steps can be saved (and dry-run) as they are.
+    const dirty = rule.updatedAt == null || JSON.stringify(form) !== JSON.stringify(rule);
     const ro = !data.canEdit || busy;
 
     const setStep = (i: number, patch: Partial<AutomationStep>) =>
