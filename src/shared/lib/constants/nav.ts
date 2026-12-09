@@ -726,11 +726,11 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "App Notifications", icon: Smartphone, href: "/office/campaigns", sidebarKey: "campaigns" },
             { label: "WhatsApp Broadcast", icon: RadioTower, href: "/office/campaigns/whatsapp" },
             { label: "Newsletter", icon: Newspaper, href: "/office/campaigns/newsletter" },
-            { label: "Automations", icon: Zap, href: "/office/campaigns/automations", disabled: true },
+            { label: "Automations", icon: Zap, href: "/office/campaigns/automations" },
             // sidebarKey keeps the old ui:sidebar:campaigns:segments grants.
             { label: "Audiences", sidebarKey: "segments", icon: UsersRound, href: "/office/campaigns/audiences" },
             { label: "Consent", icon: BellOff, href: "/office/campaigns/consent" },
-            { label: "Reports", icon: ChartNoAxesCombined, href: "/office/campaigns/reports" },
+            { label: "Reports", icon: ChartNoAxesCombined, href: "/office/campaigns/reports", disabled: true },
             { label: "Product Feeds", icon: Rss, href: "/office/campaigns/feeds" },
             { label: "Channels", icon: Cable, href: "/office/campaigns/channels" },
         ],
@@ -751,6 +751,21 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "Tax Classification", icon: Tags, href: "/office/accountancy/reports/gst/classification" },
         ],
     },
+
+    // Utilities
+    {
+        label: "Utilities",
+        icon: Wrench,
+        key: "utilities",
+        dashboardHref: "/office/utilities",
+        pathPrefixes: ["/office/utilities"],
+        children: [
+            { label: "Backup & Restore", icon: Database, href: "/office/utilities/backup-restore" },
+        ],
+    },
+
+
+
 ];
 
 export const ADMIN_NAV: SettingsNavItem[] = [
