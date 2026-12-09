@@ -96,8 +96,8 @@ export default function CampaignsAutomations() {
                     <p className="text-sm text-muted-foreground">Loading…</p>
                 )
             ) : (
-                <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-                    <div className="h-fit overflow-hidden rounded-lg border" role="tablist">
+                <div className="grid gap-4 lg:h-[calc(100vh-14rem)] lg:grid-cols-[280px_1fr]">
+                    <div className="h-fit max-h-full overflow-y-auto rounded-lg border" role="tablist">
                         <div className="border-b px-3 py-2 text-sm font-semibold">Rules</div>
                         {data.rules.map((r) => (
                             <button key={r.key} role="tab" aria-selected={tab === r.key} className={tabClass(tab === r.key)} onClick={() => setTab(r.key)}>
@@ -119,7 +119,9 @@ export default function CampaignsAutomations() {
                         ))}
                     </div>
                     {rule ? (
-                        <RulePanel key={`${rule.key}:${rule.updatedAt ?? ""}`} rule={rule} data={data} onSaved={load} />
+                        <div className="min-h-0 overflow-y-auto">
+                            <RulePanel key={`${rule.key}:${rule.updatedAt ?? ""}`} rule={rule} data={data} onSaved={load} />
+                        </div>
                     ) : planned ? (
                         <div className="h-fit rounded-lg border p-4 text-sm">
                             <div className="font-medium">{planned.name}</div>
@@ -212,8 +214,9 @@ function RulePanel({ rule, data, onSaved }: { rule: AutomationRule; data: Data; 
             ))}
             {!form.steps.length && <p className="text-sm text-muted-foreground">No steps — add one.</p>}
 
+            {dirty && <p className="text-xs text-muted-foreground">The dry runs use the saved rule — save to see your changes counted.</p>}
             {data.canEdit && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t bg-background px-4 py-3">
                     <Button
                         variant="outline"
                         size="sm"
@@ -232,7 +235,6 @@ function RulePanel({ rule, data, onSaved }: { rule: AutomationRule; data: Data; 
                     </div>
                 </div>
             )}
-            {dirty && <p className="text-xs text-muted-foreground">The dry runs use the saved rule — save to see your changes counted.</p>}
         </div>
     );
 }
