@@ -140,7 +140,7 @@ export const EMAIL_TEMPLATE_LABEL: Record<EmailTemplateKind, string> = {
 export const EMAIL_TEMPLATE_WHEN: Record<EmailTemplateKind, string> = {
     ...(Object.fromEntries(SHARED_KINDS.map((k) => [k, WA_TEMPLATE_WHEN[k]])) as Record<SharedKind, string>),
     ESTIMATE: "Estimate saved (POS or office). Auto send starts off — send from the 3-dot menu.",
-    CART_ABANDONED: `A signed-in customer leaves items in the shop / app cart for ${REMINDER_AFTER_HOURS} hours without ordering. Once per cart; not for carts older than ${REMINDER_MAX_AGE_DAYS} days.`,
+    CART_ABANDONED: `A signed-in customer leaves items in the shop / app cart. Sent by an email step of Campaigns → Automations → Abandoned cart, at the time that step sets; not for carts older than ${REMINDER_MAX_AGE_DAYS} days.`,
     PAYMENT_PENDING: `An online-payment order is still unpaid ${REMINDER_AFTER_HOURS} hours after it was placed. Once per order.`,
     WELCOME: "A customer creates an account on the website or app.",
     OTP_SIGN_IN: "A customer signs in, creates an account or verifies an email on the website / app (email code). Always on.",

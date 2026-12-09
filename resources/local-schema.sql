@@ -978,12 +978,6 @@ ALTER TABLE "ai_key_usage" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT
 CREATE TABLE IF NOT EXISTS "CampaignAutomation" (
     "key" TEXT NOT NULL,
     "enabled" BOOLEAN NOT NULL DEFAULT false,
-    "channel" TEXT NOT NULL DEFAULT 'PUSH',
-    "title" TEXT NOT NULL DEFAULT '',
-    "body" TEXT NOT NULL DEFAULT '',
-    "url" TEXT,
-    "couponId" INTEGER,
-    "waTemplateKind" TEXT,
     "updatedById" INTEGER,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -991,18 +985,43 @@ CREATE TABLE IF NOT EXISTS "CampaignAutomation" (
 );
 ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "key" TEXT NOT NULL;
 ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "enabled" BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "channel" TEXT NOT NULL DEFAULT 'PUSH';
-ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "title" TEXT NOT NULL DEFAULT '';
-ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "body" TEXT NOT NULL DEFAULT '';
-ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "url" TEXT;
-ALTER TABLE "CampaignAutomation" ALTER COLUMN "url" DROP NOT NULL;
-ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "couponId" INTEGER;
-ALTER TABLE "CampaignAutomation" ALTER COLUMN "couponId" DROP NOT NULL;
-ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "waTemplateKind" TEXT;
-ALTER TABLE "CampaignAutomation" ALTER COLUMN "waTemplateKind" DROP NOT NULL;
 ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "updatedById" INTEGER;
 ALTER TABLE "CampaignAutomation" ALTER COLUMN "updatedById" DROP NOT NULL;
 ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "CampaignAutomationStep" (
+    "id" SERIAL NOT NULL,
+    "key" TEXT NOT NULL,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "afterHours" INTEGER NOT NULL DEFAULT 0,
+    "channel" TEXT NOT NULL DEFAULT 'PUSH',
+    "title" TEXT NOT NULL DEFAULT '',
+    "body" TEXT NOT NULL DEFAULT '',
+    "url" TEXT,
+    "couponId" INTEGER,
+    "waTemplateKind" TEXT,
+    "emailTemplateKind" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "CampaignAutomationStep_pkey" PRIMARY KEY ("id")
+);
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "key" TEXT NOT NULL;
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "afterHours" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "channel" TEXT NOT NULL DEFAULT 'PUSH';
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "title" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "body" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "url" TEXT;
+ALTER TABLE "CampaignAutomationStep" ALTER COLUMN "url" DROP NOT NULL;
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "couponId" INTEGER;
+ALTER TABLE "CampaignAutomationStep" ALTER COLUMN "couponId" DROP NOT NULL;
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "waTemplateKind" TEXT;
+ALTER TABLE "CampaignAutomationStep" ALTER COLUMN "waTemplateKind" DROP NOT NULL;
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "emailTemplateKind" TEXT;
+ALTER TABLE "CampaignAutomationStep" ALTER COLUMN "emailTemplateKind" DROP NOT NULL;
+ALTER TABLE "CampaignAutomationStep" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "CampaignAutomationSend" (
@@ -1010,6 +1029,7 @@ CREATE TABLE IF NOT EXISTS "CampaignAutomationSend" (
     "key" TEXT NOT NULL,
     "personId" INTEGER NOT NULL,
     "eventRef" TEXT NOT NULL,
+    "stepId" INTEGER NOT NULL DEFAULT 0,
     "channel" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'SENDING',
     "error" TEXT,
@@ -1021,6 +1041,7 @@ ALTER TABLE "CampaignAutomationSend" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NU
 ALTER TABLE "CampaignAutomationSend" ADD COLUMN IF NOT EXISTS "key" TEXT NOT NULL;
 ALTER TABLE "CampaignAutomationSend" ADD COLUMN IF NOT EXISTS "personId" INTEGER NOT NULL;
 ALTER TABLE "CampaignAutomationSend" ADD COLUMN IF NOT EXISTS "eventRef" TEXT NOT NULL;
+ALTER TABLE "CampaignAutomationSend" ADD COLUMN IF NOT EXISTS "stepId" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "CampaignAutomationSend" ADD COLUMN IF NOT EXISTS "channel" TEXT NOT NULL;
 ALTER TABLE "CampaignAutomationSend" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'SENDING';
 ALTER TABLE "CampaignAutomationSend" ADD COLUMN IF NOT EXISTS "error" TEXT;
@@ -6179,13 +6200,16 @@ CREATE INDEX IF NOT EXISTS "ai_chain_steps_keyId_idx" ON "ai_chain_steps"("keyId
 CREATE UNIQUE INDEX IF NOT EXISTS "ai_chain_steps_use_step_keyId_key" ON "ai_chain_steps"("use", "step", "keyId");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "CampaignAutomationStep_key_sortOrder_idx" ON "CampaignAutomationStep"("key", "sortOrder");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "CampaignAutomationSend_personId_createdAt_idx" ON "CampaignAutomationSend"("personId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "CampaignAutomationSend_createdAt_idx" ON "CampaignAutomationSend"("createdAt");
 
 -- CreateIndex
-CREATE UNIQUE INDEX IF NOT EXISTS "CampaignAutomationSend_key_personId_eventRef_key" ON "CampaignAutomationSend"("key", "personId", "eventRef");
+CREATE UNIQUE INDEX IF NOT EXISTS "CampaignAutomationSend_key_personId_eventRef_stepId_key" ON "CampaignAutomationSend"("key", "personId", "eventRef", "stepId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "Person_updatedAt_idx" ON "Person"("updatedAt");
@@ -9057,6 +9081,13 @@ DO $$ BEGIN
     IF to_regclass('public."CampaignAutomationSend"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "CampaignAutomationSend";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "CampaignAutomationSend"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('public."CampaignAutomationStep"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "CampaignAutomationStep";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "CampaignAutomationStep"
             FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
     END IF;
 END $$;

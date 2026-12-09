@@ -3,17 +3,28 @@
 import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { NumericInput } from "@/shared/components/NumericInput";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { extractApiError } from "@/shared/lib/api/extractApiError";
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
-import { AUTOMATION_INFO, type AutomationPreview, type AutomationRule } from "@/modules/campaigns/lib/automation";
+import {
+    AUTOMATION_CHANNELS,
+    AUTOMATION_INFO,
+    AUTOMATION_MAX_STEPS,
+    AUTOMATION_PLANNED,
+    afterLabel,
+    type AutomationKey,
+    type AutomationPreview,
+    type AutomationRule,
+    type AutomationStep,
+} from "@/modules/campaigns/lib/automation";
 import CampaignsHeader from "./CampaignsHeader";
 
 type Data = {
@@ -22,20 +33,28 @@ type Data = {
     stats: Record<string, { sent: number; failed: number }>;
     coupons: { id: number; code: string | null; name: string }[];
     templates: { kind: string; name: string; body: string }[];
+    emailTemplates: { kind: string; name: string; enabled: boolean; subject: string }[];
     limits: { from: number; until: number; weeklyCap: number; runLimit: number };
     canEdit: boolean;
 };
 
 const selectClass = "h-9 w-full rounded-md border bg-background px-3 text-sm";
+const tabClass = (on: boolean) => `flex w-full items-start justify-between gap-2 border-b px-3 py-2 text-left last:border-b-0 hover:bg-muted/60 ${on ? "bg-muted" : ""}`;
+
+/** A short line under a rule's name in the list: its steps' channels. */
+const stepsLine = (r: AutomationRule) =>
+    r.steps.length ? r.steps.map((s) => AUTOMATION_CHANNELS.find((c) => c.value === s.channel)?.label.split(" (")[0]).join(" → ") : "No steps";
 
 /**
- * Campaigns → Automations (owner, 2026-12-08): messages that send by
- * themselves. Each rule has On/Off, a channel and its words; "Who gets it now"
- * is a dry run of the same check the communications job sends by.
+ * Campaigns → Automations (owner, 2026-12-08/09): messages that send by
+ * themselves. A list of rules on the left, each opening its own tab: On/Off and
+ * steps (several messages per event, like due reminders), each step with its
+ * wait, channel and words, and a dry run of the same check the job sends by.
  */
 export default function CampaignsAutomations() {
     const [data, setData] = useState<Data | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
+    const [tab, setTab] = useState<string>("REVIEW_REQUEST");
 
     const load = useCallback(() => {
         axios
@@ -53,13 +72,16 @@ export default function CampaignsAutomations() {
     useEffect(load, [load]);
     useRealtimeTopics(["settings"], load);
 
+    const rule = data?.rules.find((r) => r.key === tab);
+    const planned = AUTOMATION_PLANNED.find((p) => p.name === tab);
+
     return (
         <div className="space-y-4">
             <CampaignsHeader icon={Zap} title="Automations" description="Messages that send by themselves when something happens." />
             {data && (
                 <p className="text-sm text-muted-foreground">
-                    Safety for every rule: once per customer per event, offers opt-outs skipped, only between {data.limits.from}:00 and {data.limits.until}:00, at most{" "}
-                    {data.limits.weeklyCap} automatic messages per customer in 7 days, at most {data.limits.runLimit} per rule in one run.
+                    Safety for every rule: each step once per customer per event, offers opt-outs skipped, only between {data.limits.from}:00 and {data.limits.until}:00, at most{" "}
+                    {data.limits.weeklyCap} automations per customer in 7 days (steps of one event count once), at most {data.limits.runLimit} per step in one run.
                 </p>
             )}
             {!data ? (
@@ -74,30 +96,75 @@ export default function CampaignsAutomations() {
                     <p className="text-sm text-muted-foreground">Loading…</p>
                 )
             ) : (
-                <div className="grid gap-4 lg:grid-cols-2">
-                    {data.rules.map((r) => (
-                        <RuleCard key={`${r.key}:${r.updatedAt ?? ""}`} rule={r} data={data} onSaved={load} />
-                    ))}
+                <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+                    <div className="h-fit overflow-hidden rounded-lg border" role="tablist">
+                        <div className="border-b px-3 py-2 text-sm font-semibold">Rules</div>
+                        {data.rules.map((r) => (
+                            <button key={r.key} role="tab" aria-selected={tab === r.key} className={tabClass(tab === r.key)} onClick={() => setTab(r.key)}>
+                                <span>
+                                    <span className="block text-sm">{AUTOMATION_INFO[r.key].name}</span>
+                                    <span className="block text-xs text-muted-foreground">{stepsLine(r)}</span>
+                                </span>
+                                <span className={`text-xs ${r.enabled ? "font-medium text-emerald-600" : "text-muted-foreground"}`}>{r.enabled ? "On" : "Off"}</span>
+                            </button>
+                        ))}
+                        {AUTOMATION_PLANNED.map((p) => (
+                            <button key={p.name} role="tab" aria-selected={tab === p.name} className={tabClass(tab === p.name)} onClick={() => setTab(p.name)}>
+                                <span>
+                                    <span className="block text-sm">{p.name}</span>
+                                    <span className="block text-xs text-muted-foreground">{p.when}</span>
+                                </span>
+                                <span className="text-xs text-muted-foreground">Soon</span>
+                            </button>
+                        ))}
+                    </div>
+                    {rule ? (
+                        <RulePanel key={`${rule.key}:${rule.updatedAt ?? ""}`} rule={rule} data={data} onSaved={load} />
+                    ) : planned ? (
+                        <div className="h-fit rounded-lg border p-4 text-sm">
+                            <div className="font-medium">{planned.name}</div>
+                            <p className="text-muted-foreground">{planned.when}. Not built yet.</p>
+                        </div>
+                    ) : null}
                 </div>
             )}
         </div>
     );
 }
 
-function RuleCard({ rule, data, onSaved }: { rule: AutomationRule; data: Data; onSaved: () => void }) {
+const newStep = (afterHours: number): AutomationStep => ({
+    id: null,
+    afterHours,
+    channel: "PUSH",
+    title: "",
+    body: "",
+    url: null,
+    couponId: null,
+    waTemplateKind: null,
+    emailTemplateKind: null,
+});
+
+function RulePanel({ rule, data, onSaved }: { rule: AutomationRule; data: Data; onSaved: () => void }) {
     const info = AUTOMATION_INFO[rule.key];
     const [form, setForm] = useState(rule);
     const [busy, setBusy] = useState(false);
-    const preview = data.preview.find((p) => p.key === rule.key);
-    const stats = data.stats[rule.key];
     const dirty = JSON.stringify(form) !== JSON.stringify(rule);
-    const set = <K extends keyof AutomationRule>(k: K, v: AutomationRule[K]) => setForm((f) => ({ ...f, [k]: v }));
+    const ro = !data.canEdit || busy;
+
+    const setStep = (i: number, patch: Partial<AutomationStep>) => setForm((f) => ({ ...f, steps: f.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
+    const move = (i: number, by: number) =>
+        setForm((f) => {
+            const steps = [...f.steps];
+            [steps[i], steps[i + by]] = [steps[i + by], steps[i]];
+            return { ...f, steps };
+        });
 
     const save = async (next: AutomationRule) => {
         if (next.enabled && !rule.enabled) {
+            const now = data.preview.filter((p) => p.key === rule.key).reduce((n, p) => n + p.willSend, 0);
             const ok = await confirmAction({
                 title: `Switch on "${info.name}"?`,
-                body: `It will message customers by itself from the next run${preview ? ` — about ${preview.willSend} right now` : ""}.`,
+                body: `It will message customers by itself from the next run — about ${now} right now.`,
                 confirmLabel: "Switch on",
                 destructive: false,
             });
@@ -105,9 +172,7 @@ function RuleCard({ rule, data, onSaved }: { rule: AutomationRule; data: Data; o
         }
         setBusy(true);
         try {
-            const { updatedAt: _u, ...body } = next;
-            void _u;
-            await axios.put("/api/campaigns/automations", body);
+            await axios.put("/api/campaigns/automations", { key: next.key, enabled: next.enabled, steps: next.steps });
             toast.success(next.enabled ? `${info.name} is on` : `${info.name} saved`);
             onSaved();
         } catch (e) {
@@ -117,9 +182,8 @@ function RuleCard({ rule, data, onSaved }: { rule: AutomationRule; data: Data; o
         }
     };
 
-    const ro = !data.canEdit || busy;
     return (
-        <div className="space-y-3 rounded-lg border p-4">
+        <div className="h-fit space-y-4 rounded-lg border p-4">
             <div className="flex items-start justify-between gap-3">
                 <div>
                     <div className="flex items-center gap-2 font-medium">
@@ -127,35 +191,158 @@ function RuleCard({ rule, data, onSaved }: { rule: AutomationRule; data: Data; o
                         <Badge variant={rule.enabled ? "default" : "secondary"}>{rule.enabled ? "On" : "Off"}</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">{info.when}</p>
+                    <p className="text-xs text-muted-foreground">Each step&apos;s wait counts from {info.from}.</p>
                 </div>
                 <Switch checked={form.enabled} disabled={ro} onCheckedChange={(v) => save({ ...form, enabled: v })} />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            {form.steps.map((s, i) => (
+                <StepCard
+                    key={s.id ?? `new-${i}`}
+                    n={i + 1}
+                    step={s}
+                    ruleKey={rule.key}
+                    data={data}
+                    ro={ro}
+                    onChange={(patch) => setStep(i, patch)}
+                    onUp={i > 0 ? () => move(i, -1) : null}
+                    onDown={i < form.steps.length - 1 ? () => move(i, 1) : null}
+                    onRemove={() => setForm((f) => ({ ...f, steps: f.steps.filter((_, j) => j !== i) }))}
+                />
+            ))}
+            {!form.steps.length && <p className="text-sm text-muted-foreground">No steps — add one.</p>}
+
+            {data.canEdit && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={ro || form.steps.length >= AUTOMATION_MAX_STEPS}
+                        onClick={() => setForm((f) => ({ ...f, steps: [...f.steps, newStep((f.steps.at(-1)?.afterHours ?? 0) + 24)] }))}
+                    >
+                        <Plus className="mr-1 h-4 w-4" /> Add step
+                    </Button>
+                    <div className="flex gap-2">
+                        <Button variant="outline" size="sm" disabled={!dirty || busy} onClick={() => setForm(rule)}>
+                            Undo
+                        </Button>
+                        <Button size="sm" disabled={!dirty || busy} onClick={() => save(form)}>
+                            Save
+                        </Button>
+                    </div>
+                </div>
+            )}
+            {dirty && <p className="text-xs text-muted-foreground">The dry runs use the saved rule — save to see your changes counted.</p>}
+        </div>
+    );
+}
+
+function StepCard(p: {
+    n: number;
+    step: AutomationStep;
+    ruleKey: AutomationKey;
+    data: Data;
+    ro: boolean;
+    onChange: (patch: Partial<AutomationStep>) => void;
+    onUp: (() => void) | null;
+    onDown: (() => void) | null;
+    onRemove: () => void;
+}) {
+    const { step: s, data, ro } = p;
+    const info = AUTOMATION_INFO[p.ruleKey];
+    const preview = s.id != null ? data.preview.find((x) => x.key === p.ruleKey && x.stepId === s.id) : null;
+    const stats = s.id != null ? data.stats[s.id] : undefined;
+    const days = Math.floor(s.afterHours / 24);
+    const hours = s.afterHours % 24;
+    const email = data.emailTemplates.find((t) => t.kind === s.emailTemplateKind);
+
+    return (
+        <div className="space-y-3 rounded-md border bg-muted/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-medium">
+                    Step {p.n} · {afterLabel(s.afterHours)}
+                </div>
+                {!ro && (
+                    <div className="flex gap-1">
+                        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={!p.onUp} onClick={() => p.onUp?.()} aria-label="Move up">
+                            <ArrowUp className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={!p.onDown} onClick={() => p.onDown?.()} aria-label="Move down">
+                            <ArrowDown className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={p.onRemove} aria-label="Remove step">
+                            <Trash2 className="h-4 w-4" />
+                        </Button>
+                    </div>
+                )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1">
+                    <Label>Wait (days)</Label>
+                    <NumericInput value={days} disabled={ro} min={0} max={120} onValueChange={(v) => p.onChange({ afterHours: (Number(v) || 0) * 24 + hours })} />
+                </div>
+                <div className="space-y-1">
+                    <Label>+ hours</Label>
+                    <NumericInput value={hours} disabled={ro} min={0} max={23} onValueChange={(v) => p.onChange({ afterHours: days * 24 + Math.min(23, Number(v) || 0) })} />
+                </div>
                 <div className="space-y-1">
                     <Label>Channel</Label>
-                    <select className={selectClass} value={form.channel} disabled={ro} onChange={(e) => set("channel", e.target.value as AutomationRule["channel"])}>
-                        <option value="PUSH">App notification</option>
-                        <option value="WHATSAPP">WhatsApp (approved template)</option>
+                    <select className={selectClass} value={s.channel} disabled={ro} onChange={(e) => p.onChange({ channel: e.target.value as AutomationStep["channel"] })}>
+                        {AUTOMATION_CHANNELS.map((c) => (
+                            <option key={c.value} value={c.value}>
+                                {c.label}
+                            </option>
+                        ))}
                     </select>
                 </div>
-                {form.channel === "WHATSAPP" ? (
-                    <div className="space-y-1">
-                        <Label>Template</Label>
-                        <select className={selectClass} value={form.waTemplateKind ?? ""} disabled={ro} onChange={(e) => set("waTemplateKind", e.target.value || null)}>
-                            <option value="">Pick a marketing template</option>
-                            {data.templates.map((t) => (
-                                <option key={t.kind} value={t.kind}>
-                                    {t.name}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                ) : (
-                    info.coupon && (
+            </div>
+
+            {s.channel === "WHATSAPP" && (
+                <>
+                    <select className={selectClass} value={s.waTemplateKind ?? ""} disabled={ro} onChange={(e) => p.onChange({ waTemplateKind: e.target.value || null })}>
+                        <option value="">Pick a WhatsApp marketing template</option>
+                        {data.templates.map((t) => (
+                            <option key={t.kind} value={t.kind}>
+                                {t.name}
+                            </option>
+                        ))}
+                    </select>
+                    <p className="whitespace-pre-wrap rounded-md bg-muted p-2 text-xs">
+                        {data.templates.find((t) => t.kind === s.waTemplateKind)?.body ??
+                            (data.templates.length ? "Pick a template to see its words." : "No approved WhatsApp marketing template yet — make one under WhatsApp templates.")}
+                    </p>
+                </>
+            )}
+
+            {s.channel === "EMAIL" && (
+                <>
+                    <select className={selectClass} value={s.emailTemplateKind ?? ""} disabled={ro} onChange={(e) => p.onChange({ emailTemplateKind: e.target.value || null })}>
+                        <option value="">Pick an email template</option>
+                        {data.emailTemplates.map((t) => (
+                            <option key={t.kind} value={t.kind}>
+                                {t.name}
+                                {t.enabled ? "" : " (switched off)"}
+                            </option>
+                        ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                        {email ? `Subject: ${email.subject}. ` : ""}Words are edited on the email templates page.
+                        {p.ruleKey === "ABANDONED_CART" && " The cart's items, total and link fill in by themselves."} Only customers with a verified email get it.
+                    </p>
+                </>
+            )}
+
+            {s.channel === "PUSH" && (
+                <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1">
+                            <Label>Title</Label>
+                            <Input value={s.title} disabled={ro} maxLength={120} onChange={(e) => p.onChange({ title: e.target.value })} />
+                        </div>
                         <div className="space-y-1">
                             <Label>Coupon (optional)</Label>
-                            <select className={selectClass} value={form.couponId ?? ""} disabled={ro} onChange={(e) => set("couponId", e.target.value ? Number(e.target.value) : null)}>
+                            <select className={selectClass} value={s.couponId ?? ""} disabled={ro} onChange={(e) => p.onChange({ couponId: e.target.value ? Number(e.target.value) : null })}>
                                 <option value="">No coupon</option>
                                 {data.coupons.map((c) => (
                                     <option key={c.id} value={c.id}>
@@ -164,64 +351,44 @@ function RuleCard({ rule, data, onSaved }: { rule: AutomationRule; data: Data; o
                                 ))}
                             </select>
                         </div>
-                    )
-                )}
-            </div>
-
-            {form.channel === "WHATSAPP" ? (
-                <p className="whitespace-pre-wrap rounded-md bg-muted p-2 text-xs">
-                    {data.templates.find((t) => t.kind === form.waTemplateKind)?.body ??
-                        (data.templates.length ? "Pick a template to see its words." : "No approved WhatsApp marketing template yet — make one under WhatsApp templates.")}
-                </p>
-            ) : (
-                <>
-                    <div className="space-y-1">
-                        <Label>Title</Label>
-                        <Input value={form.title} disabled={ro} maxLength={120} onChange={(e) => set("title", e.target.value)} />
                     </div>
                     <div className="space-y-1">
                         <Label>Message</Label>
-                        <Textarea value={form.body} disabled={ro} rows={3} maxLength={1000} onChange={(e) => set("body", e.target.value)} />
+                        <Textarea value={s.body} disabled={ro} rows={2} maxLength={1000} onChange={(e) => p.onChange({ body: e.target.value })} />
                     </div>
                     <div className="space-y-1">
                         <Label>{info.urlLabel}</Label>
-                        <Input value={form.url ?? ""} disabled={ro} maxLength={500} placeholder={rule.key === "REVIEW_REQUEST" ? "https://g.page/r/…/review" : "/shop"} onChange={(e) => set("url", e.target.value || null)} />
+                        <Input
+                            value={s.url ?? ""}
+                            disabled={ro}
+                            maxLength={500}
+                            placeholder={p.ruleKey === "REVIEW_REQUEST" ? "https://g.page/r/…/review" : "/shop"}
+                            onChange={(e) => p.onChange({ url: e.target.value || null })}
+                        />
                     </div>
                 </>
             )}
 
             <div className="rounded-md border border-dashed p-2 text-xs">
-                <div className="font-medium">Who gets it now (dry run — nothing is sent)</div>
+                <div className="font-medium">Who gets this step now (dry run — nothing is sent)</div>
                 {preview ? (
                     <>
                         <div>
-                            {preview.willSend} would get it · {preview.matched} matched · {preview.alreadySent} already got it · {preview.optedOut} opted out · {preview.capped} weekly cap ·{" "}
-                            {preview.unreachable} {form.channel === "WHATSAPP" ? "no phone" : "not on the app"}
+                            {preview.willSend} would get it · {preview.matched} due · {preview.alreadySent} already got it · {preview.optedOut} opted out · {preview.capped} weekly cap ·{" "}
+                            {preview.unreachable} {s.channel === "WHATSAPP" ? "no phone" : s.channel === "EMAIL" ? "no verified email" : "not on the app"}
                         </div>
                         {preview.sample.length > 0 && <div className="text-muted-foreground">e.g. {preview.sample.join(", ")}</div>}
                         {preview.blocked && <div className="text-amber-600">Not sending: {preview.blocked}</div>}
                     </>
                 ) : (
-                    <div>—</div>
+                    <div className="text-muted-foreground">Save to see who it would reach.</div>
                 )}
                 {stats && (
                     <div className="text-muted-foreground">
                         Last 30 days: {stats.sent} sent{stats.failed ? `, ${stats.failed} failed` : ""}
                     </div>
                 )}
-                {dirty && <div className="text-muted-foreground">The dry run uses the saved rule — save to see your changes counted.</div>}
             </div>
-
-            {data.canEdit && (
-                <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" disabled={!dirty || busy} onClick={() => setForm(rule)}>
-                        Undo
-                    </Button>
-                    <Button size="sm" disabled={!dirty || busy} onClick={() => save(form)}>
-                        Save
-                    </Button>
-                </div>
-            )}
         </div>
     );
 }

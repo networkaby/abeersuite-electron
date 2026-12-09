@@ -1,58 +1,121 @@
 // Campaigns → Automations — the rules, shared by the page and the server.
 // Sending and the safety checks live in automationServer.ts.
 
-export const AUTOMATION_KEYS = ["REVIEW_REQUEST", "WELCOME", "WIN_BACK"] as const;
+export const AUTOMATION_KEYS = ["REVIEW_REQUEST", "WELCOME", "WIN_BACK", "ABANDONED_CART"] as const;
 export type AutomationKey = (typeof AUTOMATION_KEYS)[number];
-export type AutomationChannel = "PUSH" | "WHATSAPP";
+export type AutomationChannel = "PUSH" | "WHATSAPP" | "EMAIL";
+export const AUTOMATION_CHANNELS: { value: AutomationChannel; label: string }[] = [
+    { value: "PUSH", label: "App notification" },
+    { value: "WHATSAPP", label: "WhatsApp (approved template)" },
+    { value: "EMAIL", label: "Email (template)" },
+];
+
+/** Most steps one rule may have. */
+export const AUTOMATION_MAX_STEPS = 5;
 
 /** PushMessage.refType / Message.billKind of an automatic message; ref = the rule key. */
 export const AUTOMATION_REF = "AUTOMATION";
 
-export type AutomationRule = {
-    key: AutomationKey;
-    enabled: boolean;
+/** One message of a rule. `id` null = new, not saved yet. */
+export type AutomationStep = {
+    id: number | null;
+    afterHours: number;
     channel: AutomationChannel;
     title: string;
     body: string;
     url: string | null;
     couponId: number | null;
     waTemplateKind: string | null;
+    emailTemplateKind: string | null;
+};
+
+export type AutomationRule = {
+    key: AutomationKey;
+    enabled: boolean;
+    steps: AutomationStep[];
     updatedAt: string | null;
 };
 
-/** What the page shows about each rule — its name, when it fires and the words it starts with. */
-export const AUTOMATION_INFO: Record<AutomationKey, { name: string; when: string; urlLabel: string; coupon: boolean; defaults: Pick<AutomationRule, "title" | "body" | "url"> }> = {
+type Info = {
+    name: string;
+    /** When the event happens — the clock every step's "after" counts from. */
+    when: string;
+    from: string;
+    urlLabel: string;
+    defaults: Omit<AutomationStep, "id">[];
+};
+
+const step = (afterHours: number, title: string, body: string, url: string | null, channel: AutomationChannel = "PUSH"): Omit<AutomationStep, "id"> => ({
+    afterHours,
+    channel,
+    title,
+    body,
+    url,
+    couponId: null,
+    waTemplateKind: null,
+    emailTemplateKind: channel === "EMAIL" ? "CART_ABANDONED" : null,
+});
+
+/** What the page shows about each rule, and the steps a never-saved rule starts with. */
+export const AUTOMATION_INFO: Record<AutomationKey, Info> = {
     REVIEW_REQUEST: {
         name: "Google review request",
-        when: "The day after a sale. Once in 90 days per customer.",
+        when: "After a sale. Once in 90 days per customer.",
+        from: "the bill date (start of that day)",
         urlLabel: "Google review link (opens when the customer taps)",
-        coupon: false,
-        defaults: { title: "How was your visit?", body: "Thank you for shopping with us. A short Google review helps us a lot.", url: null },
+        defaults: [step(24, "How was your visit?", "Thank you for shopping with us. A short Google review helps us a lot.", null)],
     },
     WELCOME: {
         name: "Welcome",
         when: "After a customer's first ever bill. Once per customer.",
+        from: "the first bill date",
         urlLabel: "Page it opens",
-        coupon: true,
-        defaults: { title: "Welcome!", body: "Thank you for your first purchase with us. See our latest offers in the app.", url: "/shop" },
+        defaults: [step(0, "Welcome!", "Thank you for your first purchase with us. See our latest offers in the app.", "/shop")],
     },
     WIN_BACK: {
         name: "Win back",
         when: "No bill for 90 days (last bill 90–120 days ago). Once per gap.",
+        from: "the day the customer reaches 90 days without a bill",
         urlLabel: "Page it opens",
-        coupon: true,
-        defaults: { title: "We miss you", body: "It has been a while. Come back and see what is new.", url: "/shop" },
+        defaults: [step(0, "We miss you", "It has been a while. Come back and see what is new.", "/shop")],
+    },
+    ABANDONED_CART: {
+        name: "Abandoned cart",
+        when: "A signed-in customer leaves items in the shop / app cart. Stops when the cart is ordered or emptied; a changed cart starts again. Carts older than 7 days are left alone.",
+        from: "the last change to the cart",
+        urlLabel: "Page it opens",
+        defaults: [
+            step(2, "Your cart is waiting", "You left something in your cart. Tap to finish your order.", "/shop/cart"),
+            step(24, "", "", null, "EMAIL"),
+        ],
     },
 };
 
+/** The rules not built yet — shown as tabs marked Coming soon. */
+export const AUTOMATION_PLANNED = [
+    { name: "Birthday coupon", when: "On the day · needs customers' birthdays" },
+    { name: "Service / warranty due", when: "From the warranty end date" },
+    { name: "Festival greeting", when: "Indian festival calendar — use a scheduled campaign for now" },
+];
+
 export const isAutomationKey = (k: string): k is AutomationKey => (AUTOMATION_KEYS as readonly string[]).includes(k);
 
-/** Who a rule would message right now — the dry run on the page and the job's own list. */
+/** "2 hours", "1 day", "3 days 4 hours" — a step's wait in words. */
+export function afterLabel(hours: number): string {
+    if (hours <= 0) return "Right away";
+    const d = Math.floor(hours / 24);
+    const h = hours % 24;
+    const part = (n: number, w: string) => (n ? `${n} ${w}${n === 1 ? "" : "s"}` : "");
+    return [part(d, "day"), part(h, "hour")].filter(Boolean).join(" ") + " after";
+}
+
+/** Who one step would message right now — the dry run on the page and the job's own list. */
 export type AutomationPreview = {
     key: AutomationKey;
-    /** Customers the event picked (before the checks below). */
+    stepId: number | null;
+    /** Events whose time for this step has come (before the checks below). */
     matched: number;
-    /** Left out: already got it, opted out, weekly cap, no app / no phone. */
+    /** Left out: already got it, opted out, weekly cap, can't be reached on the channel. */
     alreadySent: number;
     optedOut: number;
     capped: number;
