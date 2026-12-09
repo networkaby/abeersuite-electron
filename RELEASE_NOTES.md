@@ -1,28 +1,36 @@
-# v1.18.4
+# v1.19.0
 
-Every counter must install this update. It fixes prices and bill printing at the POS, and it removes the old unused Social network from the database — so please let the counters update first; the office site switches over after that.
+Every counter should install this update. It adds a customer birthday field to the shared customer records, so a counter must take this version before the office site is updated — until it does, its sync pauses.
 
-## POS billing
-- Items added from the **suggestions drawer** now ring up at their barcode price (and the customer-group price), the same as a scanned item. Before, they could start at the lowest price.
-- Products that were never labelled now show the same price at the POS, on the shop and on the label.
+## Customers and birthdays
 
-## Bill printing
-- **Reprinting a POS bill** on the thermal printer (from Sales Register, Day Book, an edited sale or "Already saved") now prints the proper POS slip, not the office Sale layout.
-- A fresh POS sale now prints from the saved bill, so the first print and every reprint look the same.
-- The payment line on a bill now says the method — **Cash, UPI, Card** — instead of the ledger name.
+- A customer's birthday can now be saved on the contact page, and customers can add it themselves in My Profile, with an invitation for a birthday surprise.
 
-## Calls & tickets
-- Making a new Help ticket or Deal from the **call popup** now asks for a short subject (1–2 words). Your call note goes into the ticket's notes only and stays private — it is no longer used as the title the customer sees on WhatsApp.
+## Marketing (Campaigns)
 
-## Customers — website portal & shop app
-- New **Chat with us**: customers can message the shop from the portal and the shop app. Their messages land in **CRM → Messages** beside WhatsApp with an **App** badge, and staff can reply through the app (free, as a phone notification) or on WhatsApp.
-- **My Orders** on the portal is now called **My Online Orders**.
-- **My Wallet** shows only while the loyalty programme is on.
-- The shop app shows My Bills' Ledger / Outstanding, the balance and Pay by UPI again.
+- **Automations** — messages that go out by themselves: Google review request after a purchase, Welcome, Win back, Abandoned cart, Service / warranty due, Festival greeting and Birthday coupon. A rule can have several steps (app notification, WhatsApp or email), can be limited to an audience, and shows a preview of each message.
+- **Newsletter** — email customers with product cards, a test send, scheduling, a daily limit and an unsubscribe link.
+- **WhatsApp Broadcast** — its own page for approved marketing templates, with the cost shown before Send, and can be scheduled.
+- **App Notifications** (was Broadcast) — can go to a saved audience; app and browser notifications are counted separately.
+- **Audiences** (was Segments) — ready-made customer groups by spending, last visit and reach, a richer filter (buying, service tickets, chats, words a customer mentioned), and staff can save their own segments.
+- **Consent** — a customer can stop offers on any channel, and staff can stop a customer too.
+- **Posts** — Compose now holds Queue, Drafts and Sent; a sent post can be deleted from Facebook, Instagram, Google and the blog; the company blog is a post channel. Queue & Calendar is now Social Media Calendar.
+- **Product Feeds** — Microsoft (Bing) and Pinterest cards added.
 
-## Removed
-- Our own **Social network** (walls, likes, comments, customer friend requests and the Social profile) is gone from the office, the portal and the shop app. It was not being used; posting to Facebook, Instagram, Google and WhatsApp (Campaigns) is not affected.
-- Staff activity timeline no longer shows the two fake "1 Jan 1970" login/logout rows.
+## Customer app and portal
 
-## Staff phone app
-- Sharing a post to **WhatsApp** now sends every photo, not just the first (needs staff app 2.3.2 from Play).
+- New home screen with a welcome banner, coloured tiles and a Need help card; customer title and My Status screen.
+- Google Analytics now tells app visits apart from website visits.
+
+## Office
+
+- **Scheduled** moved to Administration and shows every timed job, what it is waiting to send and when it runs next.
+- **Quick replies** in customer chats — type "/" as in WhatsApp.
+- Due Reminders moved to CRM (the old link still works).
+- Pricing Strategy filters show the full group / collection tree; product list columns no longer overlap.
+- Bank reconciliation: "Lock upto" and "Reconciled upto" now go to the right date.
+
+## Counter
+
+- Spelling suggestions and a right-click menu in the desktop app.
+- Receiving money from a party shows the UPI pay QR on the customer display.
