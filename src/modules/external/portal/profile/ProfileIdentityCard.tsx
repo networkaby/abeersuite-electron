@@ -123,7 +123,7 @@ export default function ProfileIdentityCard({ profile }: { profile: PortalProfil
                                     <Input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoFocus />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="profile-birthday">Your birthday (optional — for a birthday treat)</Label>
+                                    <Label htmlFor="profile-birthday">Your birthday 🎂 — tell us and get a special birthday surprise (optional)</Label>
                                     <BirthdayInput id="profile-birthday" value={birthday} onChange={setBirthday} />
                                 </div>
                                 <div className="flex gap-2">
@@ -139,10 +139,14 @@ export default function ProfileIdentityCard({ profile }: { profile: PortalProfil
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="min-w-0">
                                     <h2 className="truncate text-xl font-semibold tracking-tight">{profile.name}</h2>
-                                    {profile.birthday && (
+                                    {profile.birthday ? (
                                         <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
                                             <Cake className="size-3.5" /> {birthdayLabel(profile.birthday)}
                                         </p>
+                                    ) : (
+                                        <button type="button" onClick={() => setEditing(true)} className="mt-0.5 flex items-center gap-1.5 text-sm text-primary hover:underline">
+                                            <Cake className="size-3.5" /> Add your birthday for a special birthday surprise
+                                        </button>
                                     )}
                                     <Link href={addressesHref} className="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground hover:underline">
                                         <MapPin className="mt-0.5 size-3.5 shrink-0" />
