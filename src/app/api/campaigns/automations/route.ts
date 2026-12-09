@@ -79,7 +79,7 @@ export async function GET() {
         ]);
         const emailTemplates = emailAll
             .filter((t) => isMarketingKind(t.kind))
-            .map((t) => ({ kind: t.kind, name: emailKindLabel(t.kind, t.name), enabled: t.enabled, subject: t.draft.subject }));
+            .map((t) => ({ kind: t.kind, name: emailKindLabel(t.kind, t.name), enabled: t.enabled, subject: t.draft.subject, body: t.draft.body }));
         const templates = waReady ? (await marketingTemplates()).map((t) => ({ kind: t.kind, name: t.name, body: t.body })) : [];
         return NextResponse.json({
             rules,
