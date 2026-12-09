@@ -35,12 +35,20 @@ const selectClass = "h-9 w-full rounded-md border bg-background px-3 text-sm";
  */
 export default function CampaignsAutomations() {
     const [data, setData] = useState<Data | null>(null);
+    const [failed, setFailed] = useState<string | null>(null);
 
     const load = useCallback(() => {
         axios
             .get<Data>("/api/campaigns/automations")
-            .then((r) => setData(r.data))
-            .catch((e) => toast.error(extractApiError(e, "Failed to load automations")));
+            .then((r) => {
+                setData(r.data);
+                setFailed(null);
+            })
+            .catch((e) => {
+                const msg = extractApiError(e, "Failed to load automations");
+                setFailed(msg);
+                toast.error(msg);
+            });
     }, []);
     useEffect(load, [load]);
     useRealtimeTopics(["settings"], load);
@@ -55,7 +63,16 @@ export default function CampaignsAutomations() {
                 </p>
             )}
             {!data ? (
-                <p className="text-sm text-muted-foreground">Loading…</p>
+                failed ? (
+                    <div className="flex items-center gap-3 text-sm text-destructive">
+                        {failed}
+                        <Button variant="outline" size="sm" onClick={load}>
+                            Try again
+                        </Button>
+                    </div>
+                ) : (
+                    <p className="text-sm text-muted-foreground">Loading…</p>
+                )
             ) : (
                 <div className="grid gap-4 lg:grid-cols-2">
                     {data.rules.map((r) => (
