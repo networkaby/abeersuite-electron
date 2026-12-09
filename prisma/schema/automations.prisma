@@ -8,10 +8,15 @@
 // No FK to Coupon / Person on purpose — a deleted coupon or customer just skips.
 
 /// One rule, keyed by its code name ("REVIEW_REQUEST" | "WELCOME" | "WIN_BACK"
-/// | "ABANDONED_CART"). Rows are made the first time a rule is saved.
+/// | "ABANDONED_CART" | "WARRANTY_DUE" | "FESTIVAL"). Rows are made the first
+/// time a rule is saved. `audienceId` a saved Audience (CustomerFilter id, no
+/// FK) the rule is narrowed to; null = everyone. `festivalsJson` FESTIVAL only:
+/// [{ name, date: "YYYY-MM-DD" }] staff type in each year.
 model CampaignAutomation {
-  key         String   @id
-  enabled     Boolean  @default(false)
+  key           String   @id
+  enabled       Boolean  @default(false)
+  audienceId    Int?
+  festivalsJson Json     @default("[]")
   updatedById Int?
   updatedAt   DateTime @updatedAt
 }

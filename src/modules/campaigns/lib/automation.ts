@@ -1,7 +1,7 @@
 // Campaigns → Automations — the rules, shared by the page and the server.
 // Sending and the safety checks live in automationServer.ts.
 
-export const AUTOMATION_KEYS = ["REVIEW_REQUEST", "WELCOME", "WIN_BACK", "ABANDONED_CART"] as const;
+export const AUTOMATION_KEYS = ["REVIEW_REQUEST", "WELCOME", "WIN_BACK", "ABANDONED_CART", "WARRANTY_DUE", "FESTIVAL"] as const;
 export type AutomationKey = (typeof AUTOMATION_KEYS)[number];
 export type AutomationChannel = "PUSH" | "WHATSAPP" | "EMAIL";
 export const AUTOMATION_CHANNELS: { value: AutomationChannel; label: string }[] = [
@@ -29,15 +29,23 @@ export type AutomationStep = {
     emailTemplateKind: string | null;
 };
 
+/** FESTIVAL only: a festival and its date ("YYYY-MM-DD", India). */
+export type Festival = { name: string; date: string };
+
 export type AutomationRule = {
     key: AutomationKey;
     enabled: boolean;
+    /** A saved Audience the rule is narrowed to; null = everyone. */
+    audienceId: number | null;
+    festivals: Festival[];
     steps: AutomationStep[];
     updatedAt: string | null;
 };
 
 type Info = {
     name: string;
+    /** Steps may go BEFORE the event (a warranty's end), stored as negative hours. */
+    before?: boolean;
     /** When the event happens — the clock every step's "after" counts from. */
     when: string;
     from: string;
@@ -89,24 +97,36 @@ export const AUTOMATION_INFO: Record<AutomationKey, Info> = {
             step(24, "", "", null, "EMAIL"),
         ],
     },
+    WARRANTY_DUE: {
+        name: "Service / warranty due",
+        when: "A product a customer bought from us nears the end of its warranty (bill date + warranty days). Once per item. Write {item} for the product's name.",
+        from: "the warranty's last day",
+        before: true,
+        urlLabel: "Page it opens",
+        defaults: [step(-7 * 24, "Warranty ending soon", "The warranty on your {item} ends in a week. Visit us for a free check-up before it ends.", "/shop")],
+    },
+    FESTIVAL: {
+        name: "Festival greeting",
+        when: "On each festival in the list below, to every customer (or the picked audience). Once per customer per festival. Write {festival} for its name.",
+        from: "the festival day (start of the day)",
+        urlLabel: "Page it opens",
+        defaults: [step(10, "Happy {festival}!", "Warm wishes on {festival} from all of us.", "/shop")],
+    },
 };
 
 /** The rules not built yet — shown as tabs marked Coming soon. */
-export const AUTOMATION_PLANNED = [
-    { name: "Birthday coupon", when: "On the day · needs customers' birthdays" },
-    { name: "Service / warranty due", when: "From the warranty end date" },
-    { name: "Festival greeting", when: "Indian festival calendar — use a scheduled campaign for now" },
-];
+export const AUTOMATION_PLANNED = [{ name: "Birthday coupon", when: "On the day · needs a birthday field on customers first" }];
 
 export const isAutomationKey = (k: string): k is AutomationKey => (AUTOMATION_KEYS as readonly string[]).includes(k);
 
 /** "2 hours", "1 day", "3 days 4 hours" — a step's wait in words. */
 export function afterLabel(hours: number): string {
-    if (hours <= 0) return "Right away";
-    const d = Math.floor(hours / 24);
-    const h = hours % 24;
+    if (hours === 0) return "Right away";
+    const abs = Math.abs(hours);
+    const d = Math.floor(abs / 24);
+    const h = abs % 24;
     const part = (n: number, w: string) => (n ? `${n} ${w}${n === 1 ? "" : "s"}` : "");
-    return [part(d, "day"), part(h, "hour")].filter(Boolean).join(" ") + " after";
+    return [part(d, "day"), part(h, "hour")].filter(Boolean).join(" ") + (hours < 0 ? " before" : " after");
 }
 
 /** Who one step would message right now — the dry run on the page and the job's own list. */

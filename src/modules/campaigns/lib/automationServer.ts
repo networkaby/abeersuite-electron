@@ -23,6 +23,9 @@ import { sendTemplatedEmail } from "@/shared/lib/email/notifyEmail";
 import { cartValues, type CartLine } from "@/shared/lib/email/emailReminders";
 import { campaignBody } from "./campaign";
 import { salesWhere } from "./audienceSources";
+import { EMPTY_RULES } from "./audience";
+import { resolveAudience, resolveRules } from "./audienceServer";
+import { CUSTOMER_SALE_VOUCHER_TYPES } from "@/shared/lib/constants/accounting";
 import { marketingTemplates } from "./waBroadcastServer";
 import {
     AUTOMATION_INFO,
@@ -32,6 +35,7 @@ import {
     type AutomationPreview,
     type AutomationRule,
     type AutomationStep,
+    type Festival,
 } from "./automation";
 
 // Campaigns → Automations: what each rule picks, the safety checks, and the
@@ -83,24 +87,34 @@ export async function listAutomationRules(): Promise<AutomationRule[]> {
     ]);
     return AUTOMATION_KEYS.map((key) => {
         const r = rows.find((x) => x.key === key);
-        if (!r) return { key, enabled: false, steps: AUTOMATION_INFO[key].defaults.map((s) => ({ ...s, id: null })), updatedAt: null };
+        if (!r) return { key, enabled: false, audienceId: null, festivals: [], steps: AUTOMATION_INFO[key].defaults.map((s) => ({ ...s, id: null })), updatedAt: null };
         return {
             key,
             enabled: r.enabled,
+            audienceId: r.audienceId,
+            festivals: parseFestivals(r.festivalsJson),
             steps: steps.filter((s) => s.key === key).map(({ key: _k, ...s }) => ({ ...s, channel: asChannel(s.channel) })),
             updatedAt: r.updatedAt.toISOString(),
         };
     });
 }
 
+function parseFestivals(v: unknown): Festival[] {
+    if (!Array.isArray(v)) return [];
+    return v.flatMap((f) =>
+        f && typeof f.name === "string" && typeof f.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(f.date) ? [{ name: f.name, date: f.date }] : [],
+    );
+}
+
 /** Save a rule and its steps in one go. Steps keep their ids (the sent-log points at them); missing ones are removed. */
-export async function saveAutomationRule(rule: { key: AutomationKey; enabled: boolean; steps: AutomationStep[] }, userId: number): Promise<void> {
+export async function saveAutomationRule(
+    rule: { key: AutomationKey; enabled: boolean; audienceId: number | null; festivals: Festival[]; steps: AutomationStep[] },
+    userId: number,
+): Promise<void> {
+    const festivals = [...rule.festivals].sort((a, b) => a.date.localeCompare(b.date));
     await prisma.$transaction(async (tx) => {
-        await tx.campaignAutomation.upsert({
-            where: { key: rule.key },
-            create: { key: rule.key, enabled: rule.enabled, updatedById: userId },
-            update: { enabled: rule.enabled, updatedById: userId },
-        });
+        const row = { enabled: rule.enabled, audienceId: rule.audienceId, festivalsJson: festivals, updatedById: userId };
+        await tx.campaignAutomation.upsert({ where: { key: rule.key }, create: { key: rule.key, ...row }, update: row });
         const keep = rule.steps.flatMap((s) => (s.id ? [s.id] : []));
         await tx.campaignAutomationStep.deleteMany({ where: { key: rule.key, id: { notIn: keep } } });
         for (const [i, s] of rule.steps.entries()) {
@@ -122,7 +136,7 @@ export async function saveAutomationRule(rule: { key: AutomationKey; enabled: bo
 }
 
 /** One event: who, which (the sent-log's eventRef), when it happened. `cart` for the cart email's words. */
-type Event = { personId: number; eventRef: string; at: Date; cart?: CartLine[] };
+type Event = { personId: number; eventRef: string; at: Date; cart?: CartLine[]; item?: string; festival?: string };
 
 /** Posted customer sales dated from `from` up to (not on) `to`. */
 function salesBetween(from: Date, to: Date | null) {
@@ -130,9 +144,12 @@ function salesBetween(from: Date, to: Date | null) {
     return { ...w, universalVoucher: { ...(w.universalVoucher as object), date: { gte: from, ...(to ? { lt: to } : {}) } } };
 }
 
-/** The events of a rule from `since` on, one per customer (the newest). */
-async function events(key: AutomationKey, now: Date, since: Date): Promise<Event[]> {
+/** The events of a rule that happened (or, for a warranty's end, will happen) between `since` and `until`. */
+async function events(rule: AutomationRule, now: Date, since: Date, until: Date): Promise<Event[]> {
+    const key = rule.key;
     const today = istToday(now);
+    if (key === "WARRANTY_DUE") return warrantyEvents(since, until);
+    if (key === "FESTIVAL") return festivalEvents(rule, since, until);
     if (key === "REVIEW_REQUEST") {
         const rows = await prisma.voucherDetail.findMany({
             where: salesBetween(istToday(since), null),
@@ -186,6 +203,53 @@ async function events(key: AutomationKey, now: Date, since: Date): Promise<Event
     return carts.map((c) => ({ personId: c.personId, eventRef: `cart:${c.id}:${c.updatedAt.getTime()}`, at: c.updatedAt, cart: c.lines as CartLine[] }));
 }
 
+/**
+ * WARRANTY_DUE: sale lines with a warranty term whose last day (bill date +
+ * term days) falls between `since` and `until`. One event per line, so two
+ * items bought together each get their own message.
+ */
+async function warrantyEvents(since: Date, until: Date): Promise<Event[]> {
+    const longest = (await prisma.invWarrantyTerm.aggregate({ _max: { durationDays: true } }))._max.durationDays ?? 0;
+    if (longest <= 0) return [];
+    const lines = await prisma.voucherInventoryLine.findMany({
+        where: {
+            warrantyTerm: { durationDays: { gt: 0 } },
+            universalVoucher: {
+                status: "POSTED",
+                type: { in: [...CUSTOMER_SALE_VOUCHER_TYPES] },
+                date: { gte: new Date(since.getTime() - longest * DAY - DAY), lte: until },
+                voucherDetail: { partyType: "customer", partyId: { not: null } },
+            },
+        },
+        select: {
+            id: true,
+            product: { select: { name: true, shopSubheading: true } },
+            warrantyTerm: { select: { durationDays: true } },
+            universalVoucher: { select: { date: true, voucherDetail: { select: { partyId: true } } } },
+        },
+    });
+    const out: Event[] = [];
+    for (const l of lines) {
+        const pid = l.universalVoucher.voucherDetail?.partyId;
+        if (pid == null) continue;
+        const at = new Date(istDayStart(l.universalVoucher.date).getTime() + (l.warrantyTerm?.durationDays ?? 0) * DAY);
+        if (at < since || at > until) continue;
+        out.push({ personId: pid, eventRef: `wline:${l.id}`, at, item: l.product.shopSubheading?.trim() || l.product.name });
+    }
+    return out;
+}
+
+/** FESTIVAL: every customer (or the rule's audience) on each listed festival day between `since` and `until`. */
+async function festivalEvents(rule: AutomationRule, since: Date, until: Date): Promise<Event[]> {
+    const days = rule.festivals
+        .map((f) => ({ ...f, at: istDayStart(new Date(`${f.date}T00:00:00Z`)) }))
+        .filter((f) => f.at >= new Date(since.getTime() - DAY) && f.at <= until);
+    if (!days.length) return [];
+    // The audience narrows later (planRule); without one, every customer.
+    const people = rule.audienceId ? await resolveAudience(rule.audienceId).catch(() => [] as number[]) : await resolveRules(EMPTY_RULES);
+    return days.flatMap((f) => people.map((personId) => ({ personId, eventRef: `fest:${f.date}`, at: f.at, festival: f.name })));
+}
+
 function oneEach(list: Event[]): Event[] {
     const seen = new Set<number>();
     return list.filter((e) => (seen.has(e.personId) ? false : (seen.add(e.personId), true)));
@@ -229,9 +293,16 @@ function blockedReason(rule: AutomationRule, step: AutomationStep, ctx: Ctx): st
 async function planRule(rule: AutomationRule, ctx: Ctx): Promise<StepPlan[]> {
     const { now } = ctx;
     if (!rule.steps.length) return [];
-    const longest = Math.max(...rule.steps.map((s) => s.afterHours));
+    const longest = Math.max(0, ...rule.steps.map((s) => s.afterHours));
+    const earliest = Math.min(0, ...rule.steps.map((s) => s.afterHours));
     const since = new Date(now.getTime() - longest * HOUR - AUTOMATION_LOOKBACK_DAYS * DAY);
-    const evs = await events(rule.key, now, since);
+    const until = new Date(now.getTime() - earliest * HOUR);
+    let evs = await events(rule, now, since, until);
+    if (rule.audienceId) {
+        // A saved audience narrows any rule; one deleted since → nobody, never everyone.
+        const only = new Set(await resolveAudience(rule.audienceId).catch(() => [] as number[]));
+        evs = evs.filter((e) => only.has(e.personId));
+    }
     const ids = [...new Set(evs.map((e) => e.personId))];
 
     const [done, people, optOuts, emailOut, pushers] = await Promise.all([
@@ -358,6 +429,13 @@ export async function runAutomations(now = new Date()): Promise<Record<string, n
     return out;
 }
 
+/** {customer}, {item} (warranty) and {festival} in a notification's words. */
+const fillWords = (text: string, t: Target) =>
+    text
+        .replaceAll("{customer}", t.name.trim() || "Customer")
+        .replaceAll("{item}", t.item ?? "product")
+        .replaceAll("{festival}", t.festival ?? "the festival");
+
 async function sendStep(key: AutomationKey, step: AutomationStep, targets: Target[]): Promise<number> {
     if (!targets.length || step.id == null) return 0;
     const coupon = step.couponId ? await prisma.coupon.findFirst({ where: { id: step.couponId, isActive: true }, select: { code: true } }) : null;
@@ -375,8 +453,8 @@ async function sendStep(key: AutomationKey, step: AutomationStep, targets: Targe
         try {
             if (step.channel === "PUSH") {
                 const r = await sendPushToPerson(t.personId, {
-                    title: step.title,
-                    body: campaignBody(step.body, coupon?.code ?? null),
+                    title: fillWords(step.title, t),
+                    body: campaignBody(fillWords(step.body, t), coupon?.code ?? null),
                     url: step.url || "/",
                     tag: `automation-${key}`,
                     refType: AUTOMATION_REF,

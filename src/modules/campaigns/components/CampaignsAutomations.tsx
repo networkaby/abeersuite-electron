@@ -24,6 +24,7 @@ import {
     type AutomationPreview,
     type AutomationRule,
     type AutomationStep,
+    type Festival,
 } from "@/modules/campaigns/lib/automation";
 import CampaignsHeader from "./CampaignsHeader";
 
@@ -34,6 +35,7 @@ type Data = {
     coupons: { id: number; code: string | null; name: string }[];
     templates: { kind: string; name: string; body: string }[];
     emailTemplates: { kind: string; name: string; enabled: boolean; subject: string }[];
+    audiences: { id: number; name: string }[];
     limits: { from: number; until: number; weeklyCap: number; runLimit: number };
     canEdit: boolean;
 };
@@ -174,7 +176,7 @@ function RulePanel({ rule, data, onSaved }: { rule: AutomationRule; data: Data; 
         }
         setBusy(true);
         try {
-            await axios.put("/api/campaigns/automations", { key: next.key, enabled: next.enabled, steps: next.steps });
+            await axios.put("/api/campaigns/automations", { key: next.key, enabled: next.enabled, audienceId: next.audienceId, festivals: next.festivals, steps: next.steps });
             toast.success(next.enabled ? `${info.name} is on` : `${info.name} saved`);
             onSaved();
         } catch (e) {
@@ -197,6 +199,27 @@ function RulePanel({ rule, data, onSaved }: { rule: AutomationRule; data: Data; 
                 </div>
                 <Switch checked={form.enabled} disabled={ro} onCheckedChange={(v) => save({ ...form, enabled: v })} />
             </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                    <Label>Who (optional)</Label>
+                    <select
+                        className={selectClass}
+                        value={form.audienceId ?? ""}
+                        disabled={ro}
+                        onChange={(e) => setForm((f) => ({ ...f, audienceId: e.target.value ? Number(e.target.value) : null }))}
+                    >
+                        <option value="">{rule.key === "FESTIVAL" ? "Every customer" : "Every customer the rule finds"}</option>
+                        {data.audiences.map((a) => (
+                            <option key={a.id} value={a.id}>
+                                Only audience: {a.name}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            </div>
+
+            {rule.key === "FESTIVAL" && <FestivalList list={form.festivals} ro={ro} onChange={(festivals) => setForm((f) => ({ ...f, festivals }))} />}
 
             {form.steps.map((s, i) => (
                 <StepCard
@@ -254,8 +277,11 @@ function StepCard(p: {
     const info = AUTOMATION_INFO[p.ruleKey];
     const preview = s.id != null ? data.preview.find((x) => x.key === p.ruleKey && x.stepId === s.id) : null;
     const stats = s.id != null ? data.stats[s.id] : undefined;
-    const days = Math.floor(s.afterHours / 24);
-    const hours = s.afterHours % 24;
+    const sign = s.afterHours < 0 ? -1 : 1;
+    const abs = Math.abs(s.afterHours);
+    const days = Math.floor(abs / 24);
+    const hours = abs % 24;
+    const setWait = (d: number, h: number, sg = sign) => p.onChange({ afterHours: sg * (d * 24 + h) });
     const email = data.emailTemplates.find((t) => t.kind === s.emailTemplateKind);
 
     return (
@@ -279,15 +305,24 @@ function StepCard(p: {
                 )}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className={`grid gap-3 ${info.before ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
                 <div className="space-y-1">
                     <Label>Wait (days)</Label>
-                    <NumericInput value={days} disabled={ro} min={0} max={120} onValueChange={(v) => p.onChange({ afterHours: (Number(v) || 0) * 24 + hours })} />
+                    <NumericInput value={days} disabled={ro} min={0} max={120} onValueChange={(v) => setWait(Number(v) || 0, hours)} />
                 </div>
                 <div className="space-y-1">
                     <Label>+ hours</Label>
-                    <NumericInput value={hours} disabled={ro} min={0} max={23} onValueChange={(v) => p.onChange({ afterHours: days * 24 + Math.min(23, Number(v) || 0) })} />
+                    <NumericInput value={hours} disabled={ro} min={0} max={23} onValueChange={(v) => setWait(days, Math.min(23, Number(v) || 0))} />
                 </div>
+                {info.before && (
+                    <div className="space-y-1">
+                        <Label>When</Label>
+                        <select className={selectClass} value={sign} disabled={ro} onChange={(e) => setWait(days, hours, Number(e.target.value))}>
+                            <option value={-1}>Before the end</option>
+                            <option value={1}>After the end</option>
+                        </select>
+                    </div>
+                )}
                 <div className="space-y-1">
                     <Label>Channel</Label>
                     <select className={selectClass} value={s.channel} disabled={ro} onChange={(e) => p.onChange({ channel: e.target.value as AutomationStep["channel"] })}>
@@ -391,6 +426,35 @@ function StepCard(p: {
                     </div>
                 )}
             </div>
+        </div>
+    );
+}
+
+/** Festival greeting's list: a name and an India date per festival, typed in each year. */
+function FestivalList({ list, ro, onChange }: { list: Festival[]; ro: boolean; onChange: (l: Festival[]) => void }) {
+    const set = (i: number, patch: Partial<Festival>) => onChange(list.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    return (
+        <div className="space-y-2 rounded-md border p-3">
+            <div className="text-sm font-medium">Festivals</div>
+            {!list.length && <p className="text-xs text-muted-foreground">No festivals yet — add the coming ones with their dates.</p>}
+            {list.map((f, i) => (
+                <div key={i} className="flex items-center gap-2">
+                    <Input className="flex-1" value={f.name} disabled={ro} maxLength={60} placeholder="Diwali" onChange={(e) => set(i, { name: e.target.value })} />
+                    <Input className="w-44" type="date" value={f.date} disabled={ro} onChange={(e) => set(i, { date: e.target.value })} />
+                    <span className="w-12 text-xs text-muted-foreground">{f.date && f.date < today ? "Past" : ""}</span>
+                    {!ro && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onChange(list.filter((_, j) => j !== i))} aria-label="Remove festival">
+                            <Trash2 className="h-4 w-4" />
+                        </Button>
+                    )}
+                </div>
+            ))}
+            {!ro && (
+                <Button variant="outline" size="sm" onClick={() => onChange([...list, { name: "", date: today }])}>
+                    <Plus className="mr-1 h-4 w-4" /> Add festival
+                </Button>
+            )}
         </div>
     );
 }

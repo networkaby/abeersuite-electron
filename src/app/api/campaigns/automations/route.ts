@@ -24,14 +24,14 @@ import { marketingTemplates } from "@/modules/campaigns/lib/waBroadcastServer";
  * GET — every rule, the dry run (who each would message now — reads only,
  *       sends nothing), the last 30 days' sent / failed, coupons and approved
  *       WhatsApp marketing templates and marketing email templates to pick, and whether this user may edit.
- * PUT {key, enabled, steps[]} — save one rule and its steps
+ * PUT {key, enabled, audienceId, festivals[], steps[]} — save one rule and its steps
  *       (`campaigns:automations:edit`); a step left out is removed. The communications job
  *       sends what is due.
  */
 
 const stepSchema = z.object({
     id: z.number().int().positive().nullable(),
-    afterHours: z.number().int().min(0).max(24 * 120),
+    afterHours: z.number().int().min(-24 * 120).max(24 * 400),
     channel: z.enum(["PUSH", "WHATSAPP", "EMAIL"]),
     title: z.string().trim().max(120),
     body: z.string().trim().max(1000),
@@ -44,6 +44,10 @@ const stepSchema = z.object({
 const putSchema = z.object({
     key: z.enum(AUTOMATION_KEYS),
     enabled: z.boolean(),
+    audienceId: z.number().int().positive().nullable(),
+    festivals: z
+        .array(z.object({ name: z.string().trim().min(1).max(60), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
+        .max(60),
     steps: z.array(stepSchema).max(AUTOMATION_MAX_STEPS),
 });
 
@@ -60,7 +64,7 @@ export async function GET() {
     if (response) return response;
     try {
         const now = new Date();
-        const [rules, preview, stats, coupons, waReady, emailAll] = await Promise.all([
+        const [rules, preview, stats, coupons, waReady, emailAll, audiences] = await Promise.all([
             listAutomationRules(),
             previewAutomations(now),
             automationStats(),
@@ -71,6 +75,7 @@ export async function GET() {
             }),
             isTemplateApiConfigured(),
             listEmailTemplates(),
+            prisma.customerFilter.findMany({ where: { kind: "AUDIENCE" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
         ]);
         const emailTemplates = emailAll
             .filter((t) => isMarketingKind(t.kind))
@@ -83,6 +88,7 @@ export async function GET() {
             coupons,
             templates,
             emailTemplates,
+            audiences,
             limits: { from: AUTOMATION_SEND_FROM_HOUR, until: AUTOMATION_SEND_UNTIL_HOUR, weeklyCap: AUTOMATION_WEEKLY_CAP, runLimit: AUTOMATION_RUN_LIMIT },
             canEdit: hasPermission(user!, PERMISSIONS.CAMPAIGNS_AUTOMATIONS_EDIT),
         });

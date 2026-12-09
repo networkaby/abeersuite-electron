@@ -978,6 +978,8 @@ ALTER TABLE "ai_key_usage" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT
 CREATE TABLE IF NOT EXISTS "CampaignAutomation" (
     "key" TEXT NOT NULL,
     "enabled" BOOLEAN NOT NULL DEFAULT false,
+    "audienceId" INTEGER,
+    "festivalsJson" JSONB NOT NULL DEFAULT '[]',
     "updatedById" INTEGER,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -985,6 +987,9 @@ CREATE TABLE IF NOT EXISTS "CampaignAutomation" (
 );
 ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "key" TEXT NOT NULL;
 ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "enabled" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "audienceId" INTEGER;
+ALTER TABLE "CampaignAutomation" ALTER COLUMN "audienceId" DROP NOT NULL;
+ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "festivalsJson" JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "updatedById" INTEGER;
 ALTER TABLE "CampaignAutomation" ALTER COLUMN "updatedById" DROP NOT NULL;
 ALTER TABLE "CampaignAutomation" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
