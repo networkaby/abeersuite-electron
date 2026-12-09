@@ -4,8 +4,10 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import axios from "axios";
+import { BirthdayInput, birthdayFromText, birthdayText } from "@/shared/components/BirthdayInput";
+import { birthdayLabel } from "@/shared/lib/person/birthday";
 import { toast } from "sonner";
-import { Camera, Check, MapPin, Pencil, Trash2, X } from "lucide-react";
+import { Camera, Check, MapPin, Pencil, Trash2, X, Cake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -28,11 +30,12 @@ export default function ProfileIdentityCard({ profile }: { profile: PortalProfil
     const [uploading, setUploading] = useState(false);
     const [editing, setEditing] = useState(false);
     const [name, setName] = useState(profile.name);
+    const [birthday, setBirthday] = useState(birthdayText(profile.birthday));
     // The app has its own copy of every portal screen.
     const addressesHref = usePathname().startsWith(APP) ? `${APP}/addresses` : "/portal/addresses";
     const [saving, setSaving] = useState(false);
 
-    async function patch(body: Partial<Pick<PortalProfile, "name" | "avatarUrl">>, okMessage: string) {
+    async function patch(body: Partial<Pick<PortalProfile, "name" | "avatarUrl" | "birthday">>, okMessage: string) {
         const before = profile;
         setProfile({ ...profile, ...body });
         try {
@@ -64,14 +67,17 @@ export default function ProfileIdentityCard({ profile }: { profile: PortalProfil
 
     async function saveDetails() {
         if (name.trim().length < 2) { toast.error("Enter your name"); return; }
+        const b = birthdayFromText(birthday);
+        if ((birthday.day || birthday.month) && !b) { toast.error("Pick both the day and the month of your birthday"); return; }
         setSaving(true);
-        const ok = await patch({ name: name.trim() }, "Details saved");
+        const ok = await patch({ name: name.trim(), birthday: b }, "Details saved");
         setSaving(false);
         if (ok) setEditing(false);
     }
 
     function cancelEdit() {
         setName(profile.name);
+        setBirthday(birthdayText(profile.birthday));
         setEditing(false);
     }
 
@@ -116,6 +122,10 @@ export default function ProfileIdentityCard({ profile }: { profile: PortalProfil
                                     <Label htmlFor="profile-name">Your name</Label>
                                     <Input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoFocus />
                                 </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="profile-birthday">Your birthday (optional — for a birthday treat)</Label>
+                                    <BirthdayInput id="profile-birthday" value={birthday} onChange={setBirthday} />
+                                </div>
                                 <div className="flex gap-2">
                                     <Button size="sm" onClick={() => void saveDetails()} disabled={saving}>
                                         <Check className="size-3.5" /> {saving ? "Saving…" : "Save"}
@@ -129,6 +139,11 @@ export default function ProfileIdentityCard({ profile }: { profile: PortalProfil
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="min-w-0">
                                     <h2 className="truncate text-xl font-semibold tracking-tight">{profile.name}</h2>
+                                    {profile.birthday && (
+                                        <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+                                            <Cake className="size-3.5" /> {birthdayLabel(profile.birthday)}
+                                        </p>
+                                    )}
                                     <Link href={addressesHref} className="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground hover:underline">
                                         <MapPin className="mt-0.5 size-3.5 shrink-0" />
                                         {profile.address ? (

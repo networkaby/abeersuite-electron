@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { birthdayColumns, birthdaySchema } from "@/shared/lib/person/birthday";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { handleApiError, validateRequest } from "@/shared/lib/api";
 import { requirePortalAccountContext } from "@/shared/lib/auth/portalAuthGuard";
@@ -7,7 +8,7 @@ import { loadPortalProfile } from "@/shared/lib/portal/portalProfile";
 
 /**
  * GET  /api/portal/me — the signed-in customer's own profile (see PortalProfile).
- * PATCH /api/portal/me — name / photo (addresses: /api/portal/addresses). The customer owns these now;
+ * PATCH /api/portal/me — name / photo / birthday (addresses: /api/portal/addresses). The customer owns these now;
  * staff can still change them from the office. A rename also renames the
  * personal Account, which is the name that prints on bills.
  */
@@ -16,6 +17,8 @@ const patchSchema = z.object({
     name: z.string().trim().min(2, "Enter your name").max(120).optional(),
     /** Cloudinary URL from /api/portal/upload-signature; empty string clears. */
     avatarUrl: z.string().trim().url("Enter a valid image URL").nullable().optional().or(z.literal("")),
+    /** Day + month, year optional; null clears it. */
+    birthday: birthdaySchema.optional(),
 });
 
 export async function GET() {
@@ -46,6 +49,7 @@ export async function PATCH(req: Request) {
                 data: {
                     ...(data.name !== undefined && { name: data.name }),
                     ...(data.avatarUrl !== undefined && { avatarUrl: data.avatarUrl || null }),
+                    ...(data.birthday !== undefined && birthdayColumns(data.birthday)),
                 },
             });
             if (data.name !== undefined) {

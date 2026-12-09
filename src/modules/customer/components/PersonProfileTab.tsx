@@ -2,6 +2,7 @@
 
 import type { ComponentProps } from "react";
 import PersonProfileEdit from "./PersonProfileEdit";
+import { birthdayOf } from "@/shared/lib/person/birthday";
 import AccountCreditLimitCard from "./AccountCreditLimitCard";
 import AccountOpeningBalanceCard from "./AccountOpeningBalanceCard";
 import AccountClassificationCard from "./AccountClassificationCard";
@@ -22,6 +23,9 @@ interface Props {
         id: number;
         accountId: number;
         creditLimit: string | null;
+        birthDay?: number | null;
+        birthMonth?: number | null;
+        birthYear?: number | null;
         accountGroupName?: string | null;
         customerGroupId?: number | null;
         openingBalance?: string | number | null;
@@ -70,6 +74,7 @@ export default function PersonProfileTab({
                     aliases: detail.aliases ?? [],
                     phones: detail.phones ?? [],
                     emails: detail.emails ?? [],
+                    birthday: birthdayOf({ birthDay: detail.birthDay ?? null, birthMonth: detail.birthMonth ?? null, birthYear: detail.birthYear ?? null }),
                 }}
                 onSaved={onSaved}
             />

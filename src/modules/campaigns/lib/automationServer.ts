@@ -26,6 +26,7 @@ import { salesWhere } from "./audienceSources";
 import { EMPTY_RULES } from "./audience";
 import { resolveAudience, resolveRules } from "./audienceServer";
 import { CUSTOMER_SALE_VOUCHER_TYPES } from "@/shared/lib/constants/accounting";
+import { birthdayIn } from "@/shared/lib/person/birthday";
 import { marketingTemplates } from "./waBroadcastServer";
 import {
     AUTOMATION_INFO,
@@ -150,6 +151,7 @@ async function events(rule: AutomationRule, now: Date, since: Date, until: Date)
     const today = istToday(now);
     if (key === "WARRANTY_DUE") return warrantyEvents(since, until);
     if (key === "FESTIVAL") return festivalEvents(rule, since, until);
+    if (key === "BIRTHDAY") return birthdayEvents(since, until);
     if (key === "REVIEW_REQUEST") {
         const rows = await prisma.voucherDetail.findMany({
             where: salesBetween(istToday(since), null),
@@ -235,6 +237,24 @@ async function warrantyEvents(since: Date, until: Date): Promise<Event[]> {
         const at = new Date(istDayStart(l.universalVoucher.date).getTime() + (l.warrantyTerm?.durationDays ?? 0) * DAY);
         if (at < since || at > until) continue;
         out.push({ personId: pid, eventRef: `wline:${l.id}`, at, item: l.product.shopSubheading?.trim() || l.product.name });
+    }
+    return out;
+}
+
+/** BIRTHDAY: customers whose birthday (this year's, or next / last year's near New Year) falls between `since` and `until`; once a year. */
+async function birthdayEvents(since: Date, until: Date): Promise<Event[]> {
+    const people = await prisma.person.findMany({
+        where: { isActive: true, birthMonth: { not: null }, birthDay: { not: null } },
+        select: { id: true, birthDay: true, birthMonth: true },
+    });
+    const years = [...new Set([since, until].map((d) => Number(d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 4))))];
+    const out: Event[] = [];
+    for (const p of people) {
+        for (const y of years) {
+            const b = birthdayIn({ day: p.birthDay!, month: p.birthMonth! }, y);
+            const at = istDayStart(new Date(Date.UTC(y, b.month - 1, b.day)));
+            if (at >= since && at <= until) out.push({ personId: p.id, eventRef: `bday:${y}`, at });
+        }
     }
     return out;
 }

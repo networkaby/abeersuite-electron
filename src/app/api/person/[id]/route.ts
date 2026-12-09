@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireAuth, requireAnyPermission } from "@/shared/lib/auth/permissions";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { z } from "zod";
+import { birthdayColumns, birthdaySchema } from "@/shared/lib/person/birthday";
 import { validateRequest } from "@/shared/lib/api";
 import { handleApiError } from "@/shared/lib/api";
 import { selectPrimaryPhone } from "@/shared/lib/prisma/fragments";
@@ -30,6 +31,8 @@ const updateSchema = z.object({
     isActive:          z.boolean().optional(),
     // The party's OWN bank account (how we pay them) — `null` clears it.
     bankJson:          partyBankSchema.nullable().optional(),
+    // Birthday (day + month, year optional) — `null` clears it.
+    birthday:          birthdaySchema.optional(),
 });
 
 export async function GET(
@@ -191,6 +194,7 @@ export async function PUT(
                     ...(body.customerGroupId !== undefined && { customerGroupId: body.customerGroupId }),
                     ...(body.isActive !== undefined && { isActive: body.isActive }),
                     ...(bankPatch ?? {}),
+                    ...(body.birthday !== undefined && birthdayColumns(body.birthday)),
                 },
             }),
             ...(body.name !== undefined

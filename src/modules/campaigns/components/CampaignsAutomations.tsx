@@ -439,8 +439,8 @@ function StepCard(p: {
                     <div className="space-y-1">
                         <Label>When</Label>
                         <select className={selectClass} value={sign} disabled={ro} onChange={(e) => setWait(days, hours, Number(e.target.value))}>
-                            <option value={-1}>Before the end</option>
-                            <option value={1}>After the end</option>
+                            <option value={-1}>Before</option>
+                            <option value={1}>After</option>
                         </select>
                     </div>
                 )}

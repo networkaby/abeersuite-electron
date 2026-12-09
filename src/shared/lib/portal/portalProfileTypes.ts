@@ -16,6 +16,8 @@ export type PortalContact = {
 };
 
 export type PortalProfile = {
+    /** Day + month, year optional; null = not told us. */
+    birthday: import("@/shared/lib/person/birthday").Birthday | null;
     id: number;
     name: string;
     address: string | null;

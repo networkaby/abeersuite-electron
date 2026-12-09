@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { normalizePortalEmail, normalizePortalPhone } from "@/shared/lib/auth/portalIdentifier";
 import { getPortalAccountOptions } from "@/shared/lib/auth/portalAccountContext";
+import { birthdayOf } from "@/shared/lib/person/birthday";
 import type { PortalContact, PortalProfile } from "@/shared/lib/portal/portalProfileTypes";
 
 /**
@@ -27,6 +28,9 @@ export async function loadPortalProfile(customerId: number, activeAccountId: num
                 name: true,
                 address: true,
                 avatarUrl: true,
+                birthDay: true,
+                birthMonth: true,
+                birthYear: true,
                 phones: { orderBy: contactOrder, select: { id: true, phone: true, isPrimary: true, verifiedAt: true } },
                 emails: { orderBy: contactOrder, select: { id: true, email: true, isPrimary: true, verifiedAt: true } },
                 portalCredential: { select: { phoneNormalized: true, emailNormalized: true } },
@@ -42,6 +46,7 @@ export async function loadPortalProfile(customerId: number, activeAccountId: num
         name: person.name,
         address: person.address,
         avatarUrl: person.avatarUrl,
+        birthday: birthdayOf(person),
         phones: person.phones.map((p) => ({
             id: p.id,
             value: p.phone,

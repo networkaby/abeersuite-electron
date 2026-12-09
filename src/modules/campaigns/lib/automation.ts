@@ -1,7 +1,7 @@
 // Campaigns → Automations — the rules, shared by the page and the server.
 // Sending and the safety checks live in automationServer.ts.
 
-export const AUTOMATION_KEYS = ["REVIEW_REQUEST", "WELCOME", "WIN_BACK", "ABANDONED_CART", "WARRANTY_DUE", "FESTIVAL"] as const;
+export const AUTOMATION_KEYS = ["REVIEW_REQUEST", "WELCOME", "WIN_BACK", "ABANDONED_CART", "WARRANTY_DUE", "FESTIVAL", "BIRTHDAY"] as const;
 export type AutomationKey = (typeof AUTOMATION_KEYS)[number];
 export type AutomationChannel = "PUSH" | "WHATSAPP" | "EMAIL";
 export const AUTOMATION_CHANNELS: { value: AutomationChannel; label: string }[] = [
@@ -105,6 +105,14 @@ export const AUTOMATION_INFO: Record<AutomationKey, Info> = {
         urlLabel: "Page it opens",
         defaults: [step(-7 * 24, "Warranty ending soon", "The warranty on your {item} ends in a week. Visit us for a free check-up before it ends.", "/shop")],
     },
+    BIRTHDAY: {
+        name: "Birthday coupon",
+        when: "On a customer's birthday (saved on the contact page or by the customer on My Profile). Once a year. 29 Feb counts as 28 Feb in other years. Write {customer} for the name.",
+        from: "the birthday (start of the day)",
+        before: true,
+        urlLabel: "Page it opens",
+        defaults: [step(10, "Happy birthday, {customer}!", "Wishing you a wonderful year. Here is a small treat from us.", "/portal/coupons")],
+    },
     FESTIVAL: {
         name: "Festival greeting",
         when: "On each festival in the list below, to every customer (or the picked audience). Once per customer per festival. Write {festival} for its name.",
@@ -115,7 +123,7 @@ export const AUTOMATION_INFO: Record<AutomationKey, Info> = {
 };
 
 /** The rules not built yet — shown as tabs marked Coming soon. */
-export const AUTOMATION_PLANNED = [{ name: "Birthday coupon", when: "On the day · needs a birthday field on customers first" }];
+export const AUTOMATION_PLANNED: { name: string; when: string }[] = [];
 
 export const isAutomationKey = (k: string): k is AutomationKey => (AUTOMATION_KEYS as readonly string[]).includes(k);
 

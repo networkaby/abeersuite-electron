@@ -1064,6 +1064,9 @@ CREATE TABLE IF NOT EXISTS "Person" (
     "agreedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "birthDay" INTEGER,
+    "birthMonth" INTEGER,
+    "birthYear" INTEGER,
     "lifecycleStage" "ContactLifecycle" NOT NULL DEFAULT 'LEAD',
     "ownerPositionId" TEXT,
     "tags" TEXT[] DEFAULT ARRAY[]::TEXT[],
@@ -1090,6 +1093,12 @@ ALTER TABLE "Person" ADD COLUMN IF NOT EXISTS "agreedAt" TIMESTAMP(3);
 ALTER TABLE "Person" ALTER COLUMN "agreedAt" DROP NOT NULL;
 ALTER TABLE "Person" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "Person" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "Person" ADD COLUMN IF NOT EXISTS "birthDay" INTEGER;
+ALTER TABLE "Person" ALTER COLUMN "birthDay" DROP NOT NULL;
+ALTER TABLE "Person" ADD COLUMN IF NOT EXISTS "birthMonth" INTEGER;
+ALTER TABLE "Person" ALTER COLUMN "birthMonth" DROP NOT NULL;
+ALTER TABLE "Person" ADD COLUMN IF NOT EXISTS "birthYear" INTEGER;
+ALTER TABLE "Person" ALTER COLUMN "birthYear" DROP NOT NULL;
 ALTER TABLE "Person" ADD COLUMN IF NOT EXISTS "lifecycleStage" "ContactLifecycle" NOT NULL DEFAULT 'LEAD';
 ALTER TABLE "Person" ADD COLUMN IF NOT EXISTS "ownerPositionId" TEXT;
 ALTER TABLE "Person" ALTER COLUMN "ownerPositionId" DROP NOT NULL;
@@ -6218,6 +6227,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "CampaignAutomationSend_key_personId_eventRef_
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "Person_updatedAt_idx" ON "Person"("updatedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "Person_birthMonth_birthDay_idx" ON "Person"("birthMonth", "birthDay");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "Company_updatedAt_idx" ON "Company"("updatedAt");

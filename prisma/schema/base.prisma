@@ -30,6 +30,13 @@ model Person {
   // existing rows on push. Mirrors Account.updatedAt / Company.updatedAt.
   updatedAt     DateTime  @default(now()) @updatedAt
 
+  // ── Birthday (owner, 2026-12-09) — for Campaigns → Automations → Birthday
+  // coupon. Day + month; the year is optional (many keep it to themselves).
+  // Filled by staff on the contact page or by the customer on My Profile.
+  birthDay      Int?
+  birthMonth    Int?
+  birthYear     Int?
+
   // ── CRM (contact lifecycle / ownership / tags) ───────────────────────────
   /// HubSpot-style funnel stage for working a big contact list.
   lifecycleStage  ContactLifecycle @default(LEAD)
@@ -99,6 +106,8 @@ model Person {
   // open. Without this the common answer (none) costs a full table scan,
   // because proving no row matches means visiting all of them.
   @@index([updatedAt])
+
+  @@index([birthMonth, birthDay])
 }
 
 model Company {

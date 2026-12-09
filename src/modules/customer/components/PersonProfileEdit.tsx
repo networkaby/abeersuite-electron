@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AddressBook from "@/shared/components/address/AddressBook";
+import { BirthdayInput, birthdayFromText, birthdayText } from "@/shared/components/BirthdayInput";
+import type { Birthday } from "@/shared/lib/person/birthday";
 
 // verifiedAt: null = a portal self-add the customer has not proved by OTP yet.
 // Optional because some callers' row types predate the field.
@@ -38,6 +40,8 @@ export interface PersonProfile {
     aliases: string[];
     phones: PhoneRow[];
     emails: EmailRow[];
+    /** Day + month, year optional; null = not known. */
+    birthday?: Birthday | null;
 }
 
 interface Props {
@@ -49,6 +53,7 @@ interface Props {
 export default function PersonProfileEdit({ profile, onSaved }: Props) {
     const [name, setName] = useState(profile.name);
     const [aliases, setAliases] = useState(() => formatAliasInput(profile.aliases));
+    const [birthday, setBirthday] = useState(() => birthdayText(profile.birthday ?? null));
     const [phones, setPhones] = useState<PhoneRow[]>(profile.phones);
     const [emails, setEmails] = useState<EmailRow[]>(profile.emails);
     const [saving, setSaving] = useState(false);
@@ -58,7 +63,8 @@ export default function PersonProfileEdit({ profile, onSaved }: Props) {
     const [newEmail, setNewEmail] = useState("");
 
     const dirty = name !== profile.name
-        || aliases !== formatAliasInput(profile.aliases);
+        || aliases !== formatAliasInput(profile.aliases)
+        || JSON.stringify(birthday) !== JSON.stringify(birthdayText(profile.birthday ?? null));
 
     // Derived — recomputed on each render, no extra state needed.
     // phoneError/emailError return null for empty strings so no guard needed.
@@ -67,11 +73,14 @@ export default function PersonProfileEdit({ profile, onSaved }: Props) {
 
     const saveBasic = async () => {
         if (!name.trim()) { toast.error("Name is required"); return; }
+        const b = birthdayFromText(birthday);
+        if ((birthday.day || birthday.month) && !b) { toast.error("Pick both the day and the month of the birthday"); return; }
         setSaving(true);
         try {
             await Promise.all([
                 axios.put(`/api/person/${profile.id}`, {
                     name: name.trim(),
+                    birthday: b,
                 }),
                 axios.patch(`/api/accountancy/ledgers/${profile.accountId}`, {
                     aliases: parseAliasInput(aliases),
@@ -170,6 +179,12 @@ export default function PersonProfileEdit({ profile, onSaved }: Props) {
                         onChange={e => setAliases(e.target.value)}
                         placeholder="Alternate names to find this customer by"
                     />
+                </div>
+                <div className="space-y-1.5">
+                    <Label htmlFor="pe-birthday">
+                        Birthday <span className="font-normal text-muted-foreground">— optional; year not needed. Used by the Birthday coupon automation.</span>
+                    </Label>
+                    <BirthdayInput id="pe-birthday" value={birthday} onChange={setBirthday} />
                 </div>
                 {dirty && (
                     <Button size="sm" onClick={() => void saveBasic()} disabled={saving}>
