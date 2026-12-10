@@ -87,7 +87,7 @@ curl -sS -X POST -H "x-api-key: $PRODUCT_COPY_API_KEY" -F "edit=cutout" -F "file
   "$PRODUCT_COPY_WRITE_URL/api/agent/products/<id>/photos/<n>"
 ```
 
-Answer `{ photo, url, original, edit }` — the edited photo takes photo n's place; the original stays in our storage. **The server records every edit** (an edit of an edit keeps the first original) and writes "Photo 2: cut out onto white (original: <link>)" into the notes itself on every Part 5 run — never write that line yourself. `prep.edits` lists them. A bad edit found later → `-F edit=restore -F restore=<original>` (no file) puts it back and drops the record.
+Answer `{ photo, url, original, edit }` — the edited photo takes photo n's place; the original stays in our storage. **The server records every edit** (an edit of an edit keeps the first original) and writes "Photo 2: cut out onto white (original: <link>)" into the notes itself on every Part 5 run — never write that line yourself. `prep.edits` lists them. A bad edit found later → `-F edit=restore -F restore=<original>` (no file) puts it back and drops the record. `edit=resave` is only for the photo-resave skill (an old JPEG edit redone lossless from its original — same edit, record kept, photo marked done); never use it in Part 3 / 5.
 
 
 ---

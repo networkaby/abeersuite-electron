@@ -270,7 +270,7 @@ const suggestedNext = (runs: PrepRun[] | undefined) => Number([...aiRuns(runs)].
 /** Copy a page photo (a URL Cloudinary fetches itself) or an edited photo's bytes into our Cloudinary (shop/products). Null when it fails. */
 const copyToOurPhotos = (file: string | Blob) => uploadToCloudinary(file, "shop/products");
 
-// ── Edited photo (cut-out / blanked MRP / crop / straighten / light) ──────────────────────────────────────
+// ── Edited photo (cut-out / blanked MRP / crop / straighten / light / resave) ──────────────────────────────────────
 
 export const PHOTO_EDITS = {
     cutout: "cut out onto white",
@@ -280,6 +280,8 @@ export const PHOTO_EDITS = {
     straighten: "straightened",
     // A dark / flat photo lifted — brightness and contrast only, colours kept (owner, 2026-12-10).
     light: "brightness and contrast adjusted",
+    // The same edit redone lossless from its original (photo-resave skill, owner 2026-12-10) — no new edit.
+    resave: "re-saved lossless",
 } as const;
 export type PhotoEdit = keyof typeof PHOTO_EDITS;
 const EDIT_MAX_BYTES = 10 * 1024 * 1024;
@@ -300,6 +302,8 @@ export async function replacePhotoWithEdit(id: number, n: number, file: Blob | n
     const gallery = galleryOf(p);
     const original = photosForAi(gallery)[n - 1];
     if (!original) throw new AgentCopyError(`No photo ${n} — the product has fewer photos`);
+    // A re-save only replaces an AI edit on record — checked before anything is stored or swapped.
+    if (edit === "resave" && !(await readState(id))?.edits?.some((e) => e.url === original)) throw new AgentCopyError("resave only replaces an AI edit — photo " + n + " has no edit record");
     const url = edit === "restore" ? restoreUrl! : await copyToOurPhotos(file!);
     if (!url) throw new AgentCopyError("Could not store the edited photo — Cloudinary is not set up or refused it");
     const next = gallery.map((u) => (u === original ? url : u));
@@ -317,7 +321,14 @@ async function recordEdit(id: number, replaced: string, url: string, edit: Photo
     const s: PrepState = (await readState(id)) ?? { part: 0, at: new Date().toISOString(), identity: await currentIdentity(id) };
     const was = s.edits?.find((e) => e.url === replaced);
     const rest = (s.edits ?? []).filter((e) => e.url !== replaced);
-    const edits = edit === "restore" ? rest : [...rest, { url, original: was?.original ?? replaced, edit: was ? `${was.edit}, then ${PHOTO_EDITS[edit]}` : PHOTO_EDITS[edit], at: new Date().toISOString() }];
+    const at = new Date().toISOString();
+    if (edit === "resave" && was) {
+        // Same edit, same original, new lossless link; counted as treated so the next Part 5 leaves it alone.
+        const urls = [...new Set([...(s.photosDone?.urls ?? []).filter((u) => u !== replaced), url])];
+        await writeState(id, { ...s, edits: [...rest, { ...was, url, at }], photosDone: { at: s.photosDone?.at ?? at, urls } });
+        return;
+    }
+    const edits = edit === "restore" ? rest : [...rest, { url, original: was?.original ?? replaced, edit: was ? `${was.edit}, then ${PHOTO_EDITS[edit]}` : PHOTO_EDITS[edit], at }];
     await writeState(id, { ...s, edits });
 }
 
