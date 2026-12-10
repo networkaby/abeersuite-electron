@@ -130,3 +130,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Post platform delete untested](project_post_platform_delete_untested.md) — FB/IG/Google take-down built 2026-12-08, only by-hand path tested; owner tests on live after release.
 - [Blog is a Campaigns channel](project_blog_channel_sanity.md) — BLOG channel + "From a blog post" since 2026-12-07; publishing tested OK 2026-12-07; www Studio host registered same day.
 - [Newsletter on Resend free for now](project_newsletter_resend_free_for_now.md) — 5-10 customers, EMAIL_FROM sender, small batches; move to SES + news. subdomain when audience grows; do not re-propose SES before that (2026-12-08).
+- [Photo edits before 2026-12-10 are JPEG](project_photo_edits_jpeg_before_lossless.md) — `.jpg` url in prep.edits = old q92 edit, `.webp` = lossless; re-save from originals planned, not done.
