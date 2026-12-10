@@ -210,30 +210,54 @@ async function straighten() {
     await save(sharp(turned).extract({ left: Math.floor((TW - w) / 2), top: Math.floor((TH - h) / 2), width: w, height: h }));
 }
 
-/** Luminance of a photo: mean and the 0.5% / 99.5% points, plus the share already burnt white. */
-async function tones(data) {
+/**
+ * Which pixels are the product: not near-white (any channel under 250) and not see-through.
+ * A cut-out is 50–77% white background — measuring it too made every product look bright
+ * (photo-resave trial, 2026-12-10). Decided once, on the photo before the edit.
+ */
+async function productMask(data) {
+    const { data: px, info } = await sharp(data).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const n = info.width * info.height, mask = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+        const k = i * 4;
+        mask[i] = px[k + 3] >= 128 && (px[k] < 250 || px[k + 1] < 250 || px[k + 2] < 250) ? 1 : 0;
+    }
+    return mask;
+}
+
+/** Luminance of the product pixels: mean, the 0.5% / 99.5% points, and the share burnt to pure white. */
+async function tones(data, mask) {
     const { data: g } = await sharp(data).greyscale().raw().toBuffer({ resolveWithObject: true });
     const hist = new Uint32Array(256);
-    let sum = 0;
-    for (const v of g) { hist[v]++; sum += v; }
-    const at = (q) => { let c = 0; for (let v = 0; v < 256; v++) if ((c += hist[v]) >= q * g.length) return v; return 255; };
-    return { mean: sum / g.length, lo: at(0.005), hi: at(0.995), white: hist[255] / g.length };
+    let sum = 0, count = 0;
+    for (let i = 0; i < g.length; i++) if (mask[i]) { hist[g[i]]++; sum += g[i]; count++; }
+    if (!count) return { mean: 255, lo: 255, hi: 255, white: 0, count };
+    const at = (q) => { let c = 0; for (let v = 0; v < 256; v++) if ((c += hist[v]) >= q * count) return v; return 255; };
+    let white = 0; for (let v = 250; v < 256; v++) white += hist[v];
+    return { mean: sum / count, lo: at(0.005), hi: at(0.995), white: white / count, count };
 }
 
 /**
  * Brightness / contrast. One linear map (out = a·in + b) on all three channels, so colours
  * keep their hue. auto: grey whites lifted, a washed-out range widened, a dark photo
- * lifted — each step capped, a photo with fine tones left alone. Manual b / c are clamped to safe ranges.
+ * lifted — each step capped, a photo with fine tones left alone.
+ * Measured on the product only (white background skipped); the map never darkens pure white
+ * (a·255 + b ≥ 255 in every branch), so a cut-out's background stays 255. Manual b / c are clamped to safe ranges.
  */
 async function light() {
     const { data } = await upright();
-    const before = await tones(data);
+    const mask = await productMask(data);
+    const before = await tones(data, mask);
+    if (!before.count) { console.log("light: no product pixels (all white) — nothing worth changing; keep the original"); return; }
     let a, b;
     if (box === "auto") {
         // A light product shot often has no true black — never "stretch" a photo just for that.
         // 1) whites gone grey (top under 240) → lift the top to 245; 2) still washed out (darkest
         // 0.5% above 90) → widen the range down, keeping the top; 3) still dark → lift the mean.
-        a = before.hi < 240 ? Math.min(1.35, 245 / Math.max(1, before.hi)) : 1;
+        // Grey whites are judged on the WHOLE photo: a cut-out's 255 background says the whites are
+        // fine, and a light-grey product must not be lifted for being grey (it is its colour).
+        const whole = await tones(data, new Uint8Array(mask.length).fill(1));
+        a = whole.hi < 240 ? Math.min(1.35, 245 / Math.max(1, whole.hi)) : 1;
         b = 0;
         const lo = a * before.lo;
         if (lo > 90) { const c = Math.min(1.35, (245 - 30) / (245 - lo)); b = 245 * (1 - c); a *= c; }
@@ -246,9 +270,9 @@ async function light() {
         a = bright * contrast; b = bright * 128 * (1 - contrast);
     }
     const out = await sharp(data).linear(a, b).png().toBuffer();
-    const after = await tones(out);
-    console.log(`light: x${a.toFixed(2)} ${b >= 0 ? "+" : ""}${b.toFixed(0)}  mean ${before.mean.toFixed(0)}→${after.mean.toFixed(0)}  burnt white ${(before.white * 100).toFixed(1)}%→${(after.white * 100).toFixed(1)}%`);
-    if (after.white - before.white > 0.02) console.log("light: WARNING more than 2% of the photo newly burnt to pure white — check the whites, use smaller numbers");
+    const after = await tones(out, mask);
+    console.log(`light: x${a.toFixed(2)} ${b >= 0 ? "+" : ""}${b.toFixed(0)}  mean ${before.mean.toFixed(0)}→${after.mean.toFixed(0)}  product burnt white ${(before.white * 100).toFixed(1)}%→${(after.white * 100).toFixed(1)}%`);
+    if (after.white - before.white > 0.02) console.log("light: WARNING more than 2% of the product newly burnt to white — check the whites, use smaller numbers");
     await save(sharp(out));
 }
 

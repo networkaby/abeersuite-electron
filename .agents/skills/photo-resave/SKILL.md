@@ -35,7 +35,7 @@ Test products (old JPEG cut-outs, 2026-12-10): SKU 716179 photos 2–5, SKU 6669
 
 1. Download the `original` (its direct link) and the current photo (`/photos/<n>`).
 2. Rerun the chain named in the line ("cut out onto white, then cropped to the product" = cutout → crop), in order, **on the original** — never on the old edited photo. Every output is `.webp`:
-   - **cutout** — `--solid` for a box, card or pack (as `photos.md`).
+   - **cutout** — **every box, card or pack needs `--solid`**, no exceptions. Without it the model fades or punches through the printed label (SKU 716179 photo 4, box back, 2026-12-10 trial — the match check caught it, the `--solid` redo matched). Leave it off only for a product with a real see-through gap (cable coil, ring, frame).
    - **crop** — auto first; a different frame from the old edit → pass a box that matches the old crop.
    - **straighten** — estimate the angle from the old edit (compare edges with the original).
    - **blank** — the same box as the old blank; follow the `photos.md` MRP rule.
@@ -46,7 +46,7 @@ Test products (old JPEG cut-outs, 2026-12-10): SKU 716179 photos 2–5, SKU 6669
    curl -sS -X POST -H "x-api-key: $PRODUCT_COPY_API_KEY" -F "edit=resave" -F "file=@$PE/p<n>-resave.webp;type=image/webp" \
      "$PRODUCT_COPY_WRITE_URL/api/agent/products/<id>/photos/<n>"
    ```
-   The server keeps the edit's name and original, puts the new link in place and marks the photo done. Kept the light → read the prep view again, then send `p<n>-light.webp` the same way with `edit=light`; the record becomes "<old edit>, then brightness and contrast adjusted" and the photo stays done. Read the prep view again before the next photo — links change.
+   The server keeps the edit's name and original, puts the new link in place and marks the photo done. Kept the light → read the prep view again, then send `p<n>-light.webp` the same way with `edit=light`; the record becomes "<old edit>, then brightness and contrast adjusted" and the photo stays done. Read the prep view again before the next photo — links change. **Read back from the write URL (office), never the counter app (:786)**: the counter's copy lags for minutes after a write (2026-12-10 trial: two photos still showed the old `.jpg` and their edit line was missing there, while office was already right). Reading the list to scan may stay on :786.
 
 ## Never
 

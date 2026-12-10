@@ -311,12 +311,13 @@ export async function replacePhotoWithEdit(id: number, n: number, file: Blob | n
     // Staff's Keep follows the photo to its new link.
     const c = readPhotoChecklist(p.photoChecklistJson);
     if (c && isKept(c.keep, original)) await prisma.invProduct.update({ where: { id }, data: { photoChecklistJson: { ...c, keep: [...c.keep!, url] } as never } });
-    await recordEdit(id, original, url, edit);
-    return { photo: n, url, original, edit: edit === "restore" ? "original restored" : PHOTO_EDITS[edit] };
+    // A resave answers with the true original (the record's), not the old edit it replaced.
+    const first = await recordEdit(id, original, url, edit);
+    return { photo: n, url, original: edit === "resave" ? (first ?? original) : original, edit: edit === "restore" ? "original restored" : PHOTO_EDITS[edit] };
 }
 
 /** Keep the edit record in the saved state: an edit of an edit keeps the first original; a restore drops the record. */
-async function recordEdit(id: number, replaced: string, url: string, edit: PhotoEdit | "restore") {
+async function recordEdit(id: number, replaced: string, url: string, edit: PhotoEdit | "restore"): Promise<string | undefined> {
     if (!isR2Configured()) return;
     const s: PrepState = (await readState(id)) ?? { part: 0, at: new Date().toISOString(), identity: await currentIdentity(id) };
     const was = s.edits?.find((e) => e.url === replaced);
@@ -326,7 +327,7 @@ async function recordEdit(id: number, replaced: string, url: string, edit: Photo
         // Same edit, same original, new lossless link; counted as treated so the next Part 5 leaves it alone.
         const urls = [...new Set([...(s.photosDone?.urls ?? []).filter((u) => u !== replaced), url])];
         await writeState(id, { ...s, edits: [...rest, { ...was, url, at }], photosDone: { at: s.photosDone?.at ?? at, urls } });
-        return;
+        return was.original;
     }
     const edits = edit === "restore" ? rest : [...rest, { url, original: was?.original ?? replaced, edit: was ? `${was.edit}, then ${PHOTO_EDITS[edit]}` : PHOTO_EDITS[edit], at }];
     // An edit of a treated photo stays treated (photo-resave's light after a resave), so the next Part 5 skips it.
