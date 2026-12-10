@@ -270,7 +270,7 @@ const suggestedNext = (runs: PrepRun[] | undefined) => Number([...aiRuns(runs)].
 /** Copy a page photo (a URL Cloudinary fetches itself) or an edited photo's bytes into our Cloudinary (shop/products). Null when it fails. */
 const copyToOurPhotos = (file: string | Blob) => uploadToCloudinary(file, "shop/products");
 
-// ── Edited photo (cut-out / blanked MRP / crop / straighten) ──────────────────────────────────────
+// ── Edited photo (cut-out / blanked MRP / crop / straighten / light) ──────────────────────────────────────
 
 export const PHOTO_EDITS = {
     cutout: "cut out onto white",
@@ -278,6 +278,8 @@ export const PHOTO_EDITS = {
     // Background kept — empty space cut away / a small tilt fixed (owner, 2026-11-21).
     crop: "cropped to the product",
     straighten: "straightened",
+    // A dark / flat photo lifted — brightness and contrast only, colours kept (owner, 2026-12-10).
+    light: "brightness and contrast adjusted",
 } as const;
 export type PhotoEdit = keyof typeof PHOTO_EDITS;
 const EDIT_MAX_BYTES = 10 * 1024 * 1024;
