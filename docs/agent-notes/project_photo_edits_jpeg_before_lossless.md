@@ -22,6 +22,10 @@ Until 2026-12-10, every AI photo edit from `photo-edit.mjs` (cutout, blank, crop
 - no full Part 4 / 6: the match check is the verification
 - the stage is untouched; `resave` keeps the edit's name and original, and marks the photo done so the next Part 5 skips it
 - Published products show the new photo on the shop at once
+- every old (.jpg) AI edit is re-saved, no "worth it?" judgement; after the match check the redo gets `light auto`, kept only when it changed something and whites / colours / text are fine (sent as a second `edit=light` upload; the photo stays done)
+- photos with no AI edit, copied maker photos included, are never touched
+- only Published → Ready → Draft; Start, Attention, Touch-up and Unpublished are skipped and counted in the report
+- the edit list is `GET /api/agent/prep/<id>` as text lines "Photo n: … (original: …)"; old = current url `.jpg`
 - the server's `resave` goes live only with a `d_office` deploy; the skill's start check stops until then
 
 The benefit is modest: customers get Cloudinary's `f_auto`/`q_auto` copy, so the gain is in cleaner edges and text and a better master for later edits.

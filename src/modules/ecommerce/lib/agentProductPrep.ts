@@ -329,7 +329,10 @@ async function recordEdit(id: number, replaced: string, url: string, edit: Photo
         return;
     }
     const edits = edit === "restore" ? rest : [...rest, { url, original: was?.original ?? replaced, edit: was ? `${was.edit}, then ${PHOTO_EDITS[edit]}` : PHOTO_EDITS[edit], at }];
-    await writeState(id, { ...s, edits });
+    // An edit of a treated photo stays treated (photo-resave's light after a resave), so the next Part 5 skips it.
+    const done = s.photosDone;
+    const photosDone = edit !== "restore" && done?.urls.includes(replaced) ? { ...done, urls: done.urls.map((u) => (u === replaced ? url : u)) } : done;
+    await writeState(id, { ...s, edits, ...(photosDone && { photosDone }) });
 }
 
 /** The AI's photo edits, for the AI notes box (owner, 2026-11-29). The box shows only those still in the gallery. */

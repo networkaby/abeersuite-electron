@@ -1,6 +1,6 @@
 ---
 name: photo-resave
-description: Redo AbeerSuite's old AI photo edits (saved as JPEG before 2026-12-10) as lossless WebP — from each edit's original, the same edit again (cut-out, crop, straighten, blanked MRP), compared with the old edit and swapped in only on a match. No new improvements, no stage, text or order change. Use when the owner says "re-save photos", "redo old edits lossless", "photo resave", "replace the JPEG edits", or runs /photo-resave.
+description: Redo AbeerSuite's old AI photo edits (saved as JPEG before 2026-12-10) as lossless WebP — from each edit's original, the same edit again (cut-out, crop, straighten, blanked MRP), compared with the old edit and swapped in only on a match, then a light check. Published, Ready and Draft only; no stage, text or order change. Use when the owner says "re-save photos", "redo old edits lossless", "photo resave", "replace the JPEG edits", or runs /photo-resave.
 ---
 
 > **Talk in SKUs.** Name products by SKU + name to people; the `id` is for API calls only.
@@ -18,38 +18,41 @@ Key, run modes and `$PE` setup: product-prep `SKILL.md` Setup and `photos.md` "H
 
 ## What to treat
 
-Only `prep.edits` entries (read the product: `GET /api/agent/products/<id>`) that are **both**:
-- an old JPEG edit: `url` ends `.jpg` / `.jpeg`, or has no extension and `at` is before `2026-12-10`;
-- still in the gallery (`photos` lists the url).
+Read the prep view: **`GET /api/agent/prep/<id>`** (not `/api/agent/products/<id>` — that has no `prep`). `prep.edits` comes back as **text lines**, e.g. `Photo 2: cut out onto white (original: https://…jpg)`. Parse each with `/^Photo (\d+): (.*) \(original: (\S+)\)$/` → photo n, the edit chain, the original. The current photo link is `prep.photoStatus[n-1].url`. There is no date: **old** = that current url ends `.jpg` / `.jpeg`; `.webp` = already lossless, skip.
 
-Skip `.webp` edits. Never touch a photo with no edit record.
+- **Every** old AI edit is re-saved — no "is it worth it?" judgement (owner, 2026-12-10).
+- A photo with **no** AI edit line (our own photo, a copied maker photo) is **never** touched.
 
 ## Which products
 
-The ones the owner names (`sku=`, `q=`), else scan the list (`need=all`, every stage, page through) for products with such edits. **Show the count and the list first.** Default: a **trial of 5 products**, then report and wait for the owner's go. "Do all" → no trial.
+Only stages **Published → Ready → Draft**, in that order. Skip **Start, Attention, Touch-up** (staff / Part 5 are working on them; Part 5 never redoes old edits, so a later re-save run picks them up) and **Unpublished**. The owner can name products (`sku=`, `q=`); a named one in a skipped stage is still skipped — say so.
+
+List each stage (`/api/agent/products?stage=<stage>&need=all`, page through), read each product's prep view, and **show the count and the list first**. Default: a **trial of 5 products**, then report and wait for the owner's go. "Do all" → no trial.
+
+Test products (old JPEG cut-outs, 2026-12-10): SKU 716179 photos 2–5, SKU 666936 photo 2 — both Published.
 
 ## Per edit
 
 1. Download the `original` (its direct link) and the current photo (`/photos/<n>`).
-2. Rerun the chain named in `edit` ("cut out onto white, then cropped to the product" = cutout → crop), in order, **on the original** — never on the old edited photo. Every output is `.webp`:
+2. Rerun the chain named in the line ("cut out onto white, then cropped to the product" = cutout → crop), in order, **on the original** — never on the old edited photo. Every output is `.webp`:
    - **cutout** — `--solid` for a box, card or pack (as `photos.md`).
    - **crop** — auto first; a different frame from the old edit → pass a box that matches the old crop.
    - **straighten** — estimate the angle from the old edit (compare edges with the original).
    - **blank** — the same box as the old blank; follow the `photos.md` MRP rule.
-   - **light** — never: there are no old JPEG `light` edits.
-3. **Compare** the new result with the old edit, side by side. A match needs all of: the whole product present; the same framing and angle within a few %; any blank in the same place; text as sharp or sharper; no ragged edge, ghost background or hole. No match → do **not** send; put it on the report.
-4. Send a match:
+3. **Compare** the redo with the old edit, side by side. A match needs all of: the whole product present; the same framing and angle within a few %; any blank in the same place; text as sharp or sharper; no ragged edge, ghost background or hole. No match → do **not** send; put it on the report.
+4. **Light check** (the one allowed exception to one edit per run): `node photo-edit.mjs light p<n>-resave.webp p<n>-light.webp auto`. It printed "nothing worth changing" (usual for maker / studio shots) → send the plain redo only. It changed something → keep the light only if the whites keep their edges, the colours are the same and the text reads as well or better; otherwise send the plain redo only.
+5. Send the redo:
    ```bash
    curl -sS -X POST -H "x-api-key: $PRODUCT_COPY_API_KEY" -F "edit=resave" -F "file=@$PE/p<n>-resave.webp;type=image/webp" \
      "$PRODUCT_COPY_WRITE_URL/api/agent/products/<id>/photos/<n>"
    ```
-   The server keeps the edit's name and original, puts the new link in place and marks the photo done (the next Part 5 leaves it alone). Read the product again before the next photo — links change.
+   The server keeps the edit's name and original, puts the new link in place and marks the photo done. Kept the light → read the prep view again, then send `p<n>-light.webp` the same way with `edit=light`; the record becomes "<old edit>, then brightness and contrast adjusted" and the photo stays done. Read the prep view again before the next photo — links change.
 
 ## Never
 
 - change the stage, text, specs or photo order;
 - edit from the old edited photo;
-- add improvements (no `light`, no new crop or cut-out the old edit did not have);
+- add improvements beyond the light check (no new crop or cut-out the old edit did not have);
 - run Part 4 / 6 on everything — the match check is the verification. Only list "run Part 4 on SKU …" for a result that came out clearly different but was still sent.
 
 ## Report
@@ -57,5 +60,7 @@ The ones the owner names (`sku=`, `q=`), else scan the list (`need=all`, every s
 - products done and photos swapped (SKU, photo n);
 - not matched (SKU, n, why) — still the old JPEG;
 - skipped (no old edits / edit no longer in the gallery);
+- **old edits still waiting in skipped stages** (Start, Attention, Touch-up, Unpublished): the count per stage;
+- which photos also got the light;
 - Part 4 suggestions, if any;
 - which ones are **Published** — their new photo is on the shop at once.
