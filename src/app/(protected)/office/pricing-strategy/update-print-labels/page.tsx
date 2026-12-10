@@ -458,8 +458,12 @@ export default function GeneratePage() {
             if (payload.some((p) => "marginPercent" in p || "mrpPaise" in p || "barcodeManualPaise" in p || "tempCancel" in p)) void loadData();
             toast.success(`${payload.length} product${payload.length === 1 ? "" : "s"} saved.`);
         } catch (e) {
-            const msg = axios.isAxiosError(e) ? (e.response?.data as { error?: string } | undefined)?.error : null;
-            toast.error(msg ?? "Failed to save prices.");
+            const data = axios.isAxiosError(e) ? (e.response?.data as { error?: string; path?: (string | number)[] } | undefined) : undefined;
+            // Name the product the server refused, so one bad row is easy to find.
+            const idx = data?.path?.[0] === "items" && typeof data.path[1] === "number" ? data.path[1] : -1;
+            const bad = idx >= 0 ? checked.find((r) => r.id === payload[idx]?.id) : undefined;
+            const where = bad ? `${bad.name}${bad.sku ? ` (SKU ${bad.sku})` : ""}${data?.path?.[2] ? ` — ${String(data.path[2])}` : ""}: ` : "";
+            toast.error(data?.error ? where + data.error : "Failed to save prices.");
         } finally {
             setFreezing(false);
         }

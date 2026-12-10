@@ -26,10 +26,12 @@ export async function validateRequest<T>(
     }
     const parsed = schema.safeParse(body);
     if (!parsed.success) {
-        const message = parsed.error.issues[0]?.message ?? "Invalid payload";
+        const issue = parsed.error.issues[0];
+        const message = issue?.message ?? "Invalid payload";
+        // `path` (e.g. ["items", 3, "marginPercent"]) lets a bulk screen name the bad row.
         return {
             data: null,
-            error: NextResponse.json({ error: message }, { status: 400 }),
+            error: NextResponse.json({ error: message, path: issue?.path ?? [] }, { status: 400 }),
         };
     }
     return { data: parsed.data, error: null };

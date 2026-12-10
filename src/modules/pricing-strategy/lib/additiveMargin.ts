@@ -17,6 +17,7 @@
 
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { sumGroupPointsWithAncestors } from "./groupPointsHierarchy";
+import { clampMarginPct } from "@/shared/lib/schemas/pricingSchemas";
 
 /** Grouped points — same shape the points GET/PUT API uses. */
 export interface StrategyPointsResolved {
@@ -106,7 +107,7 @@ export function marginForPrice(
     const costIncl = Math.round((baseCostPaise + additionalCostPaise) * (1 + gstRatePct / 100));
     if (costIncl <= 0) return null;
     const pct = Math.round((pricePaise / costIncl - 1) * 10000) / 100;
-    return Math.min(9999.99, Math.max(-99.99, pct)); // Decimal(6,2)
+    return clampMarginPct(pct); // Decimal(6,2)
 }
 
 /**

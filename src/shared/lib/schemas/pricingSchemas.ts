@@ -49,11 +49,21 @@ export type AttrFilters     = z.infer<typeof attrFiltersSchema>;
 // writes to InvProduct.openingRate (Decimal rupees) and is picked up by the
 // cost resolver as the synthetic first lot. PR 3 dropped the costPaise
 // cache, so there's no separate cache field to mirror anymore.
+/** InvProduct.marginPercent is Decimal(6,2): every margin is kept inside these. */
+export const MARGIN_PCT_MIN = -99.99;
+export const MARGIN_PCT_MAX = 9999.99;
+/** Clamp a margin % to what the column holds (a near-zero cost gives huge margins). */
+export const clampMarginPct = (pct: number) => Math.min(MARGIN_PCT_MAX, Math.max(MARGIN_PCT_MIN, pct));
+const marginPctSchema = z
+    .number()
+    .gte(-100, "Margin cannot be below -100%")
+    .transform(clampMarginPct);
+
 export const pricingItemUpdateSchema = z
     .object({
         /** Per-item cost method. null = inherit from matched strategy. */
         costMethod:       costMethodEnum.nullable().optional(),
-        marginPercent:    z.number().gte(-100).lte(10_000).nullable().optional(),
+        marginPercent:    marginPctSchema.nullable().optional(),
         mrpPaise:         z.number().int().min(0).nullable().optional(),
         /** Hand-typed barcode price (saved, MRP-capped). null = save the AUTO barcode from the effective sale price instead. */
         barcodeManualPaise: z.number().int().min(1).nullable().optional(),
@@ -76,7 +86,7 @@ export const salePriceSaveSchema = z.object({
                 effectiveSalePriceSource: effectiveSalePriceSourceEnum,
                 savedSalePricePaise:      z.number().int().min(0).nullable(),
                 /** Sent only when edited on the screen (Computed box / MRP box); absent = leave as is. */
-                marginPercent:            z.number().gte(-100).lte(10_000).nullable().optional(),
+                marginPercent:            marginPctSchema.nullable().optional(),
                 mrpPaise:                 z.number().int().min(0).nullable().optional(),
                 /** Typed barcode ₹·100, saved as manual. Absent = leave the barcode alone. */
                 barcodeManualPaise:       z.number().int().min(1).optional(),

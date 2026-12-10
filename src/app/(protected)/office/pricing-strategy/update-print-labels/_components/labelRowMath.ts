@@ -4,6 +4,7 @@
 
 import type { PricingItem } from "@/modules/pricing-strategy/lib/pricingItem";
 import { formatInr } from "@/shared/lib/format";
+import { clampMarginPct } from "@/shared/lib/schemas/pricingSchemas";
 import { afterGstProfit } from "@/shared/lib/pricing/profit";
 import {
     barcodePrice as barcodePriceCore,
@@ -193,7 +194,7 @@ export function marginFromPrice(costIncl: string, priceStr: string): string {
     const cost = parseFloat(costIncl);
     const price = parseFloat(priceStr);
     if (!isFinite(cost) || cost <= 0 || !isFinite(price)) return "";
-    return String(Math.round((price / cost - 1) * 10000) / 100);
+    return String(clampMarginPct(Math.round((price / cost - 1) * 10000) / 100));
 }
 
 // The engine's Strategy-voice price in ₹ (from computedPricePaise), or null.
