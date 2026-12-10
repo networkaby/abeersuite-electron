@@ -1,6 +1,6 @@
 ---
 name: product-prep
-description: Prepare AbeerSuite shop products as Claude in a loop of parts — Part 1 cleans our own data (removes wrong photos / fields, adds nothing) and checks it is enough to search, Part 2 does the ONE internet search and saves it, Part 3 writes everything from the saved pages (copy, brand, collections, shipping, photos added / removed / ordered) and moves the product to Draft. When the owner asks for Part 5 (photos only, defaulting to Touchup), it runs Part 1 + Part 5 instead — photos only (pick and improve the main photo, cut out no-meaning backgrounds, blank a covered MRP, add / suggest from the saved search, order), no search, no text; photos treated by an earlier Part 5 are skipped unless the owner says "redo". A major problem stops a part and parks the product in Attention for staff; the next run starts where the last one stopped. Use when the owner says "prep products", "product prep", "run the prep loop", "prepare SKU 107102 step by step", "fix the photos of SKU …", "part 5", "redo the photos", or runs /product-prep. Not product-copy (one-shot) and not product-recheck (Part 4, verify) — though "part 6" runs that same check here, only when the owner says so.
+description: Prepare AbeerSuite shop products as Claude in a loop of parts — Part 1 cleans our own data and checks it is enough to search, Part 2 does the ONE internet search and saves it, Part 3 writes everything from the saved pages (copy, brand, collections, shipping, photos) and moves the product to Draft. Part 5 (photos only, default Touchup) runs Part 1 + Part 5 — main photo, backgrounds, covered MRP, order; no search, no text; skips treated photos unless "redo". A major problem parks the product in Attention; the next run resumes where it stopped. Use when the owner says "prep products", "product prep", "run the prep loop", "prepare SKU … step by step", "fix the photos of SKU …", "part 5", "redo the photos", or runs /product-prep. Not product-copy (one-shot) or product-recheck (Part 4) — though "part 6" runs that check here when asked.
 ---
 
 > **Talk in SKUs.** To the owner and staff, name every product by its **SKU** (and barcode where useful) plus its name — in messages, notes and reports. The product `id` is internal to the database: use it only in API calls, never in what you say or write for people. The owner gives SKUs; look them up with `sku=`. No SKU → say so and use the name.
@@ -101,6 +101,7 @@ curl -sS -H "x-api-key: $PRODUCT_COPY_API_KEY" "$PRODUCT_COPY_READ_URL/api/agent
 ```
 
 - Otherwise, take `stage=waiting`:
+
 ```bash
 curl -sS -H "x-api-key: $PRODUCT_COPY_API_KEY" "$PRODUCT_COPY_READ_URL/api/agent/products?stage=waiting&need=all&limit=20"
 ```

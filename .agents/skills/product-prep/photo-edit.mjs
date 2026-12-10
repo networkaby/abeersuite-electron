@@ -11,6 +11,11 @@
 //                                                      TOO SMALL (short side < 500) / WEAK (< 800) / ok
 //   node photo-edit.mjs straighten <in> <out> <deg>   turn a tilted photo by deg (−15…15, + = clockwise)
 //                                                      and crop the empty corners the turn leaves
+//   node photo-edit.mjs light <in> <out> auto|<b> <c>  brightness / contrast: auto reads the photo and
+//                                                      corrects gently; or b 0.7–1.4, c 0.7–1.5 (1 = as is)
+//
+// Every edit is saved as LOSSLESS WebP (owner, 2026-12-10) — name the output .webp and
+// upload it as image/webp. Our originals are JPEG already; the edit adds no further loss.
 //
 // Setup once per session (deps stay out of the app's package.json):
 //   mkdir -p "$PE" && cp .claude/skills/product-prep/photo-edit.mjs "$PE/" && cd "$PE" \
@@ -31,7 +36,7 @@ const FILL = 0.85;
 const args = process.argv.slice(2);
 const solid = args.includes("--solid");
 const transparent = args.includes("--transparent");
-const [mode, input, output, box] = args.filter((a) => a !== "--solid" && a !== "--transparent");
+const [mode, input, output, box, extra] = args.filter((a) => a !== "--solid" && a !== "--transparent");
 if (mode === "size") {
     // Before any edit: cutout stretches to 1500 px, so a 250 px thumbnail would come out
     // looking "big" but blurry. Measure the file as downloaded (= as stored).
@@ -46,9 +51,12 @@ if (mode === "size") {
     process.exit(bad ? 1 : 0);
 }
 if (!mode || !input || !output) {
-    console.error("usage: photo-edit.mjs size <file>... | cutout|blank|crop|straighten <in> <out> [x,y,w,h | deg]");
+    console.error("usage: photo-edit.mjs size <file>... | cutout|blank|crop|straighten|light <in> <out> [x,y,w,h | deg | auto | b c]");
     process.exit(2);
 }
+
+/** Every edit leaves as lossless WebP (alpha kept for --transparent). */
+const save = (img) => img.webp({ lossless: true, effort: 6 }).toFile(output);
 
 /**
  * --solid (boxes, cards, packs — anything with no real see-through gap): the model
@@ -116,12 +124,12 @@ async function cutout() {
         { input: shadow, left: left - pad + 10, top: top - pad + 14 },
         { input: scaled.data, left, top },
     ]);
-    await (transparent ? composed.png() : composed.jpeg({ quality: 92 })).toFile(output);
+    await save(composed);
 }
 
 /** Upright pixels and size — phone photos carry their turn in EXIF. */
 async function upright() {
-    const data = await sharp(input).rotate().toBuffer();
+    const data = await sharp(input).rotate().png().toBuffer(); // PNG: no hidden JPEG re-save between steps
     const { width, height } = await sharp(data).metadata();
     return { data, W: width, H: height };
 }
@@ -154,7 +162,7 @@ async function blank() {
     const patch = await sharp({ create: { width: pw, height: ph, channels: 3, background: { r: paper[0], g: paper[1], b: paper[2] } } })
         .joinChannel(mask, { raw: { width: pw, height: ph, channels: 1 } }).png().toBuffer();
     const px = Math.max(0, x - f3), py = Math.max(0, y - f3);
-    await sharp(input).rotate().composite([{ input: patch, left: px, top: py }]).jpeg({ quality: 92 }).toFile(output);
+    await save(sharp(input).rotate().composite([{ input: patch, left: px, top: py }]));
 }
 
 /**
@@ -185,7 +193,7 @@ async function crop() {
         r = { x: left, y: top, w: Math.min(W, Math.ceil(x1 * sx + m)) - left, h: Math.min(H, Math.ceil(y1 * sy + m)) - top };
     }
     if (r.w * r.h > 0.92 * W * H) console.log("crop: product already fills the photo — nothing worth cutting; keep the original");
-    await sharp(data).extract({ left: r.x, top: r.y, width: r.w, height: r.h }).jpeg({ quality: 92 }).toFile(output);
+    await save(sharp(data).extract({ left: r.x, top: r.y, width: r.w, height: r.h }));
 }
 
 /** Turn by a small angle, then keep the largest same-shape rectangle with no empty corner. */
@@ -193,13 +201,55 @@ async function straighten() {
     const deg = Number(box);
     if (!Number.isFinite(deg) || deg === 0 || Math.abs(deg) > 15) throw new Error("deg must be −15…15 and not 0");
     const { data, W, H } = await upright();
-    const turned = await sharp(data).rotate(deg, { background: "#ffffff" }).toBuffer();
+    const turned = await sharp(data).rotate(deg, { background: "#ffffff" }).png().toBuffer();
     const { width: TW, height: TH } = await sharp(turned).metadata();
     const a = (Math.abs(deg) * Math.PI) / 180;
     // Same-aspect rectangle inside a W×H frame turned by a.
     const s = 1 / (Math.cos(a) + Math.max(W / H, H / W) * Math.sin(a));
     const w = Math.floor(W * s), h = Math.floor(H * s);
-    await sharp(turned).extract({ left: Math.floor((TW - w) / 2), top: Math.floor((TH - h) / 2), width: w, height: h }).jpeg({ quality: 92 }).toFile(output);
+    await save(sharp(turned).extract({ left: Math.floor((TW - w) / 2), top: Math.floor((TH - h) / 2), width: w, height: h }));
+}
+
+/** Luminance of a photo: mean and the 0.5% / 99.5% points, plus the share already burnt white. */
+async function tones(data) {
+    const { data: g } = await sharp(data).greyscale().raw().toBuffer({ resolveWithObject: true });
+    const hist = new Uint32Array(256);
+    let sum = 0;
+    for (const v of g) { hist[v]++; sum += v; }
+    const at = (q) => { let c = 0; for (let v = 0; v < 256; v++) if ((c += hist[v]) >= q * g.length) return v; return 255; };
+    return { mean: sum / g.length, lo: at(0.005), hi: at(0.995), white: hist[255] / g.length };
+}
+
+/**
+ * Brightness / contrast. One linear map (out = a·in + b) on all three channels, so colours
+ * keep their hue. auto: grey whites lifted, a washed-out range widened, a dark photo
+ * lifted — each step capped, a photo with fine tones left alone. Manual b / c are clamped to safe ranges.
+ */
+async function light() {
+    const { data } = await upright();
+    const before = await tones(data);
+    let a, b;
+    if (box === "auto") {
+        // A light product shot often has no true black — never "stretch" a photo just for that.
+        // 1) whites gone grey (top under 240) → lift the top to 245; 2) still washed out (darkest
+        // 0.5% above 90) → widen the range down, keeping the top; 3) still dark → lift the mean.
+        a = before.hi < 240 ? Math.min(1.35, 245 / Math.max(1, before.hi)) : 1;
+        b = 0;
+        const lo = a * before.lo;
+        if (lo > 90) { const c = Math.min(1.35, (245 - 30) / (245 - lo)); b = 245 * (1 - c); a *= c; }
+        const mean = a * before.mean + b;
+        if (mean < 110) { const lift = Math.min(1.25, 125 / Math.max(1, mean)); a *= lift; b *= lift; }
+        if (Math.abs(a - 1) < 0.03 && Math.abs(b) < 4) console.log("light: tones already fine — nothing worth changing; keep the original");
+    } else {
+        const bright = Number(box), contrast = Number(extra);
+        if (!(bright >= 0.7 && bright <= 1.4) || !(contrast >= 0.7 && contrast <= 1.5)) throw new Error("light needs auto, or brightness 0.7–1.4 and contrast 0.7–1.5");
+        a = bright * contrast; b = bright * 128 * (1 - contrast);
+    }
+    const out = await sharp(data).linear(a, b).png().toBuffer();
+    const after = await tones(out);
+    console.log(`light: x${a.toFixed(2)} ${b >= 0 ? "+" : ""}${b.toFixed(0)}  mean ${before.mean.toFixed(0)}→${after.mean.toFixed(0)}  burnt white ${(before.white * 100).toFixed(1)}%→${(after.white * 100).toFixed(1)}%`);
+    if (after.white - before.white > 0.02) console.log("light: WARNING more than 2% of the photo newly burnt to pure white — check the whites, use smaller numbers");
+    await save(sharp(out));
 }
 
 // Never edit a too-small photo: the edit would hide the problem, not fix it.
@@ -215,5 +265,6 @@ if (mode === "cutout") await cutout();
 else if (mode === "blank") await blank();
 else if (mode === "crop") await crop();
 else if (mode === "straighten") await straighten();
+else if (mode === "light") await light();
 else { console.error(`unknown mode ${mode}`); process.exit(2); }
 console.log(`${mode}: ${output} in ${((Date.now() - t) / 1000).toFixed(1)}s`);

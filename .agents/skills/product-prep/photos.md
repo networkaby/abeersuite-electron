@@ -62,26 +62,32 @@ Our own stamp (banner, address, our price sticker) stays on every photo except t
 
 ```bash
 PE="$SCRATCH/photo-edit"   # once per session
-mkdir -p "$PE" && cp .agents/skills/product-prep/photo-edit.mjs "$PE/" && (cd "$PE" && npm init -y >/dev/null && npm i @huggingface/transformers@3.7.2 sharp@0.34.3)
+mkdir -p "$PE" && cp .claude/skills/product-prep/photo-edit.mjs "$PE/" && (cd "$PE" && npm init -y >/dev/null && npm i @huggingface/transformers@3.7.2 sharp@0.34.3)
 
 curl -sS -H "x-api-key: $PRODUCT_COPY_API_KEY" -o "$PE/p<n>.jpg" "$PRODUCT_COPY_READ_URL/api/agent/products/<id>/photos/<n>"
-(cd "$PE" && node photo-edit.mjs cutout p<n>.jpg p<n>-edit.jpg --solid)   # --solid for a box / card / pack; leave it off for a cable coil, ring, frame
-(cd "$PE" && node photo-edit.mjs blank  p<n>.jpg p<n>-edit.jpg 0.44,0.47,0.06,0.02)   # x,y,w,h as fractions of the photo
-(cd "$PE" && node photo-edit.mjs crop   p<n>.jpg p<n>-edit.jpg)                        # finds the product, crops to it + 6% margin, background kept
-(cd "$PE" && node photo-edit.mjs crop   p<n>.jpg p<n>-edit.jpg 0.20,0.15,0.60,0.70)    # the model missed it → your own box
-(cd "$PE" && node photo-edit.mjs straighten p<n>.jpg p<n>-edit.jpg -3)                 # degrees, + = clockwise, −15…15; empty corners cropped off
+(cd "$PE" && node photo-edit.mjs cutout p<n>.jpg p<n>-edit.webp --solid)   # --solid for a box / card / pack; leave it off for a cable coil, ring, frame
+(cd "$PE" && node photo-edit.mjs blank  p<n>.jpg p<n>-edit.webp 0.44,0.47,0.06,0.02)   # x,y,w,h as fractions of the photo
+(cd "$PE" && node photo-edit.mjs crop   p<n>.jpg p<n>-edit.webp)                        # finds the product, crops to it + 6% margin, background kept
+(cd "$PE" && node photo-edit.mjs crop   p<n>.jpg p<n>-edit.webp 0.20,0.15,0.60,0.70)    # the model missed it → your own box
+(cd "$PE" && node photo-edit.mjs straighten p<n>.jpg p<n>-edit.webp -3)                 # degrees, + = clockwise, −15…15; empty corners cropped off
+(cd "$PE" && node photo-edit.mjs light  p<n>.jpg p<n>-edit.webp auto)                  # dark / flat photo: reads the tones, corrects gently
+(cd "$PE" && node photo-edit.mjs light  p<n>.jpg p<n>-edit.webp 1.15 1.10)             # or your own: brightness 0.7–1.4, contrast 0.7–1.5 (1 = as is)
 ```
 
 **`crop` / `straighten` (owner, 2026-11-21)** — only for a photo that keeps its background (cut-out photos are already framed and shadowed by `cutout`). `crop` when the product fills well under half the photo; it prints "nothing worth cutting" when it already fills it — keep the original then. Check the crop kept the **whole** product (cable ends, stand, accessories) — the model can miss a thin part; redo with your own box. `straighten` only for a visible tilt (edges of a box / desk not level), never on a deliberately angled maker shot. Send with `edit=crop` / `edit=straighten`. One edit per photo per run — crop **after** straighten if both are needed (straighten → send → read again → crop).
 
-For `blank`, cover the **whole MRP amount** — from just after "Rs." / "₹" to just before "(inclusive …" — marker, digits and any stub alike, in one generous box; keep the "Rs." and the brackets. Crop round that line first to place the box. **Look at every `-edit.jpg` before sending it**: ragged edge, part of the product missing, a **hole cut through a white panel on the box** (redo with `--solid`), a label damaged, a grey block → do not send; keep the original. Then:
+**`light` (owner, 2026-12-10)** — brightness and contrast only, for **our own** photo that is clearly too dark, greyish / washed out, or flat (the product's whites look grey, the print is hard to read). Never on a maker's studio shot, never on a `cutout` photo (it is already on clean white), never to "improve" a photo that looks fine. Try `auto` first; it prints "nothing worth changing" when the tones are already fine — keep the original then. It also prints a WARNING when the edit burns more than 2% of the photo to pure white — redo with smaller numbers (e.g. `1.08 1.05`) or keep the original. Look at the result next to the original: white parts of the box or product must keep their edges and texture, the print must read better, colours must stay the same (a red logo still the same red). Worse in any of these → keep the original. Send with `edit=light`. Order with other edits: straighten → light → crop (each send → read again → next), never in the same run.
+
+**Every edit is saved as lossless WebP (owner, 2026-12-10)** — name the output `-edit.webp` and send it as `type=image/webp`. Never convert an edit to JPEG.
+
+For `blank`, cover the **whole MRP amount** — from just after "Rs." / "₹" to just before "(inclusive …" — marker, digits and any stub alike, in one generous box; keep the "Rs." and the brackets. Crop round that line first to place the box. **Look at every `-edit.webp` before sending it**: ragged edge, part of the product missing, a **hole cut through a white panel on the box** (redo with `--solid`), a label damaged, a grey block → do not send; keep the original. Then:
 
 ```bash
-curl -sS -X POST -H "x-api-key: $PRODUCT_COPY_API_KEY" -F "edit=cutout" -F "file=@$PE/p<n>-edit.jpg;type=image/jpeg" \
+curl -sS -X POST -H "x-api-key: $PRODUCT_COPY_API_KEY" -F "edit=cutout" -F "file=@$PE/p<n>-edit.webp;type=image/webp" \
   "$PRODUCT_COPY_WRITE_URL/api/agent/products/<id>/photos/<n>"
 ```
 
-Answer `{ photo, url, original, edit }` — the edited photo takes photo n's place; the original stays in our storage. **The server records every edit** (an edit of an edit keeps the first original) and writes "Photo 2: cut out onto white (original: <link>)" into the notes itself on every Part 5 run — never write that line yourself. `prep.edits` lists them. A bad edit found later → `-F edit=restore -F restore=<original>` (no file) puts it back and drops the record.
+Answer `{ photo, url, original, edit }` — the edited photo takes photo n's place; the original stays in our storage. **The server records every edit** (an edit of an edit keeps the first original) and writes "Photo 2: cut out onto white (original: <link>)" into the notes itself on every Part 5 run — never write that line yourself. `prep.edits` lists them. A bad edit found later → `-F edit=restore -F restore=<original>` (no file) puts it back and drops the record. `edit=resave` is only for the photo-resave skill (an old JPEG edit redone lossless from its original — same edit, record kept, photo marked done); never use it in Part 3 / 5.
 
 
 ---
