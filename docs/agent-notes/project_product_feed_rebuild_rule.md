@@ -6,7 +6,7 @@ metadata:
   modified: 2026-10-23T13:10:40.154Z
 ---
 
-Owner 2026-10-23: product feed for Google Merchant Center + Meta catalog, planned under Campaigns → Channels, after the WhatsApp Channel phone-share work. Not built yet.
+Owner 2026-10-23: product feed for Google Merchant Center + Meta catalog. Built since: `productFeed.ts`, Campaigns → Product Feeds; `/feeds/google.xml`, `/feeds/meta.csv` and (2026-12-11) `/feeds/google-local.xml` (in-store stock), all from one rebuild. Any new feed file joins that same rebuild — never a second schedule.
 
 Rule: **max one rebuild per day, and only if dirty.** Dirty = a feed field changed (name, selling/sale price, photo, link, brand, category, shop on/off, stock crossing zero). Weighted-average cost changes on every sale and is NOT a feed field — must never mark it dirty. Fetch schedules set by owner: Google daily, Meta daily (~2 fetches/day).
 

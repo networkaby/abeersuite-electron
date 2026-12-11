@@ -85,7 +85,8 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Warranty types: manufacturer, seller, combined](project_warranty_shop_vs_manufacturer.md) — existing terms are Manufacturer (seller not involved); seller = shop repairs undamaged items, 15 days; combined = brand + shop's extra part, either; sale lines freeze the term (2026-11-26).
 - [Account.balance column to be dropped](project_account_balance_column_to_drop.md) — display-dead since 5e8c9966; never patch its drift; writer list for the removal job.
 - [Meta app policy links move to abeersoft.in later](project_meta_app_policy_urls_move_to_abeersoft.md) — networkservice.in links for now; same legal entity, one app; switch when serving other shops.
-- [Product feed: one rebuild/day, only if dirty](project_product_feed_rebuild_rule.md) — Google/Meta catalog feed planned after WA Channel work; cost/sale changes never mark it dirty (2026-10-23).
+- [Product feed: one rebuild/day, only if dirty](project_product_feed_rebuild_rule.md) — Google/Meta/in-store feeds built from one rebuild; cost/sale changes never mark it dirty (2026-10-23).
+- [Business Profile products → feed (Free local listings)](project_merchant_center_local_listings.md) — set up 2026-12-11; inventory link after deploy, then archive the 34 hand-entered items.
 - [GBP API approved](project_gbp_api_application.md) — 2026-10-27, project 975956928914, 300 QPM; enable APIs in Cloud Console, then test a post.
 - [96996: approval first, then app + API](project_wa_96996_coexistence_plan.md) — on Cloud API now; after business_management approval remove from API → Business app → coexistence connect (2026-10-23).
 - [Commit author = devloper email](project_commit_author_devloper_email.md) — repo-local since 2026-10-24 so origin Hobby Vercel builds; production Vercel now blocks; unset to revert.

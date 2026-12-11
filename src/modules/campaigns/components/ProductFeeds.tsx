@@ -10,14 +10,30 @@ import { extractApiError } from "@/shared/lib/api/extractApiError";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import CampaignsHeader from "./CampaignsHeader";
 
-type FeedState = { day: string; hash: string; builtAt: string; checkedAt: string; count: number };
+type FeedState = {
+    day: string;
+    hash: string;
+    builtAt: string;
+    checkedAt: string;
+    count: number;
+    storeCode?: string | null;
+    localProblem?: string | null;
+};
+
+const LOCAL_PATH = "/feeds/google-local.xml";
 
 const FEEDS = [
     {
         title: "Google Merchant Center",
         path: "/feeds/google.xml",
         steps: "Merchant Center → Products → Add product source → Add from file → Enter a link. Set it to fetch daily, early morning.",
-        gives: "Free listings on Google Shopping and Images, and products on the Business Profile.",
+        gives: "Free listings on Google Shopping and Images.",
+    },
+    {
+        title: "Google Merchant Center — in-store stock",
+        path: LOCAL_PATH,
+        steps: "Merchant Center → Marketing methods → Free local listings → India → Add inventory → Enter a link. Daily, after the feed above. Needs the feed above too.",
+        gives: "The same products shown as \"in store\" on the Business Profile and Maps. In stock only when the shop has it on the shelf.",
     },
     {
         title: "Meta catalog (Facebook, Instagram, WhatsApp)",
@@ -123,6 +139,13 @@ export default function ProductFeeds() {
                                 </Button>
                             </div>
                             <p className="text-xs text-muted-foreground">{f.steps}</p>
+                            {f.path === LOCAL_PATH && s && (
+                                <p className={`text-xs ${s.storeCode ? "text-muted-foreground" : "text-destructive"}`}>
+                                    {s.storeCode
+                                        ? `Store code from the Business Profile: ${s.storeCode}`
+                                        : `Not built — ${s.localProblem ?? "press Rebuild now to read the store code from the Business Profile."}`}
+                                </p>
+                            )}
                         </section>
                     );
                 })}
@@ -130,7 +153,7 @@ export default function ProductFeeds() {
                 <p className="text-xs text-muted-foreground">
                     Products in the feed are exactly the ones the shop shows, at its price and stock status. A product without a photo or a price is left
                     out (Google and Meta refuse it). Cost and other numbers a sale changes do not trigger a rebuild; a price or in-stock change does, once a
-                    day at most. Photos are linked from Cloudinary, not copied.
+                    day at most. Photos are linked from Cloudinary, not copied. The in-store file is built in the same rebuild, from the same products.
                 </p>
             </div>
         </ScrollArea>

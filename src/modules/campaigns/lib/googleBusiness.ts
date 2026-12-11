@@ -233,6 +233,18 @@ export async function listGoogleLocations(): Promise<GoogleLocation[]> {
     return out;
 }
 
+/**
+ * The picked listing's store code (Business Profile → Advanced settings → Store
+ * code), or null when it has none. Merchant Center matches in-store stock
+ * (/feeds/google-local.xml) to the shop by this code.
+ */
+export async function googleStoreCode(): Promise<string | null> {
+    const link = await prisma.googleBusinessLink.findUnique({ where: { id: GOOGLE_LINK_ID }, select: { locationName: true } });
+    if (!link?.locationName) throw new GoogleError("Pick the shop's listing on Campaigns → Channels first.");
+    const l = await googleApi<{ storeCode?: string }>(`${INFO_API}/${link.locationName}?readMask=storeCode`);
+    return l.storeCode?.trim() || null;
+}
+
 /** Connection as the Channels page shows it — never the token. */
 export async function googleStatus() {
     const row = await prisma.googleBusinessLink.findUnique({

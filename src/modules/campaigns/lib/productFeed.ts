@@ -5,6 +5,7 @@ import { BUSINESS_TIME_ZONE } from "@/shared/lib/constants/business";
 import { isR2Configured, messagesBucket, presignR2, putR2 } from "@/shared/lib/storage/r2";
 import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { loadStorefrontProducts } from "@/shared/lib/shop/storefrontProducts";
+import { googleStoreCode } from "@/modules/campaigns/lib/googleBusiness";
 
 /**
  * Product feeds — the shop's catalogue for Google Merchant Center (RSS/XML) and
@@ -20,6 +21,13 @@ import { loadStorefrontProducts } from "@/shared/lib/shop/storefrontProducts";
  * redirects to a short signed link, so serving them costs no Vercel bandwidth.
  * The weighted-average cost, which changes on every sale, is not an input; the
  * sale price and "in stock" are, so a sale that moves either rebuilds once.
+ *
+ * /feeds/google-local.xml is the same products' in-store stock for Merchant
+ * Center's Free local listings (Business Profile and Maps "in store"): store
+ * code + id + in stock or not, built in the same rebuild. Google takes it only
+ * as a separate local-inventory source — the online feed has no place for a
+ * store. The store code is read from the connected Business Profile listing;
+ * without one the local file is not written and the day's check tries again.
  */
 
 // The bucket is shared with live: a dev server writes its own folder, so a feed
@@ -29,10 +37,13 @@ const PREFIX = process.env.NODE_ENV === "production" ? "feeds/" : "feeds-dev/";
 export const FEED_FILES = {
     google: { key: `${PREFIX}google.xml`, type: "application/xml; charset=utf-8" },
     meta: { key: `${PREFIX}meta.csv`, type: "text/csv; charset=utf-8" },
+    googleLocal: { key: `${PREFIX}google-local.xml`, type: "application/xml; charset=utf-8" },
 } as const;
 export type FeedKind = keyof typeof FEED_FILES;
 
 const STATE_KEY = `${PREFIX}state.json`;
+/** Bump when a rebuild starts writing a new file or a new field, so a stored state from before is rebuilt once. */
+const FEED_VERSION = 2;
 /** How long the signed link Google / Meta are redirected to stays valid. */
 const LINK_SECONDS = 3600;
 
@@ -44,6 +55,12 @@ export type FeedState = {
     builtAt: string;
     checkedAt: string;
     count: number;
+    /** FEED_VERSION the files were built at; missing = before google-local.xml. */
+    version?: number;
+    /** Business Profile store code the local file was built with; null = no local file this time. */
+    storeCode?: string | null;
+    /** Why there is no local file (no store code, Google not connected …), for the office page. */
+    localProblem?: string | null;
 };
 
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TIME_ZONE }).format(new Date());
@@ -177,8 +194,45 @@ function metaCsv(items: FeedItem[]): string {
     return [head, ...rows].join("\n") + "\n";
 }
 
-/** Read the shop's list once and write both files. Returns how many products went in. */
-async function rebuild(hash: string): Promise<FeedState> {
+/**
+ * In-store stock for Free local listings. Only what is on the shelf is "in stock":
+ * a backorder is orderable online but not in the shop today. No price — the
+ * store sells at the online price, which Google takes from the online feed.
+ */
+function googleLocalXml(items: FeedItem[], storeCode: string): string {
+    const body = items
+        .map(
+            (i) =>
+                `<item><g:store_code>${xml(storeCode)}</g:store_code><g:id>${xml(i.id)}</g:id>` +
+                `<g:availability>${i.availability === "in_stock" ? "in_stock" : "out_of_stock"}</g:availability></item>`,
+        )
+        .join("\n");
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+<channel>
+<title>${xml(COMPANY_DETAILS.brandName)} — in store</title>
+<link>${xml(COMPANY_DETAILS.sites.shop)}</link>
+<description>${xml(COMPANY_DETAILS.brandName)} in-store stock</description>
+${body}
+</channel>
+</rss>
+`;
+}
+
+/** The listing's store code, or why the local file cannot be built. Never throws — the online feeds go out regardless. */
+async function storeCodeOrProblem(): Promise<{ storeCode: string | null; localProblem: string | null }> {
+    try {
+        const storeCode = await googleStoreCode();
+        return storeCode
+            ? { storeCode, localProblem: null }
+            : { storeCode: null, localProblem: "The Business Profile has no store code — set one in Business Profile → Edit profile → Advanced settings → Store code." };
+    } catch (e) {
+        return { storeCode: null, localProblem: e instanceof Error ? e.message : String(e) };
+    }
+}
+
+/** Read the shop's list once and write every file. Returns how many products went in. */
+async function rebuild(hash: string, knownLocal?: { storeCode: string | null; localProblem: string | null }): Promise<FeedState> {
     const products = await loadStorefrontProducts();
     const extras = await prisma.invProduct.findMany({
         where: { id: { in: products.map((p) => p.id) } },
@@ -187,13 +241,18 @@ async function rebuild(hash: string): Promise<FeedState> {
     const byId = new Map(extras.map((e) => [e.id, { brand: e.brand?.name ?? null, mpn: e.modelNo?.trim() || null }]));
     const items = products.map((p) => toItem(p, byId.get(p.id))).filter((i): i is FeedItem => i !== null);
 
+    const local = knownLocal?.storeCode ? knownLocal : await storeCodeOrProblem();
+
     const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
     await Promise.all([
         putR2(messagesBucket(), FEED_FILES.google.key, enc(googleXml(items)), FEED_FILES.google.type),
         putR2(messagesBucket(), FEED_FILES.meta.key, enc(metaCsv(items)), FEED_FILES.meta.type),
+        ...(local.storeCode
+            ? [putR2(messagesBucket(), FEED_FILES.googleLocal.key, enc(googleLocalXml(items, local.storeCode)), FEED_FILES.googleLocal.type)]
+            : []),
     ]);
     const now = new Date().toISOString();
-    const state: FeedState = { day: today(), hash, builtAt: now, checkedAt: now, count: items.length };
+    const state: FeedState = { day: today(), hash, builtAt: now, checkedAt: now, count: items.length, version: FEED_VERSION, ...local };
     await writeState(state);
     return state;
 }
@@ -208,12 +267,19 @@ export async function ensureFeeds(force = false): Promise<FeedState> {
     if (!force && state && state.day === today()) return state;
 
     const hash = await inputsHash();
-    if (!force && state && state.hash === hash) {
-        const checked = { ...state, day: today(), checkedAt: new Date().toISOString() };
-        await writeState(checked);
-        return checked;
+    // Unchanged products keep the files, unless they predate google-local.xml. A
+    // missing local file (no store code yet) costs one Google call a day, not a
+    // rebuild — the products are read again only once a code turns up.
+    let local: Awaited<ReturnType<typeof storeCodeOrProblem>> | undefined;
+    if (!force && state && state.hash === hash && state.version === FEED_VERSION) {
+        if (!state.storeCode) local = await storeCodeOrProblem();
+        if (state.storeCode || !local?.storeCode) {
+            const checked: FeedState = { ...state, ...local, day: today(), checkedAt: new Date().toISOString() };
+            await writeState(checked);
+            return checked;
+        }
     }
-    return rebuild(hash);
+    return rebuild(hash, local);
 }
 
 /** A short signed link to one stored feed file — where the public route redirects. */
