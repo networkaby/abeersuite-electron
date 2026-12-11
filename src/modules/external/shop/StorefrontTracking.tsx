@@ -45,10 +45,16 @@ export default async function StorefrontTracking() {
     const gtm = c.gtmEnabled && c.gtmId;
     const meta = c.metaPixelEnabled && c.metaPixelId;
     const tiktok = c.tiktokPixelEnabled && c.tiktokPixelId;
+    const clarity = c.clarityEnabled && c.clarityId;
     const custom = c.customEnabled && (c.customHead.trim() || c.customBody.trim());
 
     return (
         <>
+            {/* Site-ownership tags — React hoists <meta> into <head>. Blank = no tag. */}
+            {c.verifyGoogle && <meta name="google-site-verification" content={c.verifyGoogle} />}
+            {c.verifyBing && <meta name="msvalidate.01" content={c.verifyBing} />}
+            {c.verifyMeta && <meta name="facebook-domain-verification" content={c.verifyMeta} />}
+            {c.verifyPinterest && <meta name="p:domain_verify" content={c.verifyPinterest} />}
             {ga4 && (
                 <>
                     <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga4}`} strategy="afterInteractive" />
@@ -81,6 +87,11 @@ export default async function StorefrontTracking() {
             {tiktok && (
                 <Script id="tc-tiktok" strategy="afterInteractive">
                     {`!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{};ttq._i[e]=[];ttq._i[e]._u=i;ttq._t=ttq._t||{};ttq._t[e]=+new Date;ttq._o=ttq._o||{};ttq._o[e]=n||{};var o=d.createElement("script");o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+e+"&lib="+t;var a=d.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};ttq.load('${tiktok}');ttq.page();}(window,document,'ttq');`}
+                </Script>
+            )}
+            {clarity && (
+                <Script id="tc-clarity" strategy="afterInteractive">
+                    {`(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script","${clarity}");`}
                 </Script>
             )}
             {custom && <CustomTrackingHtml head={c.customHead} body={c.customBody} />}

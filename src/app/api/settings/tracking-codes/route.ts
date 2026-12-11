@@ -5,7 +5,7 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { requirePermission } from "@/shared/lib/auth/permissions";
 import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
-import { normalizeTrackingCodes, TRACKING_ID_PATTERNS } from "@/shared/lib/shop/trackingCodes";
+import { extractTokenValue, normalizeTrackingCodes, TRACKING_ID_PATTERNS, TRACKING_TOKEN_PATTERNS } from "@/shared/lib/shop/trackingCodes";
 import { TRACKING_CODES_TAG } from "@/shared/lib/shop/trackingCodes.server";
 
 // Settings → Tracking Codes. Stored on the OrgDefaults singleton; the shop reads
@@ -26,6 +26,10 @@ export async function GET() {
 const idField = (re: RegExp, label: string) =>
     z.string().trim().toUpperCase().refine((v) => v === "" || re.test(v), `${label} looks wrong`);
 
+/** Case-sensitive token (or the whole pasted <meta> line), blank, or the right shape. */
+const tokenField = (re: RegExp, label: string) =>
+    z.string().transform(extractTokenValue).refine((v) => v === "" || re.test(v), `${label} looks wrong`);
+
 const putSchema = z.object({
     ga4Enabled: z.boolean(),
     ga4Id: idField(TRACKING_ID_PATTERNS.ga4Id, "Google Analytics id (G-XXXXXXX)"),
@@ -35,6 +39,12 @@ const putSchema = z.object({
     metaPixelId: idField(TRACKING_ID_PATTERNS.metaPixelId, "Meta Pixel id (numbers only)"),
     tiktokPixelEnabled: z.boolean(),
     tiktokPixelId: idField(TRACKING_ID_PATTERNS.tiktokPixelId, "TikTok Pixel id"),
+    clarityEnabled: z.boolean(),
+    clarityId: tokenField(TRACKING_TOKEN_PATTERNS.clarityId, "Clarity project id"),
+    verifyGoogle: tokenField(TRACKING_TOKEN_PATTERNS.verifyGoogle, "Google verification code"),
+    verifyBing: tokenField(TRACKING_TOKEN_PATTERNS.verifyBing, "Bing verification code"),
+    verifyMeta: tokenField(TRACKING_TOKEN_PATTERNS.verifyMeta, "Meta verification code"),
+    verifyPinterest: tokenField(TRACKING_TOKEN_PATTERNS.verifyPinterest, "Pinterest verification code"),
     customEnabled: z.boolean(),
     customHead: z.string().max(20000),
     customBody: z.string().max(20000),

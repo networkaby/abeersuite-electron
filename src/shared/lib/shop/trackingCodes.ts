@@ -13,6 +13,14 @@ export type TrackingCodes = {
     metaPixelId: string;
     tiktokPixelEnabled: boolean;
     tiktokPixelId: string;
+    clarityEnabled: boolean;
+    /** Microsoft Clarity project id — lower-case letters and digits. */
+    clarityId: string;
+    /** Site-ownership tokens: the `content` of each service's verification <meta> tag. Blank = no tag. */
+    verifyGoogle: string;
+    verifyBing: string;
+    verifyMeta: string;
+    verifyPinterest: string;
     customEnabled: boolean;
     /** Raw HTML appended to <head> — scripts in it run. */
     customHead: string;
@@ -29,6 +37,12 @@ export const DEFAULT_TRACKING_CODES: TrackingCodes = {
     metaPixelId: "",
     tiktokPixelEnabled: false,
     tiktokPixelId: "",
+    clarityEnabled: false,
+    clarityId: "",
+    verifyGoogle: "",
+    verifyBing: "",
+    verifyMeta: "",
+    verifyPinterest: "",
     customEnabled: false,
     customHead: "",
     customBody: "",
@@ -42,6 +56,26 @@ export const TRACKING_ID_PATTERNS = {
     tiktokPixelId: /^[A-Z0-9]{8,30}$/,
 } as const;
 
+/**
+ * Case-sensitive boxes (never upper-cased): Clarity's id and the verification
+ * tokens. Tokens go into an HTML attribute, Clarity's id into inline script, so
+ * nothing outside these shapes may pass.
+ */
+export const TRACKING_TOKEN_PATTERNS = {
+    clarityId: /^[a-z0-9]{8,12}$/,
+    verifyGoogle: /^[A-Za-z0-9_-]{20,100}$/,
+    verifyBing: /^[A-Za-z0-9]{20,64}$/,
+    verifyMeta: /^[A-Za-z0-9]{20,64}$/,
+    verifyPinterest: /^[A-Za-z0-9]{20,64}$/,
+} as const;
+
+/** Owners paste either the token or the whole `<meta … content="TOKEN" />` line — keep the token. */
+export function extractTokenValue(raw: string): string {
+    const v = raw.trim();
+    const m = /content\s*=\s*["']([^"']+)["']/i.exec(v);
+    return (m ? m[1] : v).trim();
+}
+
 /** Tolerant read of the stored JSON — unknown keys dropped, bad ids blanked. */
 export function normalizeTrackingCodes(raw: unknown): TrackingCodes {
     const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -50,6 +84,10 @@ export function normalizeTrackingCodes(raw: unknown): TrackingCodes {
     const id = (k: keyof typeof TRACKING_ID_PATTERNS) => {
         const v = str(k).trim().toUpperCase();
         return TRACKING_ID_PATTERNS[k].test(v) ? v : "";
+    };
+    const token = (k: keyof typeof TRACKING_TOKEN_PATTERNS) => {
+        const v = extractTokenValue(str(k));
+        return TRACKING_TOKEN_PATTERNS[k].test(v) ? v : "";
     };
     return {
         ga4Enabled: bool("ga4Enabled"),
@@ -60,6 +98,12 @@ export function normalizeTrackingCodes(raw: unknown): TrackingCodes {
         metaPixelId: id("metaPixelId"),
         tiktokPixelEnabled: bool("tiktokPixelEnabled"),
         tiktokPixelId: id("tiktokPixelId"),
+        clarityEnabled: bool("clarityEnabled"),
+        clarityId: token("clarityId"),
+        verifyGoogle: token("verifyGoogle"),
+        verifyBing: token("verifyBing"),
+        verifyMeta: token("verifyMeta"),
+        verifyPinterest: token("verifyPinterest"),
         customEnabled: bool("customEnabled"),
         customHead: str("customHead"),
         customBody: str("customBody"),
