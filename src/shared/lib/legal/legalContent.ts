@@ -143,6 +143,7 @@ export const PRIVACY_POLICY: LegalDoc = {
             heading: "Cookies and local storage",
             body: [
                 "We use cookies and browser local storage to keep you signed in, remember your cart, wishlist and comparison list, and remember your light or dark theme choice. These are needed for the site to work.",
+                "We also use analytics tools such as Google Analytics, and, where switched on, Microsoft Clarity, to understand which pages are visited, how the website and the app are used, and where visitors get stuck. They may set their own cookies and receive your IP address, device and browser details, and pages viewed. When you are signed in, Google Analytics also receives your customer number, never your name, phone number or email. We may also use Google Search Console and advertising pixels (Meta, TikTok) to measure and improve how the shop is found and advertised.",
                 "You can block or clear cookies in your browser settings, but the cart and sign-in will then not work correctly.",
             ],
         },

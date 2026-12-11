@@ -116,6 +116,7 @@ export function buildProductLd(p: ShopProductPublic) {
         ...(p.description ? { description: p.description } : {}),
         ...(images.length > 0 ? { image: images } : {}),
         ...(p.category ? { category: p.category } : {}),
+        ...(p.brand ? { brand: { "@type": "Brand", name: p.brand } } : {}),
         // Offers without a real price are worse than no offers — Google rejects
         // the listing and the page loses its Product markup entirely.
         ...(p.pricePaise > 0
@@ -128,6 +129,14 @@ export function buildProductLd(p: ShopProductPublic) {
                       availability,
                       itemCondition: "https://schema.org/NewCondition",
                       seller: { "@id": ORG_ID },
+                      // Same window the Returns page states (policies.returnWindowDays).
+                      // Nothing about who pays return shipping — the page does not say it here.
+                      hasMerchantReturnPolicy: {
+                          "@type": "MerchantReturnPolicy",
+                          applicableCountry: "IN",
+                          returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+                          merchantReturnDays: COMPANY_DETAILS.policies.returnWindowDays,
+                      },
                   },
               }
             : {}),
