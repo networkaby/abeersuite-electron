@@ -98,7 +98,25 @@ export function buildSiteLd() {
  * own resolution rather than raw stock — a backorderable item is genuinely
  * orderable, and saying otherwise would cost a valid listing.
  */
-const NON_RETURNABLE = new Set(COMPANY_DETAILS.policies.nonReturnableCategories.map((c) => c.toLowerCase()));
+/**
+ * The customer app, for the /app install page. No aggregateRating: Google treats
+ * a hand-copied Play rating as fake review markup.
+ */
+export function buildAppLd(playUrl: string) {
+    return {
+        "@context": "https://schema.org",
+        "@type": "MobileApplication",
+        name: COMPANY_DETAILS.brandName,
+        operatingSystem: "Android",
+        applicationCategory: "ShoppingApplication",
+        installUrl: playUrl,
+        url: `${sites.shop}/app`,
+        publisher: { "@id": ORG_ID },
+        offers: { "@type": "Offer", price: "0", priceCurrency: COMPANY_DETAILS.currencyCode },
+    };
+}
+
+const NON_RETURNABLE =new Set(COMPANY_DETAILS.policies.nonReturnableCategories.map((c) => c.toLowerCase()));
 
 /** The product's category, its own group or any parent group is on the no-returns list. */
 function isNonReturnable(p: ShopProductPublic): boolean {

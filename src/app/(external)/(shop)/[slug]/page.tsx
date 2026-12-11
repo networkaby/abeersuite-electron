@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
+import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadShopProduct } from "@/shared/lib/shop/loadShopProduct";
@@ -45,9 +46,18 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
     const target = await resolveShopSlugTarget(slug);
     if (!target) return { title: "Not found" };
+    // No description of its own → a full sentence, not "Shop X." (Google judged
+    // that too thin and showed the site-wide text instead). loadListing is
+    // cache()d, so the page reuses this read.
+    let description = target.description?.trim();
+    if (!description) {
+        const count = (await loadListing(target)).length;
+        const what = target.kind === "brand" ? `${target.name} products` : target.name;
+        description = `Buy ${what} at ${COMPANY_DETAILS.brandName}${count > 0 ? ` — ${count} ${count === 1 ? "product" : "products"}` : ""}. GST invoice, secure checkout and delivery across India.`;
+    }
     return {
         title: target.kind === "brand" ? `${target.name} products` : target.name,
-        description: target.description ?? `Shop ${target.name}.`,
+        description,
         alternates: { canonical: `/${target.slug}` },
     };
 }

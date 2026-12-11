@@ -5,8 +5,14 @@ import { SHOP_APP_APK, SHOP_APP_ON_PLAY, SHOP_APP_PLAY_URL, SHOP_APP_START } fro
 import GooglePlayBadge from "@/modules/external/shop/GooglePlayBadge";
 import { SHOP_APP_RELEASE } from "@/shared/lib/constants/appVersions";
 import InstallAppButton from "@/modules/mobile/components/InstallAppButton";
+import JsonLd from "@/shared/components/JsonLd";
+import { buildAppLd } from "@/shared/lib/seo/jsonLd";
 
-export const metadata: Metadata = { title: "Get the app" };
+export const metadata: Metadata = {
+    // Brand first, like "Amazon App Download" — what people type into Google.
+    title: { absolute: `${COMPANY_DETAILS.brandName} App Download` },
+    description: `Download the ${COMPANY_DETAILS.brandName} app from Google Play — shop, track orders and repairs, and get your bills as notifications.`,
+};
 
 /**
  * The customer app's install page (SHOP_APP_INSTALL) — the link the WhatsApp bill
@@ -17,6 +23,7 @@ export const metadata: Metadata = { title: "Get the app" };
 export default function ShopAppInstallPage() {
     return (
         <>
+            {SHOP_APP_ON_PLAY && <JsonLd data={buildAppLd(SHOP_APP_PLAY_URL)} />}
             {/* Catches Chrome's install offer before React runs — InstallAppButton
                 reads it from window (same as the staff install page). */}
             <script
