@@ -98,6 +98,13 @@ export function buildSiteLd() {
  * own resolution rather than raw stock — a backorderable item is genuinely
  * orderable, and saying otherwise would cost a valid listing.
  */
+const NON_RETURNABLE = new Set(COMPANY_DETAILS.policies.nonReturnableCategories.map((c) => c.toLowerCase()));
+
+/** The product's category, its own group or any parent group is on the no-returns list. */
+function isNonReturnable(p: ShopProductPublic): boolean {
+    return [p.category, p.groupName, ...p.categoryPath].some((c) => !!c && NON_RETURNABLE.has(c.toLowerCase()));
+}
+
 export function buildProductLd(p: ShopProductPublic) {
     const url = `${sites.shop}${productPath(p)}`;
     const images = p.galleryUrls.length > 0 ? p.galleryUrls : p.imageUrl ? [p.imageUrl] : [];
@@ -129,14 +136,21 @@ export function buildProductLd(p: ShopProductPublic) {
                       availability,
                       itemCondition: "https://schema.org/NewCondition",
                       seller: { "@id": ORG_ID },
-                      // Same window the Returns page states (policies.returnWindowDays).
-                      // Nothing about who pays return shipping — the page does not say it here.
-                      hasMerchantReturnPolicy: {
-                          "@type": "MerchantReturnPolicy",
-                          applicableCountry: "IN",
-                          returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-                          merchantReturnDays: COMPANY_DETAILS.policies.returnWindowDays,
-                      },
+                      // Same window the Returns page states (policies.returnWindowDays), or
+                      // "no returns" for its "What we cannot take back" categories. Nothing
+                      // about who pays return shipping — the page does not say it here.
+                      hasMerchantReturnPolicy: isNonReturnable(p)
+                          ? {
+                                "@type": "MerchantReturnPolicy",
+                                applicableCountry: "IN",
+                                returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+                            }
+                          : {
+                                "@type": "MerchantReturnPolicy",
+                                applicableCountry: "IN",
+                                returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+                                merchantReturnDays: COMPANY_DETAILS.policies.returnWindowDays,
+                            },
                   },
               }
             : {}),
