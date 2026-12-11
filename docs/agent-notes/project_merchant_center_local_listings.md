@@ -14,4 +14,6 @@ State on 2026-12-11:
 
 **Why:** the old items are duplicates with errors; the feed is the one source of truth.
 
-**How to apply:** open steps, in order — (1) after the d_office deploy, Merchant Center → Free local listings → India → Add inventory → link `https://shop.networkservice.in/feeds/google-local.xml`, daily; (2) Verify inventory if Google asks; (3) once feed products show on the profile, **archive** (not delete) the 34 "Added in Merchant Center" items — list any not in the feed to the owner first. Account settings and archiving need the owner's go-ahead each time.
+2026-12-12: deployed (79429f6c1); Store code saved in App Settings on live; local inventory source "PRODUCTS_INVENTORY_FULL SOURCE 1" (feed id 409359986) added, daily 12:00 AM. First fetch: 202 items, all rejected "[Business Profile] Invalid store code" — yet Business Profile Manager → Businesses shows exactly `05082888351184292708`. Suspect store-link sync lag after the 2026-12-11 setup; recheck after the next daily fetch before changing anything.
+
+**How to apply:** open steps, in order — (1) done 2026-12-12 (see above); if "Invalid store code" persists past 48 h, check the Merchant Center ↔ Business Profile link (Settings → Access and services / Business info → Stores); (2) Verify inventory if Google asks; (3) once feed products show on the profile, **archive** (not delete) the 34 "Added in Merchant Center" items — list any not in the feed to the owner first. Account settings and archiving need the owner's go-ahead each time.
