@@ -12,6 +12,8 @@ import ShopCatalogClient from "@/modules/external/shop/ShopCatalogClient";
 import ShopProductPage, { shopProductMetadata } from "@/modules/external/shop/ShopProductPage";
 import { loadShopAdContext } from "@/shared/lib/shop/adContext";
 import { ChevronRight } from "lucide-react";
+import JsonLd from "@/shared/components/JsonLd";
+import { buildBreadcrumbLd } from "@/shared/lib/seo/jsonLd";
 import { loadBrowseTiles, type BrowseTile } from "@/shared/lib/shop/browseTiles";
 import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
 
@@ -49,9 +51,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     // No description of its own → a full sentence, not "Shop X." (Google judged
     // that too thin and showed the site-wide text instead). loadListing is
     // cache()d, so the page reuses this read.
+    const count = (await loadListing(target)).length;
     let description = target.description?.trim();
     if (!description) {
-        const count = (await loadListing(target)).length;
         const what = target.kind === "brand" ? `${target.name} products` : target.name;
         description = `Buy ${what} at ${COMPANY_DETAILS.brandName}${count > 0 ? ` — ${count} ${count === 1 ? "product" : "products"}` : ""}. GST invoice, secure checkout and delivery across India.`;
     }
@@ -59,6 +61,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
         title: target.kind === "brand" ? `${target.name} products` : target.name,
         description,
         alternates: { canonical: `/${target.slug}` },
+        // An empty listing ("0 products", e.g. Offers between sales) is thin
+        // content to Google: kept out of the index until it has products again.
+        // The sitemap leaves it out by the same rule.
+        ...(count === 0 ? { robots: { index: false, follow: true } } : {}),
     };
 }
 
@@ -89,6 +95,7 @@ export default async function ShopSlugPage({
 
     return (
         <main className="mx-auto max-w-6xl px-3 py-3 sm:py-6">
+            <JsonLd data={buildBreadcrumbLd([{ name: "Shop", path: "/shop" }, { name: target.name }])} />
             <nav className="mb-6 flex items-center gap-1 text-sm text-muted-foreground">
                 <Link href="/shop" className="hover:text-foreground">
                     Shop

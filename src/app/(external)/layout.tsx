@@ -3,12 +3,13 @@ import ExternalRootShell from "@/modules/external/ExternalRootShell";
 import StorefrontTracking from "@/modules/external/shop/StorefrontTracking";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { SHOP_APP_MANIFEST, SHOP_APP_THEME } from "@/shared/lib/device/shopApp";
+import { SITE_TITLE_TEMPLATE } from "@/shared/lib/seo/meta";
 
 export const metadata: Metadata = {
-    // No brand suffix here: the root layout's title template already appends
-    // "· Network Service" to every string title below it. Spelling it out again
-    // renders "Customer portal · Network Service · Network Service".
-    title: "Customer portal",
+    // A plain string here would switch the root's "%s · Network Service" template
+    // off for every customer page (they showed bare "Gaming", "Shop"), so the
+    // template is repeated. The default itself still gets the brand from the root.
+    title: { default: "Customer portal", template: SITE_TITLE_TEMPLATE },
     description:
         "Network Service customer portal and online storefront for computer hardware purchases, repair tracking, invoices, warranties, and account sign-in.",
     applicationName: COMPANY_DETAILS.brandName,

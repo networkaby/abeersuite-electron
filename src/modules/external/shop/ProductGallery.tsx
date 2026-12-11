@@ -38,7 +38,7 @@ export default function ProductGallery({ urls, alt }: { urls: string[]; alt: str
                                 i === idx ? "border-primary ring-2 ring-primary/20" : "border-transparent hover:border-border"
                             )}
                         >
-                            <ShopRemoteImage src={u} alt="" fill frame="square" className="object-cover" sizes="80px" />
+                            <ShopRemoteImage src={u} alt={`${alt} — photo ${idx + 1}`} fill frame="square" className="object-cover" sizes="80px" />
                         </button>
                     ))}
                 </div>

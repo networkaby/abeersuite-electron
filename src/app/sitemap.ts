@@ -5,6 +5,7 @@ import { INDEXABLE } from "@/shared/lib/appMode";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { loadStorefrontProducts } from "@/shared/lib/shop/storefrontProducts";
 import { productPath } from "@/shared/lib/shop/productPublic";
+import { loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 
 /**
  * One sitemap for the whole business.
@@ -34,14 +35,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     // Root-level shop pages (`/hp-15-laptop`, `/laptops`, `/hp`) — only what a
     // customer can actually open: visible products, active masters with a slug.
-    const withSlug = { where: { isActive: true, slug: { not: null } }, select: { slug: true } } as const;
-    const [products, groups, categories, brands] = await Promise.all([
+    const withSlug = { where: { isActive: true, slug: { not: null } }, select: { id: true, slug: true, name: true } } as const;
+    const [products, groups, categories, brands, groupIndex] = await Promise.all([
         loadStorefrontProducts(),
         prisma.invProductGroup.findMany(withSlug),
         prisma.invCategory.findMany(withSlug),
         prisma.invBrand.findMany(withSlug),
+        loadShopGroupIndex(),
     ]);
-    const listingSlugs = [...groups, ...categories, ...brands].map((r) => r.slug!);
+    // A listing with no products is noindex on its page ([slug]/page.tsx), so it
+    // is left out here too — from the products already loaded, no extra query.
+    // A group counts its whole subtree, as its page does.
+    const usedGroups = new Set<number>();
+    const usedBrands = new Set<string>();
+    const usedCollections = new Set<string>();
+    for (const p of products) {
+        if (p.brand) usedBrands.add(p.brand);
+        p.collections.forEach((c) => usedCollections.add(c));
+        const g = p.groupId != null ? groupIndex.get(p.groupId) : undefined;
+        if (g) [g, ...g.ancestors].forEach((a) => usedGroups.add(a.id));
+    }
+    const listingSlugs = [
+        ...groups.filter((r) => usedGroups.has(r.id)),
+        ...categories.filter((r) => usedCollections.has(r.name)),
+        ...brands.filter((r) => usedBrands.has(r.name)),
+    ].map((r) => r.slug!);
 
     const now = new Date();
 

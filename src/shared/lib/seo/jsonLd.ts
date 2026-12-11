@@ -116,7 +116,25 @@ export function buildAppLd(playUrl: string) {
     };
 }
 
-const NON_RETURNABLE =new Set(COMPANY_DETAILS.policies.nonReturnableCategories.map((c) => c.toLowerCase()));
+/**
+ * The page's place in the shop — "Shop › IT Products › Mouse › this product" —
+ * as Google's breadcrumb trail. `path` is site-relative; the last crumb (the
+ * page itself) may leave it out.
+ */
+export function buildBreadcrumbLd(crumbs: { name: string; path?: string }[]) {
+    return {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: crumbs.map((c, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            name: c.name,
+            ...(c.path ? { item: `${sites.shop}${c.path}` } : {}),
+        })),
+    };
+}
+
+const NON_RETURNABLE = new Set(COMPANY_DETAILS.policies.nonReturnableCategories.map((c) => c.toLowerCase()));
 
 /** The product's category, its own group or any parent group is on the no-returns list. */
 function isNonReturnable(p: ShopProductPublic): boolean {
@@ -138,6 +156,10 @@ export function buildProductLd(p: ShopProductPublic) {
         "@type": "Product",
         name: p.displayName,
         url,
+        // Same id as <g:id> in the Merchant Center feed, so Google ties this page
+        // to that offer. MPN only with a brand — the feed's own rule.
+        sku: String(p.id),
+        ...(p.brand && p.modelNo ? { mpn: p.modelNo } : {}),
         ...(p.description ? { description: p.description } : {}),
         ...(images.length > 0 ? { image: images } : {}),
         ...(p.category ? { category: p.category } : {}),

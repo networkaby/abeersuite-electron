@@ -18,7 +18,9 @@ import { groupHref, loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { AdPicker } from "@/shared/lib/shop/ads";
 import { ChevronRight } from "lucide-react";
 import JsonLd from "@/shared/components/JsonLd";
-import { buildProductLd } from "@/shared/lib/seo/jsonLd";
+import { buildBreadcrumbLd, buildProductLd } from "@/shared/lib/seo/jsonLd";
+import { metaDescription } from "@/shared/lib/seo/meta";
+import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 
 // The customer's product page, at the root: `/hp-15-laptop` (or `/123` by id).
 // Served by `src/app/(external)/(shop)/[slug]/page.tsx`, which tries a product
@@ -26,7 +28,8 @@ import { buildProductLd } from "@/shared/lib/seo/jsonLd";
 // instead, which draws the same ProductDetailView from the same loader.
 
 export function shopProductMetadata(p: ShopProductPublic): Metadata {
-    const description = p.description ?? undefined;
+    // The page shows the whole text; Google shows ~160 characters of this.
+    const description = metaDescription(p.description);
     // A product is reachable by numeric id AND by slug. Point both at the slug
     // form so the two URLs are not indexed as two products.
     const canonical = productPath(p);
@@ -38,15 +41,19 @@ export function shopProductMetadata(p: ShopProductPublic): Metadata {
         title: p.displayName,
         description,
         alternates: { canonical },
+        // Next replaces the root's openGraph wholesale, so site name and locale
+        // are restated here or the share preview loses them.
         openGraph: {
             type: "website",
+            siteName: COMPANY_DETAILS.brandName,
+            locale: COMPANY_DETAILS.locale,
             title: p.displayName,
             description,
             url: canonical,
             // The product's own photo beats the generic store card here — this
             // is the one page where the share preview should show the thing
             // being sold.
-            images: image ? [image] : undefined,
+            images: image ? [{ url: image, alt: p.displayName }] : undefined,
         },
     };
 }
@@ -122,6 +129,13 @@ export default async function ShopProductPage({
             {/* Built from the same `product` object the page renders, so the
                 offer price and availability always match what the customer sees. */}
             <JsonLd data={buildProductLd(product)} />
+            <JsonLd
+                data={buildBreadcrumbLd([
+                    { name: "Shop", path: "/shop" },
+                    ...crumbs.map((c) => ({ name: c.name, path: groupHref(c) })),
+                    { name: product.displayName },
+                ])}
+            />
 
             <nav className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground mb-8">
                 <Link href="/shop" className="hover:text-foreground">

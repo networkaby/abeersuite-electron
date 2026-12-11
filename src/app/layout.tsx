@@ -12,6 +12,7 @@ import UpdatePrompt from "@/shared/components/UpdatePrompt";
 import ConfirmHost from "@/shared/components/ConfirmHost";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { CANONICAL_SITE_URL, INDEXABLE } from "@/shared/lib/appMode";
+import { SITE_TITLE_TEMPLATE } from "@/shared/lib/seo/meta";
 
 const fontSans = DM_Sans({ subsets: ["latin"], variable: "--font-sans" });
 const fontMono = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-mono" });
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: DEFAULT_TITLE,
-    template: `%s · ${COMPANY_DETAILS.brandName}`,
+    template: SITE_TITLE_TEMPLATE,
   },
   description: COMPANY_DETAILS.description,
   applicationName: COMPANY_DETAILS.brandName,

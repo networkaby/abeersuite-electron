@@ -57,6 +57,8 @@ export type ShopProductPublic = {
   variantFamilyId: number | null;
   /** Brand name — used to tell variants apart when brands differ. */
   brand: string | null;
+  /** Maker's model / part number (InvProduct.modelNo) — the MPN in Product markup. */
+  modelNo: string | null;
   /** The product's own group name (not the shopCategory override). */
   groupName: string | null;
   /** Custom attributes (InvProduct.attrsJson), flat key → value. */
@@ -220,6 +222,7 @@ export function invProductToPublic(
     groupId: p.groupId,
     variantFamilyId: p.variantFamilyId,
     brand: p.brand?.name ?? null,
+    modelNo: p.modelNo?.trim() || null,
     groupName: group?.name ?? null,
     attrs,
     // Shop price = printed barcode tag (shelf == shop == receipt) when bands are
