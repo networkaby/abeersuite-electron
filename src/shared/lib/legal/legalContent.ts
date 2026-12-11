@@ -61,7 +61,7 @@ const RETURN_DAYS = C.policies.returnWindowDays;
 const FREE_SHIPPING_FROM = formatRupees(paiseToRupees(C.policies.freeShippingMinPaise));
 
 /** Bump all four documents together when you revise any of them. */
-const LAST_UPDATED = "2026-10-06";
+const LAST_UPDATED = "2026-12-11";
 
 export const PRIVACY_POLICY: LegalDoc = {
     slug: "privacy",
@@ -122,6 +122,9 @@ export const PRIVACY_POLICY: LegalDoc = {
                 "- Shiprocket, Shipway and our own delivery staff — to deliver your order. They receive your name, delivery address and mobile number.",
                 "- Cloudinary — to store and serve product images you or we upload.",
                 "- Supabase and Vercel — to host our database and application.",
+                "- Google Analytics — to count visits and see how the website and the app are used. Google receives your IP address, device and browser details, pages viewed and, when you are signed in, your customer number (never your name, phone number or email).",
+                "- Microsoft Clarity, where switched on — to see where visitors get stuck on our pages. Microsoft receives your IP address, device and browser details, and how you move through the pages.",
+                "- Meta and TikTok advertising pixels, where switched on — to measure our ads. They receive your IP address, device and browser details, and pages viewed.",
                 "We also share data where a law, court order or government authority requires it.",
             ],
         },
