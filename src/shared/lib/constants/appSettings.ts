@@ -72,6 +72,8 @@ export const APP_SETTING_DEFS = [
       hint: "The secret shown with that client ID." },
     { key: "GOOGLE_BUSINESS_REDIRECT_URL", label: "Redirect URL", section: "Social & Google", provider: "Google Business Profile", optional: true,
       hint: "Where Google sends staff back after Connect. Blank = office site /api/campaigns/google/callback. Must be in the OAuth client's Authorized redirect URIs." },
+    { key: "GOOGLE_STORE_CODE", label: "Store code", section: "Social & Google", provider: "Google Business Profile", optional: true,
+      hint: "The shop's store code (Business Profile → Advanced settings). The in-store stock feed (/feeds/google-local.xml) carries it. Blank = read from the connected listing, which needs the Google keys on the shop server." },
     { key: "SANITY_PROJECT_ID", label: "Project ID", section: "Social & Google", provider: "Blog (Sanity)",
       hint: "The company site's blog project — the same as NEXT_PUBLIC_SANITY_PROJECT_ID there. Lets Campaigns list blog articles." },
     { key: "SANITY_DATASET", label: "Dataset", section: "Social & Google", provider: "Blog (Sanity)", optional: true,

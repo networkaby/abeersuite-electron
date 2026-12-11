@@ -10,7 +10,7 @@ Owner 2026-12-11: *"remove all older listing from business profile and add from 
 State on 2026-12-11:
 - Merchant Center 5928959047 has two sources: our feed (PRODUCTS SOURCE 1, ~198) and **"Added in Merchant Center"** (34 typed one by one, Oct 2026, "In store" only, no link or price → "Missing product page" / "Missing product price"). Those 34 are what the Business Profile showed.
 - Free local listings add-on added for India; store (Abhayapuri profile) already linked; in-store availability = "what I have in stock in my individual stores"; product page = **"without in-store availability"** (Google-hosted page — our product pages have no per-store stock, so the other two would fail).
-- No "Found by Google → Automated local feed" on the account, so in-store stock comes from `/feeds/google-local.xml`. Store code = the listing's Google-assigned 20-digit code, read by the app from the Business Profile API.
+- No "Found by Google → Automated local feed" on the account, so in-store stock comes from `/feeds/google-local.xml`. Store code = the listing's Google-assigned 20-digit code. The shop server has no Google keys, so it reads Settings → App Settings → Store code (`GOOGLE_STORE_CODE`); the Business Profile API lookup is only the fallback.
 
 **Why:** the old items are duplicates with errors; the feed is the one source of truth.
 

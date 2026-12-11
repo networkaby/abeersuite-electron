@@ -6,6 +6,7 @@ import { isR2Configured, messagesBucket, presignR2, putR2 } from "@/shared/lib/s
 import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { loadStorefrontProducts } from "@/shared/lib/shop/storefrontProducts";
 import { googleStoreCode } from "@/modules/campaigns/lib/googleBusiness";
+import { appSetting } from "@/shared/lib/settings/appSettings.server";
 
 /**
  * Product feeds — the shop's catalogue for Google Merchant Center (RSS/XML) and
@@ -219,8 +220,15 @@ ${body}
 `;
 }
 
-/** The listing's store code, or why the local file cannot be built. Never throws — the online feeds go out regardless. */
+/**
+ * The store code — Settings → App Settings → Google Business Profile → Store
+ * code first (a DB value, so the shop server needs no Google keys), else read
+ * from the connected listing — or why the local file cannot be built. Never
+ * throws: the online feeds go out regardless.
+ */
 async function storeCodeOrProblem(): Promise<{ storeCode: string | null; localProblem: string | null }> {
+    const saved = (await appSetting("GOOGLE_STORE_CODE"))?.trim();
+    if (saved) return { storeCode: saved, localProblem: null };
     try {
         const storeCode = await googleStoreCode();
         return storeCode
@@ -264,17 +272,29 @@ async function rebuild(hash: string, knownLocal?: { storeCode: string | null; lo
 export async function ensureFeeds(force = false): Promise<FeedState> {
     if (!isR2Configured()) throw new Error("File storage (R2) is not set up on this server.");
     const state = await readState();
-    // Built today by this version → nothing to do. A state from an older version
-    // (the day a new file ships) falls through and is rebuilt once.
-    if (!force && state && state.day === today() && state.version === FEED_VERSION) return state;
+    // A state from an older version (the day a new file ships) is rebuilt once.
+    const current = state !== null && state.version === FEED_VERSION;
+    // Built today with every file → nothing to do.
+    if (!force && current && state.day === today() && state.storeCode) return state;
+
+    // google-local.xml missing (no store code yet): look for one on every fetch,
+    // not once a day — a saved App Setting costs a cached read, so the file
+    // appears on the first fetch after the owner fills the box.
+    let local: Awaited<ReturnType<typeof storeCodeOrProblem>> | undefined;
+    if (!force && current && !state.storeCode) {
+        local = await storeCodeOrProblem();
+        if (!local.storeCode && state.day === today()) {
+            if (local.localProblem === state.localProblem) return state;
+            const noted: FeedState = { ...state, ...local };
+            await writeState(noted);
+            return noted;
+        }
+    }
 
     const hash = await inputsHash();
-    // Unchanged products keep the files, unless they predate google-local.xml. A
-    // missing local file (no store code yet) costs one Google call a day, not a
-    // rebuild — the products are read again only once a code turns up.
-    let local: Awaited<ReturnType<typeof storeCodeOrProblem>> | undefined;
-    if (!force && state && state.hash === hash && state.version === FEED_VERSION) {
-        if (!state.storeCode) local = await storeCodeOrProblem();
+    // Unchanged products keep the files; the products are read again only when
+    // they changed or a store code has just turned up.
+    if (!force && current && state.hash === hash) {
         if (state.storeCode || !local?.storeCode) {
             const checked: FeedState = { ...state, ...local, day: today(), checkedAt: new Date().toISOString() };
             await writeState(checked);

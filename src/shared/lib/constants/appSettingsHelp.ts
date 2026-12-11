@@ -170,6 +170,7 @@ export const PROVIDER_HELP: Record<string, ProviderHelp> = {
             { key: "GOOGLE_BUSINESS_CLIENT_ID", theirs: "OAuth 2.0 Client ID (Web application)" },
             { key: "GOOGLE_BUSINESS_CLIENT_SECRET", theirs: "Client secret" },
             { key: "GOOGLE_BUSINESS_REDIRECT_URL", theirs: "Authorized redirect URI" },
+            { key: "GOOGLE_STORE_CODE", theirs: "Store code (Business Profile → Edit profile → Advanced settings)" },
         ],
         steps: [
             "console.cloud.google.com → pick the shop's project → APIs & Services → Credentials.",
