@@ -264,7 +264,9 @@ async function rebuild(hash: string, knownLocal?: { storeCode: string | null; lo
 export async function ensureFeeds(force = false): Promise<FeedState> {
     if (!isR2Configured()) throw new Error("File storage (R2) is not set up on this server.");
     const state = await readState();
-    if (!force && state && state.day === today()) return state;
+    // Built today by this version → nothing to do. A state from an older version
+    // (the day a new file ships) falls through and is rebuilt once.
+    if (!force && state && state.day === today() && state.version === FEED_VERSION) return state;
 
     const hash = await inputsHash();
     // Unchanged products keep the files, unless they predate google-local.xml. A
