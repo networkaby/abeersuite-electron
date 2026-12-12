@@ -168,3 +168,48 @@ export function shippingRateFromSaved(gross: number, tax: number): number {
     const slab = SHIPPING_GST_RATES.find((r) => Math.abs(r - raw) < 0.1);
     return slab ?? round2(raw);
 }
+
+// ── GST on "+ Add Account" charge rows ────────────────────────────────────────
+//
+// Saved the way a service row is (serviceCharges.ts): `amount` is the figure
+// BEFORE GST, `taxRate` the %, `taxAmount` the GST on top. The GL posts the
+// amount to the row's ledger and the GST to the tax ledgers. The rates offered
+// are the Shipping row's (SHIPPING_GST_RATES); cleanShippingGstRate checks one.
+// The form and the server split a row with the SAME function, so the total the
+// operator reads is the total that posts, to the paisa.
+
+/** GST on a charge row's amount-before-GST, rounded to the paisa. Signed: a
+ *  negative (opposite-side) row carries negative GST. */
+export function chargeGst(net: number, rate: number): number {
+    return rate > 0 && Number.isFinite(net) ? round2((net * rate) / 100) : 0;
+}
+
+/** A charge row as typed → amount before GST, GST, total. With `inclusive`
+ *  the typed figure IS the total and the GST inside it is taken out (the
+ *  shipping way), so the total never moves off what was typed. */
+export function chargeRowFromTyped(typed: number, rate: number, inclusive: boolean): { net: number; tax: number; total: number } {
+    if (!Number.isFinite(typed)) return { net: 0, tax: 0, total: 0 };
+    if (inclusive && rate > 0) {
+        const tax = round2((typed * rate) / (100 + rate));
+        return { net: round2(typed - tax), tax, total: round2(typed) };
+    }
+    const tax = chargeGst(typed, rate);
+    return { net: typed, tax, total: round2(typed + tax) };
+}
+
+/** A charge row with its GST worked out here, never taken from the browser:
+ *  any `taxAmount` sent is dropped and rebuilt from the rate. `taxIncluded`
+ *  says the amount sent is the total ("Price includes tax"); the row comes
+ *  back holding the amount before GST either way. No valid rate (or
+ *  `allowGst` false) → no GST. */
+export function withChargeGst<T extends { amount: number; taxRate?: unknown; taxAmount?: unknown; taxIncluded?: unknown }>(
+    row: T,
+    allowGst = true,
+): Omit<T, "taxRate" | "taxAmount" | "taxIncluded"> & { taxRate?: number; taxAmount?: number } {
+    const { taxRate, taxAmount: _tax, taxIncluded, ...rest } = row;
+    void _tax;
+    const rate = allowGst ? (cleanShippingGstRate(taxRate) ?? 0) : 0;
+    if (rate <= 0) return rest;
+    const split = chargeRowFromTyped(Number(row.amount), rate, taxIncluded === true);
+    return { ...rest, amount: split.net, taxRate: rate, taxAmount: split.tax };
+}

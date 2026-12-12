@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { after } from "next/server";
 import { requireAuth, userCanActOnVoucher } from "@/shared/lib/auth/permissions";
 import { calcLineTotals, calcVoucherTotals } from "@/modules/inventory/lib/stock";
-import { lineDiscountWithBundle, shippingTaxFromGross, shippingRateFromSaved, cleanShippingGstRate } from "@/modules/inventory/lib/voucherMath";
+import { lineDiscountWithBundle, shippingTaxFromGross, shippingRateFromSaved, cleanShippingGstRate, withChargeGst } from "@/modules/inventory/lib/voucherMath";
 import { round2 } from "@/shared/lib/format";
 import { recomputePricesForProducts } from "@/modules/pricing-strategy/lib/recomputePrices";
 import { reapplyTradingVoucherInPlace } from "@/modules/accountancy/lib/reapplyTradingVoucher";
@@ -330,6 +330,11 @@ export async function PATCH(req: Request, { params }: Params) {
             /// GST on a tax-bearing charge (a service row) — preserved through
             /// the edit round-trip so the re-post keeps its tax legs.
             taxAmount?:   number;
+            /// GST % on a plain charge row; `amount` is before GST. When given,
+            /// the GST is recomputed here and any `taxAmount` sent is ignored.
+            taxRate?:     number;
+            /// true = `amount` is the total, GST inside ("Price includes tax").
+            taxIncluded?: boolean;
             chargeKind?:  string | null;
             kitGroupId?:  string | null;
         }[];
@@ -380,7 +385,12 @@ export async function PATCH(req: Request, { params }: Params) {
     const chargesTouched = charges !== undefined || services !== undefined;
     let effectiveCharges = chargesTouched
         ? [
-            ...(charges !== undefined ? charges : existingCharges.filter((c) => c.serviceId == null)),
+            // A row with a GST % (office "+ Add Account") has its GST rebuilt
+            // here from the rate. A row without one keeps what it carries — the
+            // counter edit sends its stored rows back unchanged.
+            ...(charges !== undefined
+                ? charges.map((c) => (c.taxRate != null ? withChargeGst(c, voucherType !== "MANUFACTURING_JOURNAL") : c))
+                : existingCharges.filter((c) => c.serviceId == null)),
             ...(services !== undefined ? resolvedServices.charges : existingCharges.filter((c) => c.serviceId != null)),
         ]
         : existingCharges;

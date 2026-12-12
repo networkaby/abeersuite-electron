@@ -109,7 +109,7 @@ import {
 } from "@/modules/accountancy/lib/tradingVoucherKinds";
 import { SERVICE_VOUCHER_TYPES } from "@/shared/lib/accountancy/serviceCharges";
 import {
-    resolveShippingGstRate, shippingGrossFromNet, shippingRateFromSaved, SHIPPING_GST_RATES,
+    resolveShippingGstRate, shippingGrossFromNet, shippingRateFromSaved, SHIPPING_GST_RATES, chargeRowFromTyped,
 } from "@/modules/inventory/lib/voucherMath";
 import { useValueChange } from "@/shared/hooks/useValueChange";
 import { useLocalState } from "@/shared/hooks/useSessionState";
@@ -126,6 +126,10 @@ let officeKitSeq = 0;
  *  lint cannot tell the row makers only run in handlers and effects, and flags
  *  Math.random inside the component as an impure render. */
 const newRowId = (prefix: string) => `${prefix}${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+
+/** One grid for the "+ Add Account" heading and its rows, so the columns line
+ *  up: ledger · description · amount · GST rate · GST amount · total · ×. */
+const CHARGE_ROW_GRID = "grid grid-cols-[1fr_1.3fr_8.5rem_5.5rem_5.5rem_6rem_2rem] gap-2 items-center";
 
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -312,6 +316,9 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
         account: GlAccount | null;
         description: string;
         amount: string;  // freeform, allows leading minus
+        /// GST % ("" = no GST). The typed amount is before GST, or the total
+        /// when "Price includes tax" is on — chargeRowFromTyped splits it.
+        taxRate: string;
     };
     const newCharge = (): ChargeRow => ({
         id: newRowId("c"),
@@ -319,6 +326,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
         account: null,
         description: "",
         amount: "",
+        taxRate: "",
     });
     const [charges, setCharges] = useState<ChargeRow[]>([]);
     // All non-cash/bank ledgers operators might want to pick — Income /
@@ -394,7 +402,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
             l.discountPct, l.discountAmt, l.taxRate, l.amountInput, l.description,
         ]),
         tenders: tenders.map((t) => [t.accountId, t.amount, t.method, t.reference]),
-        charges: charges.map((c) => [c.accountId, c.description, c.amount]),
+        charges: charges.map((c) => [c.accountId, c.description, c.amount, c.taxRate]),
     });
     const [closeDialogOpen, setCloseDialogOpen] = useState(false);
     const handleClose = () => {
@@ -738,6 +746,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                 quantity?: number | null;
                 rate?: number | null;
                 taxRate?: number | null;
+                taxAmount?: number | null;
             }[];
         }>(`/api/inventory/vouchers/${editVoucherId}`)
             .then((r) => {
@@ -952,13 +961,24 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                 // signed (operator types positive or "-50" directly).
                 const plainCharges = savedCharges.filter((c) => c.serviceId == null);
                 if (plainCharges.length > 0) {
-                    setCharges(plainCharges.map((c) => ({
-                        id: `cdb${c.id}`,
-                        accountId: c.accountId,
-                        account: { id: c.account.id, name: c.account.name } as GlAccount,
-                        description: c.description ?? "",
-                        amount: String(Number(c.amount)),
-                    })));
+                    setCharges(plainCharges.map((c) => {
+                        // Saved before GST; shown as the saved total (amount +
+                        // its GST) when the form is in "Price includes tax"
+                        // mode, so re-opening never moves it a paisa.
+                        const taxRate = Number(c.taxRate ?? 0);
+                        const net = Number(c.amount);
+                        const shown = prefsRef.current.rateInclTax && taxRate > 0
+                            ? Math.round((net + Number(c.taxAmount ?? 0)) * 100) / 100
+                            : net;
+                        return {
+                            id: `cdb${c.id}`,
+                            accountId: c.accountId,
+                            account: { id: c.account.id, name: c.account.name } as GlAccount,
+                            description: c.description ?? "",
+                            amount: String(shown),
+                            taxRate: taxRate > 0 ? String(taxRate) : "",
+                        };
+                    }));
                 }
             })
             .catch(() => {
@@ -1346,7 +1366,10 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
     // Signed sum of additional GL legs. Positive on a sale-side voucher
     // means body-direction (Cr Income → bill UP); negative means opposite
     // (Dr Expense → bill DOWN). See InvVoucherCharge in inventory.prisma.
-    const chargesNet = charges.reduce((s, c) => s + (parseFloat(c.amount) || 0), 0);
+    // Each row adds its total — amount + its GST (chargeRowFromTyped).
+    const chargeRows = charges.map((c) =>
+        chargeRowFromTyped(parseFloat(c.amount) || 0, parseFloat(c.taxRate) || 0, prefs.rateInclTax));
+    const chargesNet = chargeRows.reduce((s, r) => s + r.total, 0);
     const saleReturnClawBacks = useMemo(() => {
         if (kind !== "SALE_RETURN" || !parentReturnCtx?.bundleSnapshot?.kits?.length) {
             return { results: [] as ReturnClawBackResult[], netClawBackIncl: 0 };
@@ -1637,11 +1660,18 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                 // filtered before send.
                 charges: charges
                     .filter((c) => c.accountId != null && Math.abs(parseFloat(c.amount) || 0) > 0.005)
-                    .map((c) => ({
-                        accountId: c.accountId as number,
-                        amount: parseFloat(c.amount),
-                        ...(c.description.trim() ? { description: c.description.trim() } : {}),
-                    })),
+                    .map((c) => {
+                        // Sent as typed with its rate (and whether it is the
+                        // total); the server splits it with the same function
+                        // this form shows (withChargeGst → chargeRowFromTyped).
+                        const rate = parseFloat(c.taxRate) || 0;
+                        return {
+                            accountId: c.accountId as number,
+                            amount: parseFloat(c.amount),
+                            ...(rate > 0 ? { taxRate: rate, taxIncluded: prefs.rateInclTax } : {}),
+                            ...(c.description.trim() ? { description: c.description.trim() } : {}),
+                        };
+                    }),
                 // Multi-tender payload (Layer 7d). Built from the operator-
                 // typed rows plus an auto-appended Customer-AR row for any
                 // unsettled balance (only when a party is picked — walk-in
@@ -2444,8 +2474,19 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                     {copy.showPaymentBlock && (
                         <div className="px-6 py-3 border-t border-border space-y-1.5">
                             <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium">Additional charges / income</p>
+                            {charges.length > 0 && (
+                                <div className={`${CHARGE_ROW_GRID} text-[11px] text-muted-foreground`}>
+                                    <span>Ledger</span>
+                                    <span>Description</span>
+                                    <span className="text-right">{prefs.rateInclTax ? "Amount (incl. GST)" : "Amount"}</span>
+                                    <span>GST rate</span>
+                                    <span className="text-right">GST amount</span>
+                                    <span className="text-right">Total</span>
+                                    <span />
+                                </div>
+                            )}
                             {charges.map((c, idx) => (
-                                <div key={c.id} className="grid grid-cols-[1fr_2fr_auto_auto] gap-2 items-center">
+                                <div key={c.id} className={CHARGE_ROW_GRID}>
                                     <GlAccountCombobox
                                         value={c.accountId}
                                         onChange={(acc) => setCharges((rows) => rows.map((r, i) => i === idx ? { ...r, account: acc, accountId: acc?.id ?? null } : r))}
@@ -2466,10 +2507,31 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                                         inputMode="decimal"
                                         value={c.amount}
                                         onChange={(e) => setCharges((rows) => rows.map((r, i) => i === idx ? { ...r, amount: numSigned(e.target.value) } : r))}
-                                        className="h-8 w-28 text-xs text-right"
+                                        className="h-8 text-xs text-right"
                                         placeholder="0 (− for opposite)"
-                                        title="Positive = body direction (Cr on sale / Dr on purchase). Negative = opposite side."
+                                        title={`${prefs.rateInclTax ? "Amount including GST" : "Amount before GST"}. Positive = body direction (Cr on sale / Dr on purchase). Negative = opposite side.`}
                                     />
+                                    {/* GST on this row — the Shipping row's rates. The GST
+                                        posts to the tax ledgers (input credit on a purchase). */}
+                                    <select
+                                        value={c.taxRate === "" ? "0" : c.taxRate}
+                                        onChange={(e) => setCharges((rows) => rows.map((r, i) => i === idx ? { ...r, taxRate: e.target.value === "0" ? "" : e.target.value } : r))}
+                                        className="h-8 rounded-md border bg-background px-2 text-xs"
+                                        aria-label="GST rate on this charge"
+                                    >
+                                        {(SHIPPING_GST_RATES.some((r) => String(r) === (c.taxRate || "0"))
+                                            ? [...SHIPPING_GST_RATES]
+                                            : [...SHIPPING_GST_RATES, parseFloat(c.taxRate) || 0].sort((a, b) => a - b)
+                                        ).map((r) => (
+                                            <option key={r} value={String(r)}>{r === 0 ? "No GST" : `${r}%`}</option>
+                                        ))}
+                                    </select>
+                                    <span className="text-right font-mono tabular-nums text-xs text-muted-foreground">
+                                        {chargeRows[idx].tax !== 0 ? fmt(chargeRows[idx].tax) : "—"}
+                                    </span>
+                                    <span className="text-right font-mono tabular-nums text-xs">
+                                        {fmt(chargeRows[idx].total)}
+                                    </span>
                                     <button
                                         type="button"
                                         onClick={() => setCharges((rows) => rows.filter((_, i) => i !== idx))}

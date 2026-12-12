@@ -104,6 +104,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             accountId:   c.accountId,
             amount:      Number(c.amount),
             description: c.description ?? undefined,
+            // The create route rebuilds the GST from the rate.
+            ...(c.taxRate != null && c.taxRate > 0 ? { taxRate: c.taxRate } : {}),
         }));
 
         if (lines.length === 0 && services.length === 0 && charges.length === 0) {

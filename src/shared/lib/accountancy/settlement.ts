@@ -134,7 +134,9 @@ export function buildSettlementJson(
             note:        c.serviceId != null ? (c.note?.toString().trim() || null)  : null,
             quantity:    c.serviceId != null && c.quantity != null ? Number(c.quantity) : null,
             rate:        c.serviceId != null && c.rate     != null ? Number(c.rate)     : null,
-            taxRate:     c.serviceId != null && c.taxRate  != null ? Number(c.taxRate)  : null,
+            // A plain "+ Add Account" row keeps its GST % too once it has one,
+            // so it re-opens with the rate it was saved at.
+            taxRate:     c.taxRate != null && (c.serviceId != null || Number(c.taxRate) > 0) ? Number(c.taxRate) : null,
             ...(c.chargeKind ? { chargeKind: c.chargeKind } : {}),
             ...(c.kitGroupId ? { kitGroupId: c.kitGroupId } : {}),
         })),

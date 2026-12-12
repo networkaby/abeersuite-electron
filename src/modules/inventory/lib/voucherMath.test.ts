@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
     calcLineTotals, calcVoucherTotals, exactLineRate, resolveShippingGstRate,
     shippingGrossFromNet, shippingTaxFromGross, shippingRateFromSaved, cleanShippingGstRate,
+    chargeRowFromTyped, withChargeGst,
 } from "./voucherMath";
 
 test("line: qty x rate, % discount, then GST", () => {
@@ -66,4 +67,36 @@ test("office shipping GST: a bad rate is refused", () => {
     assert.equal(cleanShippingGstRate(101), null);
     assert.equal(cleanShippingGstRate("abc"), null);
     assert.equal(cleanShippingGstRate(undefined), null);
+});
+
+test("charge row: 10,000 before GST at 18% carries 1,800, total 11,800", () => {
+    assert.deepEqual(chargeRowFromTyped(10000, 18, false), { net: 10000, tax: 1800, total: 11800 });
+});
+
+test("charge row: inclusive total always comes back to the paisa", () => {
+    for (const typed of [100, 11800, 999.99, 1, 0.5, 12345.67, -50]) {
+        for (const rate of [5, 12, 18, 28, 40]) {
+            const r = chargeRowFromTyped(typed, rate, true);
+            assert.equal(r.total, typed, `${typed} @ ${rate}%`);
+            // The server, sent the typed total with taxIncluded, posts the same.
+            const s = withChargeGst({ accountId: 1, amount: typed, taxRate: rate, taxIncluded: true });
+            assert.equal(Math.round((s.amount + (s.taxAmount ?? 0)) * 100) / 100, typed, `server ${typed} @ ${rate}%`);
+            assert.equal(s.taxAmount, r.tax);
+        }
+    }
+});
+
+test("charge row: no GST leaves the amount alone", () => {
+    assert.deepEqual(chargeRowFromTyped(500, 0, true), { net: 500, tax: 0, total: 500 });
+});
+
+test("withChargeGst: rebuilds GST from the rate, drops a browser figure", () => {
+    assert.deepEqual(withChargeGst({ accountId: 1, amount: 1000, taxRate: 18, taxAmount: 5 }), { accountId: 1, amount: 1000, taxRate: 18, taxAmount: 180 });
+    assert.deepEqual(withChargeGst({ accountId: 1, amount: 1000, taxAmount: 5 }), { accountId: 1, amount: 1000 });
+    assert.deepEqual(withChargeGst({ accountId: 1, amount: 1000, taxRate: 18 }, false), { accountId: 1, amount: 1000 });
+    assert.deepEqual(withChargeGst({ accountId: 1, amount: 1000, taxRate: 900 }), { accountId: 1, amount: 1000 });
+});
+
+test("charge row: ₹100 incl. 18% splits 84.75 + 15.25", () => {
+    assert.deepEqual(chargeRowFromTyped(100, 18, true), { net: 84.75, tax: 15.25, total: 100 });
 });

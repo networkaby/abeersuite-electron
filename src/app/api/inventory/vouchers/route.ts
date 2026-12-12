@@ -7,7 +7,7 @@ import { requireAuth, userCanPostVoucher, userCanActOnVoucher } from "@/shared/l
 import { VOUCHER_MATRIX } from "@/shared/lib/auth/voucherMatrix";
 import { posKindForVoucherType } from "@/shared/lib/auth/posVoucherMatrix";
 import { calcLineTotals, calcVoucherTotals } from "@/modules/inventory/lib/stock";
-import { lineDiscountWithBundle, shippingTaxFromGross, cleanShippingGstRate } from "@/modules/inventory/lib/voucherMath";
+import { lineDiscountWithBundle, shippingTaxFromGross, cleanShippingGstRate, withChargeGst } from "@/modules/inventory/lib/voucherMath";
 import { round2 } from "@/shared/lib/format";
 import { InvVoucherType, Prisma, type InvVoucherDeliveryMode } from "@/generated/prisma/client";
 import { buildPartyJson, readPartyName, readPartyPhone, readPartyAddress } from "@/shared/lib/accountancy/partySnapshot";
@@ -332,6 +332,11 @@ export async function POST(req: NextRequest) {
             accountId:    number;
             description?: string;
             amount:       number;
+            /// GST % on the row; `amount` is before GST. The GST is computed
+            /// here (withChargeGst), never accepted from the browser.
+            taxRate?:     number;
+            /// true = `amount` is the total, GST inside ("Price includes tax").
+            taxIncluded?: boolean;
         }[];
         /// Service lines ("Add service" on the voucher form) — the catalogue
         /// rows from Settings → Services. The client sends only the id and the
@@ -413,7 +418,12 @@ export async function POST(req: NextRequest) {
     }
     // One list from here on — a service IS a charge, it just carries its own GST
     // and the identity needed to re-render it as a service line on edit.
-    const allCharges = [...charges, ...resolvedServices.charges];
+    // A plain charge row's GST is worked out here from its rate — any tax figure
+    // the browser sent is dropped. Manufacturing Journal charges carry none.
+    const allCharges = [
+        ...charges.map((c) => withChargeGst(c, !isManufacturingJournal)),
+        ...resolvedServices.charges,
+    ];
 
     // Manufacturing Journal is allowed to have zero stock lines IF it has at
     // least one expense (Charges) line — covers pure-overhead allocations.
