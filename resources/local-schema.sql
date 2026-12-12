@@ -660,6 +660,7 @@ ALTER TABLE "AccountGroup" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL 
 CREATE TABLE IF NOT EXISTS "Account" (
     "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
+    "tag" TEXT,
     "normalBalance" "NormalBalance",
     "description" TEXT,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
@@ -687,6 +688,8 @@ CREATE TABLE IF NOT EXISTS "Account" (
 );
 ALTER TABLE "Account" ADD COLUMN IF NOT EXISTS "id" SERIAL NOT NULL;
 ALTER TABLE "Account" ADD COLUMN IF NOT EXISTS "name" TEXT NOT NULL;
+ALTER TABLE "Account" ADD COLUMN IF NOT EXISTS "tag" TEXT;
+ALTER TABLE "Account" ALTER COLUMN "tag" DROP NOT NULL;
 ALTER TABLE "Account" ADD COLUMN IF NOT EXISTS "normalBalance" "NormalBalance";
 ALTER TABLE "Account" ALTER COLUMN "normalBalance" DROP NOT NULL;
 ALTER TABLE "Account" ADD COLUMN IF NOT EXISTS "description" TEXT;
@@ -6173,6 +6176,9 @@ CREATE INDEX IF NOT EXISTS "AccountGroup_parentId_sortOrder_idx" ON "AccountGrou
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "AccountGroup_type_idx" ON "AccountGroup"("type");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "Account_tag_key" ON "Account"("tag");
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "Account_personId_key" ON "Account"("personId");

@@ -5,15 +5,19 @@
 //
 // Posting rules:
 //   SALE   →  Dr <Party | Cash>    total
-//             Cr Sales A/c         subtotal − taxAmount   (gross goods)
-//             Cr Shipping Income   shippingAmt − shippingTaxAmt (net; folds into body when unseeded)
+//             Cr Sales A/c*        subtotal − taxAmount   (gross goods)
+//             Cr Shipping Income*  shippingAmt − shippingTaxAmt (net)
 //             Cr <Tax ledgers>     taxAmount + charge GST + shippingTaxAmt (split CGST+SGST or IGST)
 //             Dr/Cr Round Off      |roundOff|             (if non-zero)
-//   PURCH  →  Dr Purchase A/c      subtotal − taxAmount
-//             Dr Freight Charges   shippingAmt − shippingTaxAmt
+//   PURCH  →  Dr Purchase A/c*     subtotal − taxAmount
+//             Dr Freight Charges*  shippingAmt − shippingTaxAmt
 //             Dr <Tax ledgers>     taxAmount + charge GST + shippingTaxAmt (split CGST+SGST or IGST)
 //             Cr <Party | Cash>    total
 //             Dr/Cr Round Off      |roundOff|             (if non-zero)
+//
+// Ledgers are SYSTEM ledgers found by name or tag (shared/lib/accountancy/
+// systemLedgers.ts). A missing one refuses the voucher with a GlBuildError that
+// names it — never folded into another ledger.
 //
 // GST routing (added 2026-05-23):
 //   • Caller passes resolved `sellerStateCode` + `buyerStateCode` (place of
@@ -27,7 +31,7 @@
 
 import type { Prisma, PrismaClient, VoucherGlRole, PaymentMethod } from "@/generated/prisma/client";
 import { formatUvNo } from "@/shared/lib/accountancy/uvNo";
-import { ACCOUNT_GROUPS } from "@/shared/lib/constants/accounting";
+import { SYSTEM_LEDGER, SYSTEM_LEDGER_NAMES, missingSystemLedgerMessage, type SystemLedgerKey } from "@/shared/lib/accountancy/systemLedgers";
 import { glGapPaise, toNumber } from "./balance";
 import { round2 } from "@/shared/lib/format/moneyInr";
 import { computeGstSplit } from "@/shared/lib/gst/computeGstSplit";
@@ -56,63 +60,24 @@ type JeLine = {
     reference?:  string | null;
 };
 
-const NAMES = {
-    SALES:            ["Sales A/c", "Sales", "Sales Account"],
-    PURCHASE:         ["Purchase A/c", "Purchase", "Purchase Account"],
-    SALES_RETURNS:    ["Sales Return A/c", "Sales Returns", "Returns Inward", "Sales Return"],
-    PURCHASE_RETURNS: ["Purchase Return A/c", "Purchase Returns", "Returns Outward", "Purchase Return"],
-    CASH:             ["Cash", "Cash-in-Hand", "Cash A/c"],
-    // Per-direction tax ledger name lookups for the CGST/SGST/IGST split.
-    // The final IGST fallbacks keep the legacy single-ledger behaviour for
-    // installs whose CoA only seeded one combined "GST Output / IGST" row.
-    GST_OUTPUT_CGST:  ["CGST Output", "Output CGST", "CGST"],
-    GST_OUTPUT_SGST:  ["SGST Output", "Output SGST", "SGST"],
-    GST_OUTPUT_IGST:  ["IGST Output", "Output IGST", "IGST", "GST Output", "Output GST", "Output Tax"],
-    GST_INPUT_CGST:   ["CGST Input", "Input CGST", "CGST"],
-    GST_INPUT_SGST:   ["SGST Input", "Input SGST", "SGST"],
-    GST_INPUT_IGST:   ["IGST Input", "Input IGST", "IGST", "GST Input", "Input GST", "Input Tax"],
-    ROUND_OFF:        ["Round Off", "Rounded Off", "Round-Off"],
-    // Outward freight on a sale invoice → Cr Shipping Income.
-    // Inward freight on a purchase invoice → Dr Freight Charges.
-    SHIPPING_INCOME:  ["Shipping Income", "Freight Income", "Carriage Outward", "Delivery Charges Income"],
-    SHIPPING_EXPENSE: ["Freight Charges", "Carriage Inward", "Inward Freight"],
-    // Voucher-level (overall) discount given on a sale → Dr Discount Allowed.
-    // Voucher-level discount received on a purchase → Cr Discount Received.
-    DISCOUNT_ALLOWED:  ["Discount Allowed", "Discount Given", "Trade Discount Allowed"],
-    DISCOUNT_RECEIVED: ["Discount Received", "Trade Discount Received"],
-    SUNDRY_DEB:       [ACCOUNT_GROUPS.SUNDRY_DEBTORS],   // ledger fallback (rare)
-    SUNDRY_CRED:      [ACCOUNT_GROUPS.SUNDRY_CREDITORS], // ledger fallback (rare)
-} as const;
-
-/** Every ledger name above, flattened and de-duplicated — the one list the loader asks for. */
-const ALL_LEDGER_NAMES: readonly string[] = [
-    ...new Set(Object.values(NAMES).flatMap((v) => [...v] as string[]).map((n) => n.toLowerCase())),
-];
-
 /**
- * Every named ledger the GL builder can possibly want, in ONE query.
+ * The system ledgers this voucher could need, in ONE statement: every ledger
+ * whose NAME or TAG is a system name (`Sales A/c*`, `Freight Charges*` …, see
+ * shared/lib/accountancy/systemLedgers.ts), keyed by that system name.
  *
- * This used to be a query PER CANDIDATE NAME, run in a loop: resolving the body
- * ledger alone asked for "Sales A/c", then "Sales", then "Sales Account", one
- * round trip each, and a sale with shipping, a bill discount and round-off could
- * spend eight trips inside the transaction before a single line was written.
- * The whole set is at most ~30 rows, so fetching it outright is cheaper than
- * asking even twice.
+ * A tag beats a name, so "Exp Freight Inward (Purchase Courier)" tagged
+ * `Freight Charges*` wins over a stray ledger literally named so. Tags are
+ * unique (DB index); among same-named ledgers the lowest id wins, every time.
  *
- * Raw SQL because the match has to stay case-insensitive (a chart of accounts
- * spelled "SALES A/C" must keep resolving, as it did under `mode: "insensitive"`),
- * and Prisma cannot express a case-insensitive `in`.
- *
- * Deliberately NOT cached across requests. It is one statement, and a cache would
- * mean that for its whole lifetime a freshly-created "Shipping Income" ledger is
- * not found — which does not fail loudly, it quietly folds shipping into the body
- * ledger and leaves a posting that has to be spotted by eye later.
+ * Raw SQL to keep the match case-insensitive. Deliberately NOT cached: a ledger
+ * created or tagged a moment ago must be found on the very next save.
  */
 async function loadLedgerMap(tx: Pick<Tx, "$queryRaw">): Promise<Map<string, LedgerLite>> {
+    const wanted = SYSTEM_LEDGER_NAMES.map((n) => n.toLowerCase());
     const rows = await tx.$queryRaw<Array<{
-        id: number; name: string; normalBalance: string | null; groupType: string | null;
+        id: number; name: string; tag: string | null; normalBalance: string | null; groupType: string | null;
     }>>`
-        SELECT a."id", a."name",
+        SELECT a."id", a."name", a."tag",
                a."normalBalance"::text AS "normalBalance",
                g."type"::text          AS "groupType"
           FROM "Account" a
@@ -120,42 +85,37 @@ async function loadLedgerMap(tx: Pick<Tx, "$queryRaw">): Promise<Map<string, Led
          WHERE a."personId" IS NULL
            AND a."companyId" IS NULL
            AND a."isActive" = true
-           AND LOWER(a."name") = ANY(${[...ALL_LEDGER_NAMES]}::text[])
+           AND (LOWER(a."name") = ANY(${wanted}::text[]) OR LOWER(a."tag") = ANY(${wanted}::text[]))
          ORDER BY a."id" ASC
     `;
     const map = new Map<string, LedgerLite>();
+    const byTag = new Set<string>();
     for (const r of rows) {
-        const key = r.name.toLowerCase();
-        // Lowest id wins, so two ledgers sharing a name resolve the same way every
-        // time. The per-name `findFirst` this replaces had no ordering at all.
-        if (map.has(key)) continue;
-        map.set(key, {
+        const lite: LedgerLite = {
             id:            r.id,
             name:          r.name,
             normalBalance: r.normalBalance as LedgerLite["normalBalance"],
             groupType:     r.groupType as LedgerLite["groupType"],
-        });
+        };
+        const tagKey = r.tag?.toLowerCase();
+        if (tagKey && wanted.includes(tagKey)) { map.set(tagKey, lite); byTag.add(tagKey); }
+        const nameKey = r.name.toLowerCase();
+        if (wanted.includes(nameKey) && !byTag.has(nameKey) && !map.has(nameKey)) map.set(nameKey, lite);
     }
     return map;
 }
 
-/**
- * The ledger a SALE_RETURN posts its body to — the dedicated returns ledger,
- * else Sales (old installs). Same name lists and match as the GL builder, so
- * a bundle claw-back lands where the return itself lands.
- */
-export async function resolveSalesReturnLedger(tx: Pick<Tx, "$queryRaw">): Promise<LedgerLite | null> {
-    const ledgers = await loadLedgerMap(tx);
-    return pickLedger(ledgers, NAMES.SALES_RETURNS) ?? pickLedger(ledgers, NAMES.SALES);
+/** The system ledger for `key`, or a GlBuildError naming the ledger to create or tag. No fallback. */
+function needLedger(ledgers: Map<string, LedgerLite>, key: SystemLedgerKey): LedgerLite {
+    const hit = ledgers.get(SYSTEM_LEDGER[key].toLowerCase());
+    if (!hit) throw new GlBuildError(missingSystemLedgerMessage(key));
+    return hit;
 }
 
-/** First name in `names` that the chart of accounts actually has. Pure — no I/O. */
-function pickLedger(ledgers: Map<string, LedgerLite>, names: readonly string[]): LedgerLite | null {
-    for (const n of names) {
-        const hit = ledgers.get(n.toLowerCase());
-        if (hit) return hit;
-    }
-    return null;
+/** The ledger a SALE_RETURN posts its body to (`Sales Returns*`), so a bundle
+ *  claw-back lands where the return itself lands. Throws when it is missing. */
+export async function resolveSalesReturnLedger(tx: Pick<Tx, "$queryRaw">): Promise<LedgerLite> {
+    return needLedger(await loadLedgerMap(tx), "SALES_RETURNS");
 }
 
 export type PostVoucherInput = {
@@ -383,26 +343,9 @@ export async function buildInvVoucherGlLines(
     // loadLedgerMap. All the picks below are then pure map lookups.
     const ledgers = await loadLedgerMap(tx);
     // Body ledger — Sales / Purchase / Sales Returns / Purchase Returns per kind.
-    // Returns fall back to the parent ledger (Sales / Purchase) when the
-    // dedicated returns ledger isn't seeded, so old installs keep working.
-    let bodyNames: readonly string[];
-    let bodyFallbackNames: readonly string[] | null = null;
-    let bodyKindLabel: string;
-    if (isPositiveSale)            { bodyNames = NAMES.SALES;            bodyKindLabel = "Sales"; }
-    else if (isPositivePurchase)   { bodyNames = NAMES.PURCHASE;         bodyKindLabel = "Purchase"; }
-    else if (isSaleReturn)         { bodyNames = NAMES.SALES_RETURNS;    bodyFallbackNames = NAMES.SALES;    bodyKindLabel = "Sales Returns"; }
-    else /* isPurchaseReturn */    { bodyNames = NAMES.PURCHASE_RETURNS; bodyFallbackNames = NAMES.PURCHASE; bodyKindLabel = "Purchase Returns"; }
-
-    let bodyLedger = pickLedger(ledgers, bodyNames);
-    if (!bodyLedger && bodyFallbackNames) {
-        bodyLedger = pickLedger(ledgers, bodyFallbackNames);
-        if (bodyLedger) notes.push(`no dedicated ${bodyKindLabel} ledger — folded into ${bodyLedger.name}`);
-    }
-    if (!bodyLedger) {
-        return { skip: true, reason: "refused", notes: [
-            `no ledger found for ${bodyKindLabel} — skipping GL post`,
-        ] };
-    }
+    // No fallback: a missing system ledger refuses the voucher (needLedger).
+    const bodyLedger = needLedger(ledgers,
+        isPositiveSale ? "SALES" : isPositivePurchase ? "PURCHASE" : isSaleReturn ? "SALES_RETURNS" : "PURCHASE_RETURNS");
 
     // Counter side comes entirely from `voucher.tenders[]` — one Dr leg
     // per tender on a sale-shape voucher, one Cr leg on a purchase shape.
@@ -430,7 +373,6 @@ export async function buildInvVoucherGlLines(
 
     type TaxLeg = { ledger: LedgerLite; amount: number; label: string; sign: 1 | -1 };
     const taxLegs: TaxLeg[] = [];
-    let unledgered = 0; // tax amount that couldn't find a ledger — folds into body
 
     // GST carried by charge rows (POS services carry positive GST; SALE_RETURN
     // bundle claw-back adjustments carry signed GST to keep net Output GST accurate).
@@ -450,75 +392,22 @@ export async function buildInvVoucherGlLines(
         });
 
         if (split.kind === "INTRA") {
-            const cgst = split.cgst;
-            const sgst = split.sgst;
-            const cgstLedger = pickLedger(
-                ledgers, isOutputTax ? NAMES.GST_OUTPUT_CGST : NAMES.GST_INPUT_CGST,
-            );
-            const sgstLedger = pickLedger(
-                ledgers, isOutputTax ? NAMES.GST_OUTPUT_SGST : NAMES.GST_INPUT_SGST,
-            );
-            if (cgstLedger && cgst > 0) {
-                taxLegs.push({ ledger: cgstLedger, amount: cgst, label: `${isOutputTax ? "Output" : "Input"} CGST`, sign: taxSign });
-            } else if (cgst > 0) {
-                unledgered += cgst;
-                notes.push(`no CGST ledger — ${(cgst * taxSign).toFixed(2)} folded into ${bodyLedger.name}`);
-            }
-            if (sgstLedger && sgst > 0) {
-                taxLegs.push({ ledger: sgstLedger, amount: sgst, label: `${isOutputTax ? "Output" : "Input"} SGST`, sign: taxSign });
-            } else if (sgst > 0) {
-                unledgered += sgst;
-                notes.push(`no SGST ledger — ${(sgst * taxSign).toFixed(2)} folded into ${bodyLedger.name}`);
-            }
+            if (split.cgst > 0) taxLegs.push({ ledger: needLedger(ledgers, "CGST"), amount: split.cgst, label: `${isOutputTax ? "Output" : "Input"} CGST`, sign: taxSign });
+            if (split.sgst > 0) taxLegs.push({ ledger: needLedger(ledgers, "SGST"), amount: split.sgst, label: `${isOutputTax ? "Output" : "Input"} SGST`, sign: taxSign });
         } else {
-            const igstLedger = pickLedger(
-                ledgers, isOutputTax ? NAMES.GST_OUTPUT_IGST : NAMES.GST_INPUT_IGST,
-            );
-            if (igstLedger) {
-                taxLegs.push({ ledger: igstLedger, amount: split.igst, label: `${isOutputTax ? "Output" : "Input"} IGST`, sign: taxSign });
-            } else {
-                unledgered += split.igst;
-                notes.push(`no IGST ledger — ${(split.igst * taxSign).toFixed(2)} folded into ${bodyLedger.name}`);
-            }
+            taxLegs.push({ ledger: needLedger(ledgers, "IGST"), amount: split.igst, label: `${isOutputTax ? "Output" : "Input"} IGST`, sign: taxSign });
         }
     }
 
-    // Round-off ledger (optional)
-    let roundOffLedger: LedgerLite | null = null;
-    if (Math.abs(roundOff) >= 0.005) {
-        roundOffLedger = pickLedger(ledgers, NAMES.ROUND_OFF);
-        if (!roundOffLedger) {
-            notes.push(`no Round Off ledger — rounding of ${roundOff.toFixed(2)} folded into ${bodyLedger.name}`);
-        }
-    }
-
-    // Shipping leg ledger (optional). Outward shipping on a sale-side
-    // voucher → Shipping Income. Inward freight on a purchase-side voucher
-    // → Freight Charges. Falls back to folding into body when missing so
-    // legacy installs that haven't seeded the ledger still post correctly.
-    let shippingLedger: LedgerLite | null = null;
-    if (shippingAmt > 0.005) {
-        shippingLedger = pickLedger(
-            ledgers, isDebtorParty ? NAMES.SHIPPING_INCOME : NAMES.SHIPPING_EXPENSE,
-        );
-        if (!shippingLedger) {
-            notes.push(`no ${isDebtorParty ? "Shipping Income" : "Freight Charges"} ledger — shipping of ${shippingNet.toFixed(2)} folded into ${bodyLedger.name}`);
-        }
-    }
-
-    // Voucher-level discount leg (optional). Discount given on a sale →
-    // Discount Allowed (Dr — expense). Discount received on a purchase →
-    // Discount Received (Cr — income). Falls back to reducing the body
-    // line so the JE still balances on legacy installs.
-    let discountLedger: LedgerLite | null = null;
-    if (discountAmt > 0.005) {
-        discountLedger = pickLedger(
-            ledgers, isDebtorParty ? NAMES.DISCOUNT_ALLOWED : NAMES.DISCOUNT_RECEIVED,
-        );
-        if (!discountLedger) {
-            notes.push(`no ${isDebtorParty ? "Discount Allowed" : "Discount Received"} ledger — discount of ${discountAmt.toFixed(2)} folded into ${bodyLedger.name}`);
-        }
-    }
+    // Round-off / shipping / bill-discount legs — each needs its system ledger
+    // only when the voucher carries the amount. No folding into the body.
+    let roundOffLedger: LedgerLite | null = Math.abs(roundOff) >= 0.005 ? needLedger(ledgers, "ROUND_OFF") : null;
+    // Outward shipping on a sale → Shipping Income*; inward freight on a purchase → Freight Charges*.
+    const shippingLedger: LedgerLite | null = shippingAmt > 0.005
+        ? needLedger(ledgers, isDebtorParty ? "SHIPPING_INCOME" : "FREIGHT_INWARD") : null;
+    // Discount given on a sale → Discount Allowed* (Dr); received on a purchase → Discount Received* (Cr).
+    const discountLedger: LedgerLite | null = discountAmt > 0.005
+        ? needLedger(ledgers, isDebtorParty ? "DISCOUNT_ALLOWED" : "DISCOUNT_RECEIVED") : null;
 
     // ── Build balanced JE lines ──────────────────────────────────────────
     // For a SALE: counter side debits the party; body side credits sales/tax/round-off.
@@ -526,17 +415,10 @@ export async function buildInvVoucherGlLines(
     const counterType: "DEBIT" | "CREDIT" = isSale ? "DEBIT" : "CREDIT";
     const bodyType:    "DEBIT" | "CREDIT" = isSale ? "CREDIT" : "DEBIT";
 
-    // Body-side amounts (split where possible). Tax / shipping / discount
-    // each fall back to folding into body when their dedicated ledger
-    // isn't seeded. Shipping is same direction as body (+); discount is
-    // opposite direction (so it gets subtracted from body when folded).
-    let bodyAmount = goodsAmount;
-    let rndLineAmt = roundOff;
-    if (unledgered > 0)     { bodyAmount += unledgered * taxSign; }
-    // NET only — shipping's GST is already in the tax pool above.
-    if (!shippingLedger)    { bodyAmount += shippingNet; }
-    if (!discountLedger)    { bodyAmount -= discountAmt; }
-    if (!roundOffLedger)    { bodyAmount += rndLineAmt; rndLineAmt = 0; }
+    // Body = goods only. Tax, shipping, discount and round-off each have their
+    // own system ledger (required above), never folded into the body.
+    const bodyAmount = goodsAmount;
+    const rndLineAmt = roundOff;
 
     // ── Counter side: one JE leg per tender row ─────────────────────────
     // Required since Layer 7g — every Dr (sale) / Cr (purchase) leg is
@@ -659,16 +541,14 @@ export async function buildInvVoucherGlLines(
     let gap = glGapPaise(lines);   // Dr − Cr
     if (Math.abs(gap) === 1) {
         const side: "DEBIT" | "CREDIT" = gap > 0 ? "CREDIT" : "DEBIT";
-        roundOffLedger ??= pickLedger(ledgers, NAMES.ROUND_OFF);
-        const target = roundOffLedger
-            ? lines.find((l) => l.role === "ROUNDOFF")
-            : lines.find((l) => l.role === "BODY");
+        roundOffLedger ??= needLedger(ledgers, "ROUND_OFF");
+        const target = lines.find((l) => l.role === "ROUNDOFF");
         if (target) {
             // Signed on `side`, so a round-off already running the other way shrinks.
             const signed = round2((target.type === side ? target.amount : -target.amount) + 0.01);
             target.type   = signed >= 0 ? side : (side === "DEBIT" ? "CREDIT" : "DEBIT");
             target.amount = Math.abs(signed);
-        } else if (roundOffLedger) {
+        } else {
             lines.push({
                 accountId:   roundOffLedger.id,
                 type:        side,

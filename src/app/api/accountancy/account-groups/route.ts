@@ -161,7 +161,7 @@ export async function GET(req: Request) {
                 where: { groupId: { not: null } },
                 orderBy: { name: "asc" },
                 select: {
-                    id: true, name: true, normalBalance: true,
+                    id: true, name: true, tag: true, normalBalance: true,
                     isActive: true, personId: true, companyId: true, groupId: true,
                     bankJson: true, loanJson: true, creditCardJson: true,
                     bnplJson: true, walletJson: true, gatewayJson: true,

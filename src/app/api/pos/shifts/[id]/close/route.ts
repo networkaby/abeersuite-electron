@@ -35,6 +35,8 @@
 // protect. See parkVoucherInTx.ts.
 
 import { prisma, prismaAuthoritative, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
+import { findSystemLedgerId } from "@/modules/accountancy/lib/systemLedgerLookup";
+import { missingSystemLedgerMessage } from "@/shared/lib/accountancy/systemLedgers";
 import { shouldWriteLocal } from "@/shared/lib/prisma/counterMode";
 import { formatUvNo } from "@/shared/lib/accountancy/uvNo";
 import { NextResponse } from "next/server";
@@ -157,16 +159,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         let shortAccountId: number | null = null;
         let overAccountId:  number | null = null;
         if (variance !== 0) {
-            const shortAcc = await prisma.account.findFirst({ where: { name: "Cash Short" }, select: { id: true } });
-            const overAcc  = await prisma.account.findFirst({ where: { name: "Cash Over"  }, select: { id: true } });
-            if (!shortAcc || !overAcc) {
-                return NextResponse.json(
-                    { error: "Cash Short / Cash Over ledgers missing. Re-run bootstrap seed." },
-                    { status: 500 },
-                );
-            }
-            shortAccountId = shortAcc.id;
-            overAccountId  = overAcc.id;
+            // Only the side this variance posts to is needed. No fallback.
+            const key = variance > 0 ? "CASH_OVER" : "CASH_SHORT";
+            const id = await findSystemLedgerId(prisma, key);
+            if (id == null) return NextResponse.json({ error: missingSystemLedgerMessage(key) }, { status: 422 });
+            if (variance > 0) overAccountId = id; else shortAccountId = id;
         }
 
         const tillAccountId = shift.counter.tillAccountId;

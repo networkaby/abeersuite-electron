@@ -8,6 +8,7 @@
 // Group-specific particulars come from PARTICULARS_SPECS, shared with
 // EditLedgerDialog.
 
+import { LedgerTagField } from "@/modules/accountancy/components/LedgerTagField";
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
@@ -78,6 +79,7 @@ export function CreateLedgerDialog({
     const [form, setForm] = useState<{
         name: string;
         aliases: string;
+        tag: string;
         groupId: number | null;
         description: string;
         openingBalance: string;
@@ -85,6 +87,7 @@ export function CreateLedgerDialog({
     }>({
         name: "",
         aliases: "",
+        tag: "",
         groupId: null,
         description: "",
         openingBalance: "",
@@ -98,6 +101,7 @@ export function CreateLedgerDialog({
         setForm({
             name: defaultName,
             aliases: "",
+            tag: "",
             groupId: defaultGroupId ?? null,
             description: "",
             openingBalance: "",
@@ -141,6 +145,7 @@ export function CreateLedgerDialog({
             const payload: Record<string, unknown> = {
                 name: form.name.trim(),
                 aliases,
+                tag: form.tag.trim() || null,
                 groupId: form.groupId,
                 description: form.description.trim() || null,
                 ...particularsPayload(selectedGroup?.name, particulars),
@@ -196,6 +201,7 @@ export function CreateLedgerDialog({
                             sit on more than one ledger. Printing always uses the name above.
                         </p>
                     </div>
+                    <LedgerTagField value={form.tag} onChange={(v) => setForm((f) => ({ ...f, tag: v }))} onEnter={save} />
                     <div className="space-y-1.5">
                         <Label>Under (Group) <span className="text-destructive">*</span></Label>
                         <GroupCombobox

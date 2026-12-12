@@ -31,6 +31,9 @@ model AccountGroup {
 model Account {
   id            Int            @id @default(autoincrement())
   name          String
+  /// A system name (`Freight Charges*`, `Round Off*` … — shared/lib/accountancy/systemLedgers.ts)
+  /// this ledger answers to, whatever it is called. Posting matches name OR tag; unique.
+  tag           String?        @unique
   normalBalance NormalBalance?
   description   String?
   isActive      Boolean        @default(true)

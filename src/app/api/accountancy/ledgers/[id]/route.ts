@@ -1,4 +1,5 @@
 import { prisma } from "@/shared/lib/prisma/prismaClient";
+import { checkLedgerTag } from "@/modules/accountancy/lib/systemLedgerLookup";
 import { Prisma } from "@/generated/prisma/client";
 import { NextResponse } from "next/server";
 import { requireAuth, requirePermission } from "@/shared/lib/auth/permissions";
@@ -102,6 +103,8 @@ const updateSchema = z.object({
     // Full replacement set — omit to leave aliases untouched, [] to clear them.
     aliases: z.array(z.string().trim().max(ALIAS_MAX_LENGTH)).max(20).optional(),
     description: z.string().trim().max(1000).nullable().optional(),
+    // System name this ledger answers to ("Freight Charges*" …). Unique; "" / null clears.
+    tag: z.string().trim().max(200).nullable().optional(),
     isActive: z.boolean().optional(),
     bankJson: bankJsonSchema.nullable().optional(),
     loanJson: loanJsonSchema.nullable().optional(),
@@ -140,6 +143,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (error) return error;
     const body = data;
 
+    // The Tag decides where posting goes — masters-edit only, unlike the alias field.
+    let tagValue: string | null | undefined;
+    if (body.tag !== undefined) {
+        const { response: denied } = await requirePermission(PERMISSIONS.ACCOUNTANCY_MASTERS_EDIT);
+        if (denied) return denied;
+        const tagCheck = await checkLedgerTag(prisma, body.tag, id);
+        if ("error" in tagCheck) return NextResponse.json({ error: tagCheck.error }, { status: 409 });
+        tagValue = tagCheck.tag;
+    }
+
     if (body.groupId) {
         const group = await prisma.accountGroup.findUnique({ where: { id: body.groupId } });
         if (!group) return NextResponse.json({ error: "Group not found" }, { status: 400 });
@@ -159,6 +172,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
                     description: body.description,
                     isActive: body.isActive,
                 }),
+                ...(tagValue !== undefined ? { tag: tagValue } : {}),
                 // undefined = untouched; null / all-blank clears the stored value.
                 ...(body.bankJson !== undefined
                     ? { bankJson: body.bankJson && !emptyBank(body.bankJson) ? body.bankJson : Prisma.DbNull }

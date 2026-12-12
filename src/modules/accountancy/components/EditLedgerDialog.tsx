@@ -33,12 +33,15 @@ import {
 } from "@/modules/accountancy/lib/groupOptions";
 import { formatAliasInput, parseAliasInput } from "@/modules/accountancy/lib/accountAlias";
 import { useValueChange } from "@/shared/hooks/useValueChange";
+import { LedgerTagField } from "@/modules/accountancy/components/LedgerTagField";
 
 export interface EditableLedger {
     id: number;
     name: string;
     /** Alternate names, as returned flattened by the ledger routes. */
     aliases?: string[];
+    /** System name this ledger answers to ("Freight Charges*"). Undefined = caller didn't load it. */
+    tag?: string | null;
     groupId: number | null;
     bankJson?: unknown;
     loanJson?: unknown;
@@ -74,6 +77,7 @@ export function EditLedgerDialog({
 
     const [name, setName] = useState("");
     const [aliases, setAliases] = useState("");
+    const [tag, setTag] = useState("");
     const [groupId, setGroupId] = useState<number | null>(null);
     const [particulars, setParticulars] = useState<ParticularsState>(emptyParticulars);
     const [billsOpen, setBillsOpen] = useState(false);
@@ -85,6 +89,7 @@ export function EditLedgerDialog({
     if (useValueChange(open ? ledger : null, null) && open && ledger) {
         setName(ledger.name);
         setAliases(formatAliasInput(ledger.aliases ?? []));
+        setTag(ledger.tag ?? "");
         setGroupId(ledger.groupId);
         setParticulars(parseParticulars(ledger as unknown as Record<string, unknown>));
         setOpeningBalance(ledger.openingBalance ? String(ledger.openingBalance) : "");
@@ -125,6 +130,8 @@ export function EditLedgerDialog({
                 // surface that doesn't load them must not clear them — omitting
                 // the key leaves them untouched (the route treats [] as "clear").
                 ...(ledger.aliases !== undefined ? { aliases: parseAliasInput(aliases) } : {}),
+                // Same rule for the Tag: a surface that didn't load it sends it only when typed.
+                ...(ledger.tag !== undefined || tag.trim() ? { tag: tag.trim() || null } : {}),
                 groupId,
                 // Particulars for kinds the chosen group doesn't match are sent
                 // as null, so moving a ledger between groups clears the stale set.
@@ -179,6 +186,7 @@ export function EditLedgerDialog({
                             sit on more than one ledger. Printing always uses the name above.
                         </p>
                     </div>
+                    <LedgerTagField value={tag} onChange={setTag} onEnter={save} />
                     <div className="space-y-1.5 col-span-2">
                         <Label>Under (Group)</Label>
                         <GroupCombobox value={groupId} onChange={setGroupId} groups={groups} />

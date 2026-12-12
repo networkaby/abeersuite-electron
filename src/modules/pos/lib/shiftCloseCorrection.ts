@@ -27,6 +27,9 @@
 // `shouldWriteLocal()` first (see the voucher PATCH).
 
 import type { Prisma } from "@/generated/prisma/client";
+import { findSystemLedgerId } from "@/modules/accountancy/lib/systemLedgerLookup";
+import { missingSystemLedgerMessage } from "@/shared/lib/accountancy/systemLedgers";
+import { GlBuildError } from "@/modules/accountancy/lib/postInvVoucher";
 import { enginePost } from "@/modules/accountancy/lib/transactionEngine";
 import { postContra } from "@/modules/accountancy/lib/postContra";
 import { parkVoucherAsDraftInTx, repostParkedVoucherInTx, discardParkedDraftInTx } from "@/modules/accountancy/lib/parkVoucherInTx";
@@ -109,10 +112,11 @@ async function rewriteCloseVoucherInTx(tx: Prisma.TransactionClient, args: {
 /** The variance Journal's lines — same accounts and wording the shift close posts. Null for nil. */
 async function varianceLines(tx: Prisma.TransactionClient, shiftId: number, tillId: number, variance: bigint) {
     if (variance === BigInt(0)) return { description: "", glLines: null };
-    // One after another: inside a transaction (one connection) pg 9 refuses parallel queries.
-    const shortAcc = await tx.account.findFirst({ where: { name: "Cash Short" }, select: { id: true } });
-    const overAcc = await tx.account.findFirst({ where: { name: "Cash Over" },  select: { id: true } });
-    if (!shortAcc || !overAcc) throw new Error("Cash Short / Cash Over ledgers missing. Re-run bootstrap seed.");
+    // Only the side this variance posts to is needed. No fallback.
+    const key = variance > BigInt(0) ? "CASH_OVER" : "CASH_SHORT";
+    const ledgerId = await findSystemLedgerId(tx, key);
+    if (ledgerId == null) throw new GlBuildError(missingSystemLedgerMessage(key));
+    const shortAcc = { id: ledgerId }, overAcc = { id: ledgerId };
     const amount = Math.abs(Number(variance)) / 100;
     const glLines = variance > BigInt(0)
         ? [

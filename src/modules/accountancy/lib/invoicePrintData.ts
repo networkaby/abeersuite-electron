@@ -1,4 +1,5 @@
 import { prisma } from "@/shared/lib/prisma/prismaClient";
+import { withoutSystemMark } from "@/shared/lib/accountancy/systemLedgers";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { voucherDisplayNo } from "@/shared/lib/accountancy/uvNo";
 import { readPartyAddress, readPartyName } from "@/shared/lib/accountancy/partySnapshot";
@@ -213,7 +214,8 @@ export async function loadInvoicePrint({
             // Manual charge / discount — keep its sign and label. A tax-bearing
             // charge (POS service) carries its own GST, same as shipping below.
             extraCharges.push({
-                label: c.description?.trim() || c.account?.name || "Charge",
+                // A party sees this — never the system `*` of a ledger name.
+                label: c.description?.trim() || (c.account?.name ? withoutSystemMark(c.account.name) : "Charge"),
                 amount: amt,
                 taxAmount: c.taxAmount != null ? Math.max(0, Number(c.taxAmount)) : undefined,
             });

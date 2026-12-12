@@ -56,6 +56,8 @@ interface LedgerListItem {
     name: string;
     /** Alternate names — searchable here, editable in the Edit dialog. */
     aliases?: string[];
+    /** System name this ledger answers to ("Freight Charges*"), or null. */
+    tag?: string | null;
     normalBalance: NormalBalance | null;
     balance: number;
     isActive: boolean;
@@ -384,6 +386,7 @@ export function AccountLedgerExplorer({
             id: editSource.id,
             name: editSource.name,
             aliases: editSource.aliases,
+            tag: editSource.tag ?? null,
             groupId: editSource.group?.id ?? null,
             bankJson: editSource.bankJson,
             loanJson: editSource.loanJson,

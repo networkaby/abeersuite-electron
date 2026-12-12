@@ -1,4 +1,5 @@
 import { prisma } from "@/shared/lib/prisma/prismaClient";
+import { checkLedgerTag } from "@/modules/accountancy/lib/systemLedgerLookup";
 import { NextResponse } from "next/server";
 import { requireAuth, requirePermission } from "@/shared/lib/auth/permissions";
 import { parsePagination } from "@/shared/lib/api";
@@ -145,6 +146,8 @@ const createSchema = z.object({
     // Alternate names / keywords — not unique, may repeat across ledgers.
     aliases: z.array(z.string().trim().max(ALIAS_MAX_LENGTH)).max(20).optional(),
     description: z.string().trim().max(1000).nullish(),
+    // System name this ledger answers to ("Freight Charges*" …). Unique.
+    tag: z.string().trim().max(200).nullish(),
     normalBalance: z.enum(["DEBIT", "CREDIT"]).optional(),
     sortOrder: z.number().int().min(0).max(9999).optional(),
     bankJson: bankJsonSchema.nullish(),
@@ -252,10 +255,14 @@ export async function POST(req: Request) {
     if (error) return error;
     const body = data;
 
+    const tagCheck = await checkLedgerTag(prisma, body.tag, null);
+    if ("error" in tagCheck) return NextResponse.json({ error: tagCheck.error }, { status: 409 });
+
     try {
         const account = await prisma.account.create({
             data: {
                 name: body.name,
+                tag: tagCheck.tag,
                 groupId: body.groupId,
                 description: body.description ?? null,
                 normalBalance: body.normalBalance ?? null,

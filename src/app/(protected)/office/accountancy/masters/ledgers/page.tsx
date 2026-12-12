@@ -25,6 +25,8 @@ interface LedgerRow {
     name: string;
     /** Alternate names — passed straight to the edit dialog so it opens filled. */
     aliases: string[];
+    /** System name this ledger answers to ("Freight Charges*"), or null — the edit dialog opens with it. */
+    tag: string | null;
     normalBalance: "DEBIT" | "CREDIT" | null;
     isActive: boolean;
     personId: number | null;

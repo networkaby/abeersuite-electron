@@ -807,9 +807,12 @@ export async function computeSaleReturnClawBacks(
         return { ...empty, results: touchedResults };
     }
 
-    const clawbackAccount = await resolveSalesReturnLedger(db);
-    if (!clawbackAccount) {
-        throw new BundleGuardError("Sales Returns / Sales ledger is missing for bundle claw-back.", 500);
+    let clawbackAccount: Awaited<ReturnType<typeof resolveSalesReturnLedger>>;
+    try {
+        clawbackAccount = await resolveSalesReturnLedger(db);
+    } catch (e) {
+        // Missing "Sales Returns*" — the message names the ledger to create or tag.
+        throw new BundleGuardError(e instanceof Error ? e.message : "Sales Returns* ledger is missing.", 422);
     }
 
     const charges: ChargeInput[] = activeAdj.map((r) => ({

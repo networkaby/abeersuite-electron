@@ -69,6 +69,8 @@ export interface GlAccount {
     // can hand EditLedgerDialog a COMPLETE ledger. Handing it a partial one
     // would post the missing particulars back as null and quietly wipe them.
     groupId?: number | null;
+    /** System name this ledger answers to ("Freight Charges*"), or null. */
+    tag?: string | null;
     loanJson?: unknown;
     bnplJson?: unknown;
     walletJson?: unknown;
@@ -225,6 +227,7 @@ export function GlAccountCombobox({
             id: a.id,
             name: a.name,
             aliases: a.aliases,
+            tag: a.tag ?? null,
             groupId: a.groupId ?? a.group?.id ?? null,
             bankJson: a.bankJson,
             loanJson: a.loanJson,

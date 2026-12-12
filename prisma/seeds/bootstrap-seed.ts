@@ -1022,15 +1022,15 @@ async function main() {
     await upsertLedger("Capital", "Capital Account", "CREDIT");
     await upsertLedger("Drawings", "Capital Account", "DEBIT");
     await upsertLedger("Retained Earnings", "Reserves & Surplus", "CREDIT");
-    await upsertLedger("Sales A/c", "Sales Accounts", "CREDIT");
+    await upsertLedger("Sales A/c*", "Sales Accounts", "CREDIT");
     await upsertLedger("Parts Revenue", "Sales Accounts", "CREDIT");
     await upsertLedger("Shop Sales Revenue", "Sales Accounts", "CREDIT");
-    await upsertLedger("Purchase A/c", "Purchase Accounts", "DEBIT");
-    await upsertLedger("Sales Returns", "Sales Accounts", "DEBIT");
-    await upsertLedger("Purchase Returns", "Purchase Accounts", "CREDIT");
-    await upsertLedger("CGST", "Duties & Taxes", "CREDIT");
-    await upsertLedger("SGST", "Duties & Taxes", "CREDIT");
-    await upsertLedger("IGST", "Duties & Taxes", "CREDIT");
+    await upsertLedger("Purchase A/c*", "Purchase Accounts", "DEBIT");
+    await upsertLedger("Sales Returns*", "Sales Accounts", "DEBIT");
+    await upsertLedger("Purchase Returns*", "Purchase Accounts", "CREDIT");
+    await upsertLedger("CGST*", "Duties & Taxes", "CREDIT");
+    await upsertLedger("SGST*", "Duties & Taxes", "CREDIT");
+    await upsertLedger("IGST*", "Duties & Taxes", "CREDIT");
     await upsertLedger("UTGST", "Duties & Taxes", "CREDIT");
     await upsertLedger("TDS", "Duties & Taxes", "CREDIT");
     await upsertLedger("Tax Payable", "Duties & Taxes", "CREDIT");
@@ -1044,18 +1044,18 @@ async function main() {
     await upsertLedger("Service Charges Income", "Direct Incomes", "CREDIT");
     await upsertLedger("Warranty Revenue", "Direct Incomes", "CREDIT");
     await upsertLedger("Other Revenue", "Indirect Incomes", "CREDIT");
-    await upsertLedger("Discount Received", "Indirect Incomes", "CREDIT");
+    await upsertLedger("Discount Received*", "Indirect Incomes", "CREDIT");
     // Outward freight collected from customers on the sale invoice.
     // Separated from Sales A/c so the P&L breaks out delivery revenue.
-    await upsertLedger("Shipping Income", "Indirect Incomes", "CREDIT");
-    await upsertLedger("Round Off", "Indirect Incomes", "CREDIT");
+    await upsertLedger("Shipping Income*", "Indirect Incomes", "CREDIT");
+    await upsertLedger("Round Off*", "Indirect Incomes", "CREDIT");
     await upsertLedger("Interest Received", "Indirect Incomes", "CREDIT");
     await upsertLedger("Commission Received", "Indirect Incomes", "CREDIT");
     await upsertLedger("Cost of Parts Sold", "Direct Expenses", "DEBIT");
     await upsertLedger("Tools & Equipment", "Direct Expenses", "DEBIT");
     await upsertLedger("Repair & Maintenance", "Direct Expenses", "DEBIT");
     await upsertLedger("Consumables & Spares", "Direct Expenses", "DEBIT");
-    await upsertLedger("Freight Charges", "Direct Expenses", "DEBIT");
+    await upsertLedger("Freight Charges*", "Direct Expenses", "DEBIT");
     await upsertLedger("Carriage Inward", "Direct Expenses", "DEBIT");
     await upsertLedger("Salary & Wages", "Indirect Expenses", "DEBIT");
     await upsertLedger("Rent", "Indirect Expenses", "DEBIT");
@@ -1063,7 +1063,7 @@ async function main() {
     await upsertLedger("Miscellaneous Expense", "Indirect Expenses", "DEBIT");
     await upsertLedger("Electricity Charges", "Indirect Expenses", "DEBIT");
     await upsertLedger("Telephone / Internet", "Indirect Expenses", "DEBIT");
-    await upsertLedger("Discount Allowed", "Indirect Expenses", "DEBIT");
+    await upsertLedger("Discount Allowed*", "Indirect Expenses", "DEBIT");
     // Dedicated expense ledger for loyalty-point redemptions (kept separate from
     // "Discount Allowed" so the P&L breaks out the cost of the loyalty programme).
     // Redemption posts here as a negative InvVoucherCharge on the POS sale.
@@ -1103,8 +1103,8 @@ async function main() {
     // POS cash-drawer variance — sister P&L accounts used by shift close
     // adjustment JEs. Short = staff handed in less than expected (expense);
     // Over = handed in more (income).
-    await upsertLedger("Cash Short", "Indirect Expenses", "DEBIT");
-    await upsertLedger("Cash Over", "Indirect Incomes", "CREDIT");
+    await upsertLedger("Cash Short*", "Indirect Expenses", "DEBIT");
+    await upsertLedger("Cash Over*", "Indirect Incomes", "CREDIT");
     // "Difference in Opening Balances" is intentionally NOT seeded — it's
     // a pure synthetic computed by the BS UI = |Σ Dr opening − Σ Cr opening|,
     // shown on the side that needs balancing. Don't add a real ledger by
