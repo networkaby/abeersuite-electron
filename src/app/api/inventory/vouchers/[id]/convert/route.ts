@@ -10,7 +10,7 @@ import { businessTodayIso } from "@/shared/lib/format/formatDate";
 import { convertSourceError } from "@/modules/pos/lib/convertSource";
 import { readSettlement } from "@/shared/lib/accountancy/settlement";
 import { SERVICE_VOUCHER_TYPES } from "@/shared/lib/accountancy/serviceCharges";
-import { exactLineRate } from "@/modules/inventory/lib/voucherMath";
+import { exactLineRate, shippingRateFromSaved } from "@/modules/inventory/lib/voucherMath";
 
 // POST /api/inventory/vouchers/[id]/convert   body: { targetKind }
 //
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             select: {
                 id: true,
                 partyJson: true, partyType: true, partyId: true,
-                discountPct: true, discountAmt: true, shippingAmt: true, roundOff: true, roundOffOn: true, totalAmount: true,
+                discountPct: true, discountAmt: true, shippingAmt: true, shippingTaxAmt: true, roundOff: true, roundOffOn: true, totalAmount: true,
                 settlementJson: true,
                 universalVoucherId: true,
                 universalVoucher: { select: { type: true, voucherNo: true, branchId: true, partyAccountId: true, description: true } },
@@ -151,6 +151,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             discountPct:  source.discountPct != null ? Number(source.discountPct) : undefined,
             discountAmt:  source.discountAmt != null ? Number(source.discountAmt) : undefined,
             shippingAmt:  source.shippingAmt != null ? Number(source.shippingAmt) : 0,
+            // Keeps the freight's GST on the converted bill (e.g. PO → Purchase).
+            shippingGstRate: shippingRateFromSaved(Number(source.shippingAmt ?? 0), Number(source.shippingTaxAmt ?? 0)),
             roundOff:     source.roundOff != null ? Number(source.roundOff) : 0,
             roundOffOn:   source.roundOffOn ?? undefined,
             refVoucherId: sourceId,

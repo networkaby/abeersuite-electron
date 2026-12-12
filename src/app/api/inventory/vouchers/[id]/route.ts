@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { after } from "next/server";
 import { requireAuth, userCanActOnVoucher } from "@/shared/lib/auth/permissions";
 import { calcLineTotals, calcVoucherTotals } from "@/modules/inventory/lib/stock";
-import { lineDiscountWithBundle } from "@/modules/inventory/lib/voucherMath";
+import { lineDiscountWithBundle, shippingTaxFromGross, shippingRateFromSaved, cleanShippingGstRate } from "@/modules/inventory/lib/voucherMath";
 import { round2 } from "@/shared/lib/format";
 import { recomputePricesForProducts } from "@/modules/pricing-strategy/lib/recomputePrices";
 import { reapplyTradingVoucherInPlace } from "@/modules/accountancy/lib/reapplyTradingVoucher";
@@ -263,6 +263,7 @@ export async function PATCH(req: Request, { params }: Params) {
         branchId: bodyBranchId,
         showPrices,
         shippingAmt,
+        shippingGstRate,
         roundOff,
         roundOffOn,
         discountPct,
@@ -293,7 +294,11 @@ export async function PATCH(req: Request, { params }: Params) {
         branchId?:         string;
         /// Challan-only: persist print-price visibility.
         showPrices?:       boolean;
+        /// GROSS shipping — GST included (see shippingGstRate).
         shippingAmt?:      number;
+        /// GST % inside shippingAmt. Omitted → the bill keeps the rate it was
+        /// saved with, so an edit from an older caller never drops the GST.
+        shippingGstRate?:  number;
         roundOff?:         number;
         /// The form's Round Off tick (VoucherDetail.roundOffOn).
         roundOffOn?:       boolean;
@@ -572,6 +577,15 @@ export async function PATCH(req: Request, { params }: Params) {
     // A paisa between the total and the payment rows is rounding — it goes on
     // the voucher's own Round Off, exactly as POST does (see tenderPaisaDrift).
     const drift = tenderPaisaDrift(effectiveTenders, totals?.totalAmount ?? Number(existing.totalAmount));
+    // Shipping GST follows the gross: recomputed when either the amount or the
+    // rate is sent, at the sent rate or else the one already on the bill.
+    let shippingTaxToSave: number | undefined;
+    if (shippingAmt !== undefined || shippingGstRate !== undefined) {
+        const savedGross = Number(existing.shippingAmt);
+        const rate = cleanShippingGstRate(shippingGstRate)
+            ?? shippingRateFromSaved(savedGross, Number(existing.shippingTaxAmt ?? 0));
+        shippingTaxToSave = shippingTaxFromGross(shippingAmt ?? savedGross, rate);
+    }
     const roundOffToSave = drift !== 0
         ? round2((roundOff ?? Number(existing.roundOff)) + drift)
         : roundOff;
@@ -695,6 +709,7 @@ export async function PATCH(req: Request, { params }: Params) {
                     ...(destinationBranchId !== undefined ? { destinationBranchId: destinationBranchId ?? null } : {}),
                     ...(showPrices       !== undefined ? { showPrices }                              : {}),
                     ...(shippingAmt      !== undefined ? { shippingAmt }     : {}),
+                    ...(shippingTaxToSave !== undefined ? { shippingTaxAmt: shippingTaxToSave } : {}),
                     ...(roundOffToSave   !== undefined ? { roundOff: roundOffToSave } : {}),
                     ...(typeof roundOffOn === "boolean" ? { roundOffOn } : {}),
                     ...(discountPct      !== undefined ? { discountPct }     : {}),

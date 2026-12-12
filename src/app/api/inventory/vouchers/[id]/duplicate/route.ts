@@ -80,6 +80,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                     discountPct:      source.discountPct,
                     discountAmt:      source.discountAmt,
                     shippingAmt:      source.shippingAmt,
+                    shippingTaxAmt:   source.shippingTaxAmt,
                     roundOff:         source.roundOff,
                     roundOffOn:       source.roundOffOn,
                     subtotal:         source.subtotal,

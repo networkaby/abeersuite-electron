@@ -108,6 +108,9 @@ import {
     type TradingKind, PER_KIND,
 } from "@/modules/accountancy/lib/tradingVoucherKinds";
 import { SERVICE_VOUCHER_TYPES } from "@/shared/lib/accountancy/serviceCharges";
+import {
+    resolveShippingGstRate, shippingGrossFromNet, shippingRateFromSaved, SHIPPING_GST_RATES,
+} from "@/modules/inventory/lib/voucherMath";
 import { useValueChange } from "@/shared/hooks/useValueChange";
 import { useLocalState } from "@/shared/hooks/useSessionState";
 import { pickDefaultTenderAccount } from "@/modules/accountancy/lib/defaultTenderAccount";
@@ -119,6 +122,10 @@ const BUNDLE_ELIGIBLE_KINDS = new Set<TradingKind>([
     "SALE", "SALES_ORDER", "ESTIMATE", "CHALLAN",
 ]);
 let officeKitSeq = 0;
+/** A fresh key for a payment / charge row. Module scope: the React Compiler
+ *  lint cannot tell the row makers only run in handlers and effects, and flags
+ *  Math.random inside the component as an impure render. */
+const newRowId = (prefix: string) => `${prefix}${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -284,7 +291,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
         reference: string;
     };
     const newTender = (account: GlAccount | null = null, amount = ""): TenderRow => ({
-        id: `t${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+        id: newRowId("t"),
         accountId: account?.id ?? null,
         account,
         amount,
@@ -307,7 +314,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
         amount: string;  // freeform, allows leading minus
     };
     const newCharge = (): ChargeRow => ({
-        id: `c${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+        id: newRowId("c"),
         accountId: null,
         account: null,
         description: "",
@@ -352,7 +359,11 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
     const [header, setHeader] = useState({
         date: today,
         description: "",
+        // Shipping as typed: the amount BEFORE GST. Its GST % sits in
+        // shippingGstRate — "" = follow the bill's items (resolveShippingGstRate)
+        // until the user picks one; a re-opened bill gets its saved rate.
         shippingAmt: "",
+        shippingGstRate: "",
         roundOff: "",
         received: "",
         // Blank by default — user fills as needed. Pre-zeroes were noisy.
@@ -676,6 +687,8 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
             refVoucherId: number | null;
             refVoucher?: { id: number; reference: string } | null;
             shippingAmt: string | number;
+            /** GST inside shippingAmt (which is gross). 0 on bills saved before it was asked. */
+            shippingTaxAmt?: string | number | null;
             roundOff: string | number;
             /** The Round Off tick as saved; null on vouchers from before it was stored. */
             roundOffOn?: boolean | null;
@@ -847,10 +860,17 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                 // by hand (e.g. to match a supplier), so it is kept.
                 setRoundOffManuallyEdited(false);
                 setSavedRoundOffToCheck(Math.abs(roundOff) > 0.005 ? roundOff : null);
+                // Saved shipping is gross + its GST; the form shows the amount
+                // before GST and the rate. An old bill (no GST saved) re-opens
+                // at "No GST", so editing it never quietly adds tax.
+                const shipGross = Number(v.shippingAmt ?? 0);
+                const shipTax = Number(v.shippingTaxAmt ?? 0);
+                const shipNet = round2(shipGross - shipTax);
                 setHeader({
                     date: v.date ? v.date.slice(0, 10) : todayIso(),
                     description: v.description ?? "",
-                    shippingAmt: Number(v.shippingAmt ?? 0) > 0 ? String(Number(v.shippingAmt)) : "",
+                    shippingAmt: shipNet > 0 ? String(shipNet) : "",
+                    shippingGstRate: shipGross > 0 ? String(shippingRateFromSaved(shipGross, shipTax)) : "",
                     roundOff: Math.abs(roundOff) > 0.005 ? roundOff.toFixed(2) : "",
                     received: Number(v.amountReceived ?? 0) > 0 ? String(Number(v.amountReceived)) : "",
                     discountPct: overallDiscPct > 0 ? String(overallDiscPct) : "",
@@ -1304,7 +1324,20 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
     const totalFreeQty = lines.reduce((s, l) => s + (parseFloat(l.freeQty) || 0), 0);
     const totalDisc = computed.reduce((s, c) => s + c.discAmt, 0);
     const totalTax = computed.reduce((s, c) => s + c.taxAmt, 0);
-    const shipping = parseFloat(header.shippingAmt) || 0;
+    // Shipping: typed before GST, carried on the bill gross. The rate follows
+    // the items (composite supply — the POS rule) until the user picks one.
+    const shippingNet = parseFloat(header.shippingAmt) || 0;
+    const autoShippingGstRate = prefs.lineTax
+        ? resolveShippingGstRate(computed.map((c, i) => ({ value: c.gross, taxRate: parseFloat(lines[i].taxRate) || 0 })))
+        : 0;
+    const shippingGstRate = header.shippingGstRate !== "" ? (parseFloat(header.shippingGstRate) || 0) : autoShippingGstRate;
+    const shipping = shippingGrossFromNet(shippingNet, shippingGstRate);
+    const shippingTax = round2(shipping - shippingNet);
+    // The offered slabs, plus the bill's own rate when it is none of them (an
+    // old bill saved at 3%), so the box never shows a rate it cannot hold.
+    const shippingRateOptions: number[] = SHIPPING_GST_RATES.includes(shippingGstRate as typeof SHIPPING_GST_RATES[number])
+        ? [...SHIPPING_GST_RATES]
+        : [...SHIPPING_GST_RATES, shippingGstRate].sort((a, b) => a - b);
     // Bill-level discount comes off the tax-inclusive bottom line — GST above is
     // charged on the undiscounted value. Deliberate (2026-07-28); see the note in
     // POST /api/inventory/vouchers before changing it.
@@ -1437,7 +1470,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
         partyPickerRef.current?.focus();
         const t = todayIso();   // local calendar day — see the `today` note above
         setHeader({
-            date: t, description: "", shippingAmt: "", roundOff: "", received: "",
+            date: t, description: "", shippingAmt: "", shippingGstRate: "", roundOff: "", received: "",
             discountPct: "", discountAmt: "",
             creditPeriodDays: "",
             refNumber: "", refDate: "",
@@ -1530,6 +1563,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                 // Challan-only print toggle.
                 ...(copy.showShowPricesToggle ? { showPrices: showPricesOnPrint } : {}),
                 shippingAmt: shipping,
+                shippingGstRate,
                 roundOff,
                 roundOffOn: enableRoundOff,
                 discountPct: prefs.overallDiscount ? (parseFloat(header.discountPct) || 0) : 0,
@@ -2658,16 +2692,37 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                             )}
                             <div className="grid grid-cols-[1fr_auto_auto] gap-3 items-center text-sm">
                                 <span className="text-muted-foreground text-right">Shipping</span>
-                                <Input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={header.shippingAmt}
-                                    onChange={(e) => setHeader((h) => ({ ...h, shippingAmt: parseDecimalInput(e.target.value) }))}
-                                    className="h-8 w-20 text-xs text-right"
-                                    placeholder="0"
-                                />
+                                <div className="flex items-center gap-2">
+                                    <Input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={header.shippingAmt}
+                                        onChange={(e) => setHeader((h) => ({ ...h, shippingAmt: parseDecimalInput(e.target.value) }))}
+                                        className="h-8 w-20 text-xs text-right"
+                                        placeholder="0"
+                                        title="Shipping before GST"
+                                    />
+                                    {/* GST on the freight. Follows the items until picked; the
+                                        bill carries amount + GST, and the GST posts to the tax
+                                        ledgers (input credit on a purchase). */}
+                                    <select
+                                        value={String(shippingGstRate)}
+                                        onChange={(e) => setHeader((h) => ({ ...h, shippingGstRate: e.target.value }))}
+                                        className="h-8 w-24 rounded-md border bg-background px-2 text-xs"
+                                        aria-label="GST on shipping"
+                                    >
+                                        {shippingRateOptions.map((r) => (
+                                            <option key={r} value={String(r)}>{r === 0 ? "No GST" : `GST ${r}%`}</option>
+                                        ))}
+                                    </select>
+                                </div>
                                 <span className="w-28 text-right font-mono tabular-nums text-sm">{fmt(shipping)}</span>
                             </div>
+                            {shippingNet > 0 && shippingTax > 0.005 && (
+                                <p className="text-right text-xs text-muted-foreground -mt-1">
+                                    ₹{fmt(shippingNet)} + GST {shippingGstRate}% ₹{fmt(shippingTax)}
+                                </p>
+                            )}
                             {kind === "SALE_RETURN" && Math.abs(saleReturnClawBacks.netClawBackIncl) >= 0.005 && (
                                 <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                                     {saleReturnClawBacks.results

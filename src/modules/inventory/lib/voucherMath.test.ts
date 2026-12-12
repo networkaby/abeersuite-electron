@@ -1,7 +1,10 @@
 // Unit tests: server-side bill maths. Run with `pnpm test:unit`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calcLineTotals, calcVoucherTotals, exactLineRate, resolveShippingGstRate } from "./voucherMath";
+import {
+    calcLineTotals, calcVoucherTotals, exactLineRate, resolveShippingGstRate,
+    shippingGrossFromNet, shippingTaxFromGross, shippingRateFromSaved, cleanShippingGstRate,
+} from "./voucherMath";
 
 test("line: qty x rate, % discount, then GST", () => {
     // 2 x 100 = 200, 10% off = 20, taxable 180, 18% = 32.40
@@ -39,4 +42,28 @@ test("shipping GST: >50% group wins, else the highest rate", () => {
     assert.equal(resolveShippingGstRate([]), 0);
     assert.equal(resolveShippingGstRate([{ value: 600, taxRate: 5 }, { value: 400, taxRate: 18 }]), 5);
     assert.equal(resolveShippingGstRate([{ value: 500, taxRate: 5 }, { value: 500, taxRate: 18 }]), 18);
+});
+
+test("office shipping GST: 500 at 18% is 590 with 90 GST, and reads back as 18", () => {
+    assert.equal(shippingGrossFromNet(500, 18), 590);
+    assert.equal(shippingTaxFromGross(590, 18), 90);
+    assert.equal(shippingRateFromSaved(590, 90), 18);
+    // An odd amount round-trips too.
+    assert.equal(shippingGrossFromNet(333, 18), 392.94);
+    assert.equal(shippingTaxFromGross(392.94, 18), 59.94);
+    assert.equal(shippingRateFromSaved(392.94, 59.94), 18);
+    // POS ₹100 at 18% saves 15.25 — a hair under the slab, snapped back.
+    assert.equal(shippingRateFromSaved(100, 15.25), 18);
+    // No GST saved, or no shipping → 0.
+    assert.equal(shippingRateFromSaved(500, 0), 0);
+    assert.equal(shippingTaxFromGross(0, 18), 0);
+    assert.equal(shippingTaxFromGross(500, 0), 0);
+});
+test("office shipping GST: a bad rate is refused", () => {
+    assert.equal(cleanShippingGstRate(18), 18);
+    assert.equal(cleanShippingGstRate("5"), 5);
+    assert.equal(cleanShippingGstRate(-1), null);
+    assert.equal(cleanShippingGstRate(101), null);
+    assert.equal(cleanShippingGstRate("abc"), null);
+    assert.equal(cleanShippingGstRate(undefined), null);
 });

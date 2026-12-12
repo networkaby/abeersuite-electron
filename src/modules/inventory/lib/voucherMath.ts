@@ -129,3 +129,42 @@ export function resolveShippingGstRate(
     }
     return maxRate;                                   // mixed bill → highest rate
 }
+
+// ── Shipping GST on office vouchers ───────────────────────────────────────────
+//
+// The saved shape is the POS one: `shippingAmt` is GROSS (GST included) and
+// `shippingTaxAmt` is the GST inside it; the GL posts the net to Freight /
+// Shipping Income and the GST to the tax ledgers. The office form types the
+// amount BEFORE GST and picks a rate, so it converts both ways with these.
+
+/** The GST % rates the office Shipping row offers. */
+export const SHIPPING_GST_RATES = [0, 5, 12, 18, 28, 40] as const;
+
+/** A sane GST %: a finite number in 0–100, else null. */
+export function cleanShippingGstRate(rate: unknown): number | null {
+    const n = typeof rate === "string" ? Number(rate) : rate;
+    return typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+}
+
+/** Amount before GST + rate → the gross the bill carries. */
+export function shippingGrossFromNet(net: number, rate: number): number {
+    return round2(net * (1 + rate / 100));
+}
+
+/** The GST inside a gross shipping amount at `rate` %. */
+export function shippingTaxFromGross(gross: number, rate: number): number {
+    if (gross <= 0 || rate <= 0) return 0;
+    return round2((gross * rate) / (100 + rate));
+}
+
+/** The rate a saved voucher's shipping carries (0 when it has no GST). The
+ *  paisa rounding of the saved tax can put it a hair off its slab (POS ₹100 at
+ *  18% saves 15.25 → 17.99%), so a value within 0.1 of an offered rate snaps
+ *  to it. */
+export function shippingRateFromSaved(gross: number, tax: number): number {
+    const net = gross - tax;
+    if (tax <= 0 || net <= 0) return 0;
+    const raw = (tax / net) * 100;
+    const slab = SHIPPING_GST_RATES.find((r) => Math.abs(r - raw) < 0.1);
+    return slab ?? round2(raw);
+}

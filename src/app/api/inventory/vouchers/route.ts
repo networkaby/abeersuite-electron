@@ -7,7 +7,7 @@ import { requireAuth, userCanPostVoucher, userCanActOnVoucher } from "@/shared/l
 import { VOUCHER_MATRIX } from "@/shared/lib/auth/voucherMatrix";
 import { posKindForVoucherType } from "@/shared/lib/auth/posVoucherMatrix";
 import { calcLineTotals, calcVoucherTotals } from "@/modules/inventory/lib/stock";
-import { lineDiscountWithBundle } from "@/modules/inventory/lib/voucherMath";
+import { lineDiscountWithBundle, shippingTaxFromGross, cleanShippingGstRate } from "@/modules/inventory/lib/voucherMath";
 import { round2 } from "@/shared/lib/format";
 import { InvVoucherType, Prisma, type InvVoucherDeliveryMode } from "@/generated/prisma/client";
 import { buildPartyJson, readPartyName, readPartyPhone, readPartyAddress } from "@/shared/lib/accountancy/partySnapshot";
@@ -244,6 +244,7 @@ export async function POST(req: NextRequest) {
         bomId,
         destinationBranchId,
         shippingAmt    = 0,
+        shippingGstRate,
         roundOff       = 0,
         roundOffOn,
         discountPct,
@@ -279,7 +280,10 @@ export async function POST(req: NextRequest) {
         bomId?:          number;
         /// BRANCH_TRANSFER only — destination branch (source is `branchId`).
         destinationBranchId?: string;
+        /// GROSS shipping — GST included when shippingGstRate is given.
         shippingAmt?:    number;
+        /// GST % inside shippingAmt (office form). Omitted → no GST, as before.
+        shippingGstRate?: number;
         roundOff?:       number;
         /// The form's Round Off tick, so the bill re-opens as saved (VoucherDetail.roundOffOn).
         roundOffOn?:     boolean;
@@ -562,6 +566,9 @@ export async function POST(req: NextRequest) {
     // Clamped to the line subtotal so an over-typed discount can't drive
     // totalAmount negative.
     const billDiscIncl = round2(Math.min(overallDiscount, lineSubtotal));
+    // GST inside the gross shipping: input credit on a purchase, output tax on
+    // a sale — postInvVoucher posts it to the tax ledgers, the rest to freight.
+    const shippingTaxAmt = shippingTaxFromGross(Number(shippingAmt) || 0, cleanShippingGstRate(shippingGstRate) ?? 0);
     const totals = calcVoucherTotals(
         computedLines,
         Number(shippingAmt),
@@ -694,6 +701,7 @@ export async function POST(req: NextRequest) {
                 bomId:           isManufacturingJournal && bomId ? bomId : null,
                 destinationBranchId: isBranchTransfer ? destinationBranchId ?? null : null,
                 shippingAmt,
+                shippingTaxAmt,
                 roundOff: savedRoundOff,
                 roundOffOn: typeof roundOffOn === "boolean" ? roundOffOn : null,
                 discountPct: discountPct != null ? Number(discountPct) : null,
@@ -809,6 +817,7 @@ export async function POST(req: NextRequest) {
                     subtotal,
                     taxAmount,
                     shippingAmt:         Number(shippingAmt),
+                    shippingTaxAmt,
                     roundOff:            savedRoundOff,
                     totalAmount,
                     discountAmt:         billDiscIncl > 0 ? billDiscIncl : null,
