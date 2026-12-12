@@ -1,13 +1,8 @@
 import { z } from "zod";
+import { COST_METHODS } from "@/shared/lib/constants/inventory";
 
 /** Allowed CostMethod values — mirrors prisma enum CostMethod. */
-export const costMethodEnum = z.enum([
-    "WEIGHTED_AVG",
-    "SIMPLE_AVG",
-    "FIFO",
-    "LAST_INWARD",
-    "MONTHLY_AVG",
-]);
+export const costMethodEnum = z.enum(COST_METHODS);
 
 // ── Attribute-filter spec ─────────────────────────────────────────────────
 // A strategy can gate matches on InvProduct.attrsJson values. Shape:

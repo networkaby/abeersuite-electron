@@ -209,9 +209,8 @@ export async function getEntryRemainingPaise(glLineId: number): Promise<number |
  * the lots' purchase rates into the cost turns the lots' shipping into the
  * shipping per unit — so rate and shipping always come from the same purchases:
  *   LAST_INWARD → the last purchase's own shipping (₹0 if it had none)
- *   WEIGHTED_AVG / SIMPLE_AVG / FIFO → averaged over the same lots, same way
- *   MONTHLY_AVG → this calendar month's purchases (as resolveCost does), else
- *                 the last purchase's.
+ *   FIFO        → averaged over the same lots the stock on hand comes from
+ *                 (stock at 0 or below → the last purchase's).
  *
  * Owner 2026-12-12: the old rule ("latest purchase that HAS an allocation")
  * put the 24 Nov ₹5 courier on paper bought 28 Nov with free shipping.
@@ -227,25 +226,53 @@ export async function getAdditionalCostByMethod(
 ): Promise<Map<number, number>> {
     const out = new Map<number, number>();
     if (products.length === 0) return out;
-    const ids = products.map((p) => p.id);
+    const { lotsByProduct, shipByProduct } = await loadShipByLot(products.map((p) => p.id), asOf, db);
+
+    for (const p of products) {
+        const ship = shipByProduct.get(p.id);
+        const lots = lotsByProduct.get(p.id);
+        if (!ship || !lots || lots.length === 0) continue;
+        // Same lots, but `rate` = this lot's shipping per unit.
+        const shipLots = lots.map((l) => ({ ...l, rate: ship.get(shipLotKey(l)) ?? 0 }));
+        out.set(p.id, Math.round(unitCostFromLots(p.method, p.stock, shipLots)));
+    }
+    return out;
+}
+
+/** Key that ties a lot to its shipping: the purchase voucher, or the lot itself
+ *  for the synthetic opening lot. One purchase can hold the product on two
+ *  lines — both lines carry the same per-unit. */
+export const shipLotKey = (l: { voucherId: number | null; id: number }): string =>
+    l.voucherId != null ? `v${l.voucherId}` : `l${l.id}`;
+
+/**
+ * Shipping paise per unit for every inward lot of these products — the Costing
+ * page's allocations tied to the purchase they belong to. Allocations with no
+ * source voucher (ad-hoc rows) attach to the product's latest lot on or before
+ * their date. Products with no allocation are absent from `shipByProduct`.
+ * Shared by pricing (getAdditionalCostByMethod) and the BI FIFO replay, so both
+ * read the same shipping for the same purchase.
+ */
+export async function loadShipByLot(
+    productIds: number[],
+    asOf?: Date,
+    db: typeof prisma = prisma,
+): Promise<{ lotsByProduct: Map<number, InwardLot[]>; shipByProduct: Map<number, Map<string, number>> }> {
+    const shipByProduct = new Map<number, Map<string, number>>();
+    if (productIds.length === 0) return { lotsByProduct: new Map(), shipByProduct };
     const allocs = await db.additionalCostAllocation.findMany({
         where: {
             kind: "ALLOCATION",
-            productId: { in: ids },
+            productId: { in: productIds },
             perUnitPaise: { not: null },
             ...(asOf ? { date: { lte: asOf } } : {}),
         },
         select: { productId: true, perUnitPaise: true, sourceUniversalVoucherId: true, date: true },
     });
-    if (allocs.length === 0) return out;
+    if (allocs.length === 0) return { lotsByProduct: new Map(), shipByProduct };
 
     const withAlloc = new Set(allocs.map((a) => a.productId));
-    const lotsByProduct = await loadInwardLots(ids.filter((id) => withAlloc.has(id)), asOf, db);
-
-    // Shipping paise per unit per lot, keyed by the lot's voucher (one purchase
-    // can hold the product on two lines — both lines carry the same per-unit).
-    const lotKey = (l: InwardLot): string => (l.voucherId != null ? `v${l.voucherId}` : `l${l.id}`);
-    const shipByProduct = new Map<number, Map<string, number>>();
+    const lotsByProduct = await loadInwardLots(productIds.filter((id) => withAlloc.has(id)), asOf, db);
     for (const a of allocs) {
         if (a.productId == null) continue;
         const lots = lotsByProduct.get(a.productId) ?? [];
@@ -254,31 +281,11 @@ export async function getAdditionalCostByMethod(
             const onOrBefore = lots.filter((l) => l.date <= a.date);
             const lot = onOrBefore[onOrBefore.length - 1] ?? lots[0];
             if (!lot) continue;
-            key = lotKey(lot);
+            key = shipLotKey(lot);
         }
         const m = shipByProduct.get(a.productId) ?? new Map<string, number>();
         m.set(key, (m.get(key) ?? 0) + (a.perUnitPaise ?? 0));
         shipByProduct.set(a.productId, m);
     }
-
-    const month = asOf ?? new Date();
-    for (const p of products) {
-        const ship = shipByProduct.get(p.id);
-        const lots = lotsByProduct.get(p.id);
-        if (!ship || !lots || lots.length === 0) continue;
-        // Same lots, but `rate` = this lot's shipping per unit.
-        const shipLots = lots.map((l) => ({ ...l, rate: ship.get(lotKey(l)) ?? 0 }));
-        let paise: number;
-        if (p.method === "MONTHLY_AVG") {
-            const inMonth = shipLots.filter((l) =>
-                l.voucherId != null && l.date.getFullYear() === month.getFullYear() && l.date.getMonth() === month.getMonth());
-            paise = inMonth.length > 0
-                ? unitCostFromLots("WEIGHTED_AVG", p.stock, inMonth)
-                : unitCostFromLots("LAST_INWARD", p.stock, shipLots);
-        } else {
-            paise = unitCostFromLots(p.method, p.stock, shipLots);
-        }
-        out.set(p.id, Math.round(paise));
-    }
-    return out;
+    return { lotsByProduct, shipByProduct };
 }

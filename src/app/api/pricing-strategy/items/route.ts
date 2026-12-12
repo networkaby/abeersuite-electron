@@ -8,7 +8,7 @@ import { resolveCostBatch } from "@/modules/pricing-strategy/lib/resolveCost";
 import { loadStrategyPoints, additiveMarginPct, additivePriceWithSurcharge } from "@/modules/pricing-strategy/lib/additiveMargin";
 import { loadLastSaleAgeDays } from "@/modules/pricing-strategy/lib/matchStrategy";
 import { resolveProductTaxBatch } from "@/modules/inventory/lib/gstResolver";
-import { valueStockBatch } from "@/modules/inventory/lib/valuation";
+import { valueStockBatch, DEFAULT_VALUATION_METHOD } from "@/modules/inventory/lib/valuation";
 import { getAdditionalCostByMethod } from "@/modules/pricing-strategy/lib/costPool";
 import { primaryBarcode } from "@/shared/lib/inventory";
 
@@ -79,7 +79,7 @@ export async function GET(req: Request) {
             // GST rates for all products in 3 queries (cascade: product → group chain → org default).
             resolveProductTaxBatch({}),
         ]);
-        const orgDefault = orgDefaults?.valuationMethod ?? "WEIGHTED_AVG";
+        const orgDefault = orgDefaults?.valuationMethod ?? DEFAULT_VALUATION_METHOD;
 
         const taxByProduct = taxResult.products;
 

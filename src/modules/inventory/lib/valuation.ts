@@ -5,12 +5,13 @@
 // `InvProduct.costPaise` column was removed in PR 3 of noble-boole — every
 // method derives unit cost from the ledger walk now.
 //
-// Methods:
+// Methods (WEIGHTED_AVG / SIMPLE_AVG / MONTHLY_AVG retired 2026-12-12):
+//   FIFO          — walk lots newest-first against on-hand qty; stock at 0 or
+//                   below → the most recent inward rate
 //   LAST_INWARD   — most recent inward lot's rate
-//   WEIGHTED_AVG  — Σ(qty × rate) / Σ(qty) across all inward lots
-//   SIMPLE_AVG    — Σ(rate) / N (plain arithmetic mean, qty doesn't weight)
-//   FIFO          — walk lots newest-first against on-hand qty
-//   MONTHLY_AVG   — WEIGHTED_AVG restricted to current calendar month
+//
+// A sale return is not a cost lot: it comes back at the SELLING rate, so
+// counting it would put the selling price into cost (see loadInwardLots).
 //
 // Cascading fallback (shared by every method):
 //   method-empty → LAST_INWARD → openingRate → no-cost-basis (Needs Attention).
@@ -18,21 +19,15 @@
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { toNumber } from "@/modules/accountancy/lib/balance";
 import { loadLiveStockMap } from "@/modules/inventory/lib/liveStock";
+import { COST_METHODS, DEFAULT_COST_METHOD, NON_COST_INWARD_TYPES, type CostMethodValue } from "@/shared/lib/constants/inventory";
 
-export type ValuationMethod =
-    | "LAST_INWARD"
-    | "WEIGHTED_AVG"
-    | "SIMPLE_AVG"
-    | "FIFO"
-    | "MONTHLY_AVG";
+export type ValuationMethod = CostMethodValue;
 
-export const VALUATION_METHODS: ValuationMethod[] = [
-    "LAST_INWARD",
-    "WEIGHTED_AVG",
-    "SIMPLE_AVG",
-    "FIFO",
-    "MONTHLY_AVG",
-];
+export const VALUATION_METHODS: readonly ValuationMethod[] = COST_METHODS;
+
+/** The org default when OrgDefaults has no row yet (matches the schema default). */
+export const DEFAULT_VALUATION_METHOD: ValuationMethod = DEFAULT_COST_METHOD;
+
 
 export interface ProductValuation {
     productId: number;
@@ -63,8 +58,9 @@ type Lot = InwardLot;
 
 /**
  * Fetch every inward lot for the given products. Returns:
- *   • All InvStockLedger rows with inQty > 0 from POSTED, non-deleted vouchers
- *     (NO voucher.type filter — PHYSICAL_STOCK rows stamp a rate at post time).
+ *   • All InvStockLedger rows with inQty > 0 from POSTED, non-deleted vouchers,
+ *     except NON_COST_INWARD_TYPES (a sale return carries the selling rate).
+ *     PHYSICAL_STOCK rows stamp a rate at post time, so they do count.
  *   • A synthetic first lot per product when openingStock > 0 && openingRate
  *     is set, sorted oldest-first by date.
  *
@@ -81,7 +77,7 @@ export async function loadInwardLots(productIds: number[], asOf?: Date, db: type
                 productId: { in: productIds },
                 inQty:     { gt: 0 },
                 ...(asOf ? { date: { lte: asOf } } : {}),
-                universalVoucher:   { status: "POSTED" },
+                universalVoucher:   { status: "POSTED", type: { notIn: [...NON_COST_INWARD_TYPES] } },
             },
             select:  { id: true, productId: true, universalVoucherId: true, date: true, inQty: true, rate: true },
             orderBy: [{ date: "asc" }, { id: "asc" }],
@@ -174,37 +170,6 @@ function lastInward(p: ProductMaster, lots: Lot[]): ProductValuation {
     };
 }
 
-function weightedAvg(p: ProductMaster, lots: Lot[]): ProductValuation {
-    const qty = p.stock ?? 0;
-    let totalQty = 0;
-    let totalValue = 0;
-    for (const lot of lots) {
-        totalQty   += lot.qty;
-        totalValue += lot.qty * lot.rate;
-    }
-    const unitCost = totalQty > 0 ? totalValue / totalQty : 0;
-    return {
-        productId: p.id,
-        qty,
-        unitCost,
-        value: valueOf(qty, unitCost),
-        method: "WEIGHTED_AVG",
-    };
-}
-
-function simpleAvg(p: ProductMaster, lots: Lot[]): ProductValuation {
-    const qty = p.stock ?? 0;
-    const sum = lots.reduce((s, l) => s + l.rate, 0);
-    const unitCost = lots.length > 0 ? sum / lots.length : 0;
-    return {
-        productId: p.id,
-        qty,
-        unitCost,
-        value: valueOf(qty, unitCost),
-        method: "SIMPLE_AVG",
-    };
-}
-
 // FIFO: oldest receipts consumed first by sales. Remaining on-hand qty is
 // priced at the most-recent surviving lots. We walk lots in REVERSE
 // chronological order, filling qty from the most recent lots backward.
@@ -212,12 +177,11 @@ function simpleAvg(p: ProductMaster, lots: Lot[]): ProductValuation {
 // against perfectly matched inward/outward totals.
 function fifo(p: ProductMaster, lots: Lot[]): ProductValuation {
     const qty = p.stock ?? 0;
-    if (qty === 0) {
-        return { productId: p.id, qty, unitCost: 0, value: 0, method: "FIFO" };
-    }
-    if (qty < 0) {
-        // Oversold — there are no surviving lots to walk, so the shortfall is
-        // carried at the most recent inward rate (what the replacement costs).
+    if (qty <= 0) {
+        // Nothing on hand to walk. Out of stock → the cost is what the next
+        // piece costs, i.e. the most recent inward rate (owner 2026-12-12: a
+        // sold-out product must still have a cost for pricing). Oversold → the
+        // shortfall is carried at that rate too.
         const unitCost = lots[lots.length - 1].rate;
         return { productId: p.id, qty, unitCost, value: valueOf(qty, unitCost), method: "FIFO" };
     }
@@ -238,73 +202,19 @@ function fifo(p: ProductMaster, lots: Lot[]): ProductValuation {
     return { productId: p.id, qty, unitCost, value: accValue, method: "FIFO" };
 }
 
-// MONTHLY_AVG — weighted average of the most recent month that had any
-// inward lots. Walk backwards through `lots` (sorted oldest-first) to find
-// the latest (year, month) with at least one entry, then WA over just that
-// month's lots. Carries forward across quiet months without dragging in
-// older single events. Falls through to opening-rate via the dispatcher
-// when no inward history exists at all.
-function monthlyAvg(p: ProductMaster, lots: Lot[]): ProductValuation {
-    let bestKey: string | null = null;
-    const bestMonthLots: Lot[] = [];
-    for (let i = lots.length - 1; i >= 0; i -= 1) {
-        const lot = lots[i];
-        const key = `${lot.date.getFullYear()}-${lot.date.getMonth()}`;
-        if (bestKey === null) {
-            bestKey = key;
-            bestMonthLots.push(lot);
-            continue;
-        }
-        if (key === bestKey) {
-            bestMonthLots.push(lot);
-        } else {
-            break;  // older month — we've collected the full latest month
-        }
-    }
-    if (bestMonthLots.length === 0) {
-        // Sentinel for the dispatcher — fall back to opening-rate path.
-        return {
-            productId: p.id,
-            qty: p.stock ?? 0,
-            unitCost: 0,
-            value: 0,
-            method: "MONTHLY_AVG",
-            fallback: "no-receipt-history",
-        };
-    }
-    const qty = p.stock ?? 0;
-    let totalQty = 0;
-    let totalValue = 0;
-    for (const lot of bestMonthLots) {
-        totalQty   += lot.qty;
-        totalValue += lot.qty * lot.rate;
-    }
-    const unitCost = totalQty > 0 ? totalValue / totalQty : 0;
-    return {
-        productId: p.id,
-        qty,
-        unitCost,
-        value: valueOf(qty, unitCost),
-        method: "MONTHLY_AVG",
-    };
-}
-
 /**
  * Unit figure for ONE product from a lot list, by method — the same math
  * valueStockBatch uses, exposed so another per-lot figure (pricing's shipping
  * per unit) is averaged exactly the way the purchase rate is. The `rate` of
  * each lot is whatever figure is being averaged; the unit of the answer is the
- * unit of `rate`. Empty lots → 0. MONTHLY_AVG here = the latest month with lots.
+ * unit of `rate`. Empty lots → 0.
  */
 export function unitCostFromLots(method: ValuationMethod, stock: number | null, lots: InwardLot[]): number {
     if (lots.length === 0) return 0;
     const p: ProductMaster = { id: 0, stock };
     switch (method) {
         case "LAST_INWARD":  return lastInward(p, lots).unitCost;
-        case "WEIGHTED_AVG": return weightedAvg(p, lots).unitCost;
-        case "SIMPLE_AVG":   return simpleAvg(p, lots).unitCost;
         case "FIFO":         return fifo(p, lots).unitCost;
-        case "MONTHLY_AVG":  return monthlyAvg(p, lots).unitCost;
     }
 }
 
@@ -321,9 +231,7 @@ export async function valueStockBatch(
 
     const lotsByProduct = await loadInwardLots(products.map((p) => p.id), asOf, db);
 
-    // Track products that need the opening-rate fallback (no lots at all,
-    // or MONTHLY_AVG with no month lots that fell back through LAST_INWARD
-    // and still produced 0).
+    // Products with no lots at all need the opening-rate fallback.
     const needsOpeningFallback: ProductMaster[] = [];
 
     for (const p of products) {
@@ -335,18 +243,7 @@ export async function valueStockBatch(
             continue;
         }
 
-        let v: ProductValuation;
-        switch (method) {
-            case "LAST_INWARD":  v = lastInward(p, lots); break;
-            case "WEIGHTED_AVG": v = weightedAvg(p, lots); break;
-            case "SIMPLE_AVG":   v = simpleAvg(p, lots); break;
-            case "FIFO":         v = fifo(p, lots); break;
-            case "MONTHLY_AVG":  v = monthlyAvg(p, lots); break;
-        }
-        // monthlyAvg() carries forward to the latest month with lots; only
-        // returns `no-receipt-history` when lots is empty (impossible here
-        // — we already filtered above), but kept as a defensive passthrough.
-        out.set(p.id, v);
+        out.set(p.id, method === "FIFO" ? fifo(p, lots) : lastInward(p, lots));
     }
 
     if (needsOpeningFallback.length > 0) {

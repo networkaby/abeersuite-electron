@@ -14,22 +14,21 @@ import {
 } from "@/shared/lib/pricing/barcodePrice";
 import { localDateOf } from "@/modules/inventory/lib/labelItems";
 import { businessTodayIso } from "@/shared/lib/format/formatDate";
+import { COST_METHOD_LABELS, DEFAULT_COST_METHOD, type CostMethodValue } from "@/shared/lib/constants/inventory";
 
 // ── Cost methods (short code ↔ real CostMethod enum, for later wiring) ────────
 
-export type CostCode = "WA" | "FO" | "SA" | "MA" | "LI";
+export type CostCode = "FO" | "LI";
 // `enum` mirrors prisma CostMethod (costMethodEnum) — sent verbatim to the items PATCH.
-export const COST_METHODS: { code: CostCode; full: string; enum: string }[] = [
-    { code: "WA", full: "Weighted Avg", enum: "WEIGHTED_AVG" },
-    { code: "FO", full: "FIFO", enum: "FIFO" },
-    { code: "SA", full: "Simple Avg", enum: "SIMPLE_AVG" },
-    { code: "MA", full: "Monthly Avg", enum: "MONTHLY_AVG" },
-    { code: "LI", full: "Last Inward", enum: "LAST_INWARD" },
+// WA / SA / MA retired 2026-12-12 (owner) — FIFO is the company default.
+export const COST_METHODS: { code: CostCode; full: string; enum: CostMethodValue }[] = [
+    { code: "FO", full: COST_METHOD_LABELS.FIFO, enum: "FIFO" },
+    { code: "LI", full: COST_METHOD_LABELS.LAST_INWARD, enum: "LAST_INWARD" },
 ];
 export const codeFromEnum = (e: string | null): CostCode =>
-    COST_METHODS.find((m) => m.enum === e)?.code ?? "WA";
-export const enumFromCode = (c: CostCode): string =>
-    COST_METHODS.find((m) => m.code === c)?.enum ?? "WEIGHTED_AVG";
+    COST_METHODS.find((m) => m.enum === e)?.code ?? "FO";
+export const enumFromCode = (c: CostCode): CostMethodValue =>
+    COST_METHODS.find((m) => m.code === c)?.enum ?? DEFAULT_COST_METHOD;
 
 // ── Toggleable columns (show/hide) ───────────────────────────────────────────
 // Name / # / select / remove are always shown; everything else can be hidden.

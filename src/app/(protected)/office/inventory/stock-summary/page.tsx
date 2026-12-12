@@ -24,10 +24,11 @@ import { SortHeader } from "@/shared/components/SortHeader";
 import { BreadcrumbBar } from "@/shared/components/BreadcrumbBar";
 import { TableScrollArea } from "@/shared/components/TableScrollArea";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
+import { COST_METHODS, COST_METHOD_LABELS, DEFAULT_COST_METHOD, type CostMethodValue } from "@/shared/lib/constants/inventory";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type ValuationMethod = "LAST_INWARD" | "WEIGHTED_AVG" | "SIMPLE_AVG" | "FIFO" | "MONTHLY_AVG";
+type ValuationMethod = CostMethodValue;
 
 type Row = {
     id: number;
@@ -62,13 +63,7 @@ type SortKey =
     | "name" | "group" | "category" | "brand"
     | "quantity" | "rate" | "value"
     | "saleRate" | "saleValue" | "profit" | "margin";
-const METHOD_LABELS: Record<ValuationMethod, string> = {
-    LAST_INWARD:  "Last Inward",
-    WEIGHTED_AVG: "Weighted Avg",
-    SIMPLE_AVG:   "Simple Avg",
-    FIFO:         "FIFO",
-    MONTHLY_AVG:  "Monthly Avg",
-};
+const METHOD_LABELS = COST_METHOD_LABELS;
 
 const VIEW_LABELS: Record<View, string> = {
     group:    "Group",
@@ -123,10 +118,7 @@ export default function StockSummaryPage() {
     const { sortKey, sortDir, toggleSort } = useTableSort<SortKey>("name", "asc");
     const [method, setMethodState] = useState<ValuationMethod>(() => {
         const m = params.get("method");
-        if (m === "WEIGHTED_AVG" || m === "SIMPLE_AVG" || m === "FIFO" || m === "LAST_INWARD" || m === "MONTHLY_AVG") {
-            return m;
-        }
-        return "WEIGHTED_AVG";
+        return COST_METHODS.find((x) => x === m) ?? DEFAULT_COST_METHOD;
     });
     const [showProfit, setShowProfitState] = useState<boolean>(() => params.get("profit") === "1");
     const [branchId, setBranchIdState] = useState<string>(() => params.get("branch") ?? "all");
@@ -155,7 +147,7 @@ export default function StockSummaryPage() {
             const p = next.showProfit ?? showProfit;
             const b = next.branchId ?? branchId;
             if (v === "group") qs.delete("view"); else qs.set("view", v);
-            if (m === "WEIGHTED_AVG") qs.delete("method"); else qs.set("method", m);
+            if (m === DEFAULT_COST_METHOD) qs.delete("method"); else qs.set("method", m);
             if (p) qs.set("profit", "1"); else qs.delete("profit");
             if (b === "all") qs.delete("branch"); else qs.set("branch", b);
             router.replace(`${pathname}?${qs.toString()}`);
@@ -427,7 +419,7 @@ export default function StockSummaryPage() {
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            {(["LAST_INWARD", "WEIGHTED_AVG", "SIMPLE_AVG", "FIFO", "MONTHLY_AVG"] as ValuationMethod[]).map((m) => (
+                            {COST_METHODS.map((m) => (
                                 <SelectItem key={m} value={m}>{METHOD_LABELS[m]}</SelectItem>
                             ))}
                         </SelectContent>

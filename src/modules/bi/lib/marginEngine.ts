@@ -10,12 +10,13 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { toNumber } from "@/modules/accountancy/lib/balance";
 import { round2 as r2 } from "@/shared/lib/format/moneyInr";
 import {
+    loadFifoSoldCostMap,
     loadUnitCostMap,
     resolveCostMethod,
     type CostFallback,
     type CostMethod,
 } from "@/modules/inventory/lib/costBasis";
-import { getAdditionalCostByMethod } from "@/modules/pricing-strategy/lib/costPool";
+import { getAdditionalCostByMethod, loadShipByLot } from "@/modules/pricing-strategy/lib/costPool";
 
 export interface BiUnitCost {
     /** Purchase rate + extra cost — what every BI report costs a unit at. */
@@ -29,21 +30,34 @@ export interface BiUnitCost {
 
 /**
  * BI cost per unit = derived purchase cost + the Pricing Strategy additional
- * cost allocated to the product (same derive rule as pricing: each purchase's own
- * shipping, averaged by the report's cost method over the lots ≤ asOf — so the
- * extra cost comes from the same purchases as the base cost). Owner 2026-11-14:
- * every BI report includes it.
+ * cost allocated to the product (each purchase's own shipping, taken from the
+ * same purchases as the base cost). Owner 2026-11-14: every BI report includes it.
+ *
+ *   FIFO        → the real FIFO cost of the pieces sold between `from` and
+ *                 `asOf` (costBasis.loadFifoSoldCostMap), shipping from the same
+ *                 consumed lots.
+ *   LAST_INWARD → the last cost lot ≤ asOf, and that purchase's shipping.
  */
 export async function loadBiUnitCostMap(
     productIds: number[],
     asOf: Date,
     method: CostMethod,
+    from: Date,
 ): Promise<Map<number, BiUnitCost>> {
+    const out = new Map<number, BiUnitCost>();
+    if (method === "FIFO") {
+        const { shipByProduct } = await loadShipByLot(productIds, asOf);
+        const fifo = await loadFifoSoldCostMap(productIds, from, asOf, shipByProduct);
+        for (const id of productIds) {
+            const c = fifo.get(id) ?? { unitCost: 0, shipCost: 0, fallback: "no-cost-basis" as const };
+            out.set(id, { unitCost: c.unitCost + c.shipCost, baseCost: c.unitCost, extraCost: c.shipCost, fallback: c.fallback });
+        }
+        return out;
+    }
     const [base, extra] = await Promise.all([
-        loadUnitCostMap(productIds, asOf, method),
+        loadUnitCostMap(productIds, asOf),
         getAdditionalCostByMethod(productIds.map((id) => ({ id, stock: null, method })), asOf),
     ]);
-    const out = new Map<number, BiUnitCost>();
     for (const id of productIds) {
         const b = base.get(id) ?? { unitCost: 0, fallback: "no-cost-basis" as const };
         const extraCost = (extra.get(id) ?? 0) / 100;
@@ -147,7 +161,7 @@ export async function loadMarginLines(q: MarginQuery): Promise<MarginResult> {
     });
 
     const productIds = [...new Set(rawLines.map((l) => l.productId))];
-    const costMap = await loadBiUnitCostMap(productIds, q.to, costMethod);
+    const costMap = await loadBiUnitCostMap(productIds, q.to, costMethod, q.from);
 
     const lines: MarginLine[] = rawLines.map((l) => {
         const sign = l.universalVoucher.type === SALE_RETURN_TYPE ? -1 : 1;

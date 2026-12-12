@@ -36,3 +36,19 @@ export const PHOTO_CLEANUP_MIN_AGE_DAYS = 30;
  *  Bigger cuts must go through a discount, which stops at each line's lowest price
  *  (priceFloor.ts); a free-typed −200 R-off would skip that wall. Owner 2026-11-04. */
 export const POS_MAX_ROUND_OFF = 1;
+
+/** Stock cost methods — mirrors prisma `enum CostMethod`. WEIGHTED_AVG, SIMPLE_AVG
+ *  and MONTHLY_AVG were retired 2026-12-12 (owner): FIFO is the company default,
+ *  Last Inward the per-product alternative. Every dropdown and zod schema reads
+ *  this list, so a screen can never offer a method the database refuses. */
+export const COST_METHODS = ["FIFO", "LAST_INWARD"] as const;
+export type CostMethodValue = (typeof COST_METHODS)[number];
+export const DEFAULT_COST_METHOD: CostMethodValue = "FIFO";
+export const COST_METHOD_LABELS: Record<CostMethodValue, string> = {
+    FIFO:        "FIFO",
+    LAST_INWARD: "Last Inward",
+};
+
+/** Inward voucher types that are NOT a cost lot — goods coming back from a
+ *  customer carry the selling rate, not what we paid (owner 2026-12-12). */
+export const NON_COST_INWARD_TYPES = ["SALE_RETURN"] as const;

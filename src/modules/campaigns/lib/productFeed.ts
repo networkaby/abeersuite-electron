@@ -20,7 +20,7 @@ import { appSetting } from "@/shared/lib/settings/appSettings.server";
  * prices and stock status the shop shows) and stored. Every other fetch that day
  * only reads the small state file. Files live in private R2 and the route
  * redirects to a short signed link, so serving them costs no Vercel bandwidth.
- * The weighted-average cost, which changes on every sale, is not an input; the
+ * The cost, which changes on every sale, is not an input; the
  * sale price and "in stock" are, so a sale that moves either rebuilds once.
  *
  * /feeds/google-local.xml is the same products' in-store stock for Merchant

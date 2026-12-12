@@ -404,15 +404,12 @@ ALTER TYPE "Taxability" ADD VALUE IF NOT EXISTS 'NON_GST' AFTER 'NIL_RATED';
 
 -- CreateEnum
 DO $$ BEGIN
-    CREATE TYPE "CostMethod" AS ENUM ('WEIGHTED_AVG', 'SIMPLE_AVG', 'FIFO', 'LAST_INWARD', 'MONTHLY_AVG');
+    CREATE TYPE "CostMethod" AS ENUM ('FIFO', 'LAST_INWARD');
 EXCEPTION
     WHEN duplicate_object THEN NULL;
 END $$;
-ALTER TYPE "CostMethod" ADD VALUE IF NOT EXISTS 'WEIGHTED_AVG';
-ALTER TYPE "CostMethod" ADD VALUE IF NOT EXISTS 'SIMPLE_AVG' AFTER 'WEIGHTED_AVG';
-ALTER TYPE "CostMethod" ADD VALUE IF NOT EXISTS 'FIFO' AFTER 'SIMPLE_AVG';
+ALTER TYPE "CostMethod" ADD VALUE IF NOT EXISTS 'FIFO';
 ALTER TYPE "CostMethod" ADD VALUE IF NOT EXISTS 'LAST_INWARD' AFTER 'FIFO';
-ALTER TYPE "CostMethod" ADD VALUE IF NOT EXISTS 'MONTHLY_AVG' AFTER 'LAST_INWARD';
 
 -- CreateEnum
 DO $$ BEGIN
@@ -4634,7 +4631,7 @@ CREATE TABLE IF NOT EXISTS "OrgDefaults" (
     "defaultGstRateId" INTEGER,
     "defaultHsnCode" TEXT,
     "defaultTaxability" "Taxability",
-    "valuationMethod" "CostMethod" NOT NULL DEFAULT 'WEIGHTED_AVG',
+    "valuationMethod" "CostMethod" NOT NULL DEFAULT 'FIFO',
     "defaultSaleCreditPeriod" INTEGER,
     "defaultPurchaseCreditPeriod" INTEGER,
     "defaultLeadTimeDays" INTEGER NOT NULL DEFAULT 7,
@@ -4675,7 +4672,7 @@ ALTER TABLE "OrgDefaults" ADD COLUMN IF NOT EXISTS "defaultHsnCode" TEXT;
 ALTER TABLE "OrgDefaults" ALTER COLUMN "defaultHsnCode" DROP NOT NULL;
 ALTER TABLE "OrgDefaults" ADD COLUMN IF NOT EXISTS "defaultTaxability" "Taxability";
 ALTER TABLE "OrgDefaults" ALTER COLUMN "defaultTaxability" DROP NOT NULL;
-ALTER TABLE "OrgDefaults" ADD COLUMN IF NOT EXISTS "valuationMethod" "CostMethod" NOT NULL DEFAULT 'WEIGHTED_AVG';
+ALTER TABLE "OrgDefaults" ADD COLUMN IF NOT EXISTS "valuationMethod" "CostMethod" NOT NULL DEFAULT 'FIFO';
 ALTER TABLE "OrgDefaults" ADD COLUMN IF NOT EXISTS "defaultSaleCreditPeriod" INTEGER;
 ALTER TABLE "OrgDefaults" ALTER COLUMN "defaultSaleCreditPeriod" DROP NOT NULL;
 ALTER TABLE "OrgDefaults" ADD COLUMN IF NOT EXISTS "defaultPurchaseCreditPeriod" INTEGER;

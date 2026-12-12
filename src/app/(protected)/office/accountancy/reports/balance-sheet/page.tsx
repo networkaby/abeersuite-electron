@@ -24,6 +24,7 @@ import { defaultNormalBalanceForGroupType } from "@/modules/accountancy/lib/grou
 import { accountLedgerUrl } from "@/modules/accountancy/lib/accountLedgerUrl";
 import { groupReportUrl } from "@/modules/accountancy/lib/groupReportUrl";
 import { useCanOpenPage } from "@/shared/hooks/useCanOpenPage";
+import { COST_METHODS, COST_METHOD_LABELS, type CostMethodValue } from "@/shared/lib/constants/inventory";
 
 type GroupTypeStr = "ASSET" | "LIABILITY";
 
@@ -36,24 +37,9 @@ interface GroupNode {
     children: GroupNode[]; ledgers: LedgerNode[];
     rolledUpClosing: number;
 }
-type ValuationMethod =
-    | "WEIGHTED_AVG"
-    | "SIMPLE_AVG"
-    | "FIFO"
-    | "LAST_INWARD"
-    | "MONTHLY_AVG";
-
-const VALUATION_LABEL: Record<ValuationMethod, string> = {
-    WEIGHTED_AVG: "Weighted Average",
-    SIMPLE_AVG:   "Simple Average",
-    FIFO:         "FIFO",
-    LAST_INWARD:  "Last Inward",
-    MONTHLY_AVG:  "Monthly Average",
-};
-
-const VALUATION_OPTIONS: ValuationMethod[] = [
-    "WEIGHTED_AVG", "SIMPLE_AVG", "FIFO", "LAST_INWARD", "MONTHLY_AVG",
-];
+type ValuationMethod = CostMethodValue;
+const VALUATION_LABEL = COST_METHOD_LABELS;
+const VALUATION_OPTIONS = COST_METHODS;
 
 const ORG_DEFAULT = "__org_default__";
 

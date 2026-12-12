@@ -4,7 +4,7 @@ import { requireAuth } from "@/shared/lib/auth/permissions";
 import { parseRange } from "@/modules/accountancy/lib/period";
 import { toNumber } from "@/modules/accountancy/lib/balance";
 import { r2 } from "@/modules/bi/lib/marginEngine";
-import { valueStockBatch, VALUATION_METHODS, type ValuationMethod } from "@/modules/inventory/lib/valuation";
+import { valueStockBatch, VALUATION_METHODS, DEFAULT_VALUATION_METHOD, type ValuationMethod } from "@/modules/inventory/lib/valuation";
 import { loadLiveStockMap } from "@/modules/inventory/lib/liveStock";
 import { withApiError } from "@/shared/lib/api";
 import { FAST_MIN_TURNOVER } from "@/shared/lib/constants/inventory";
@@ -70,7 +70,7 @@ export const GET = withApiError("Failed to build the FSN analysis", async (req: 
 
     const method: ValuationMethod = VALUATION_METHODS.includes(orgDefaults?.valuationMethod as ValuationMethod)
         ? (orgDefaults?.valuationMethod as ValuationMethod)
-        : "WEIGHTED_AVG";
+        : DEFAULT_VALUATION_METHOD;
     const valuations = await valueStockBatch(
         products.map((p) => ({ id: p.id, stock: effectiveStock(p) })),
         method,

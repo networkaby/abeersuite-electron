@@ -5,16 +5,15 @@
 // column was removed in PR 3 of noble-boole; every method now derives cost
 // directly from the ledger and opening master fields.
 //
-// Methods: WEIGHTED_AVG | SIMPLE_AVG | FIFO | LAST_INWARD | MONTHLY_AVG.
-// `STD_COST` was dropped (dead weight); `LIFO` was dropped (banned for
-// Indian tax reporting).
+// Methods: FIFO | LAST_INWARD. `STD_COST` was dropped (dead weight); `LIFO`
+// (banned for Indian tax reporting); WEIGHTED_AVG / SIMPLE_AVG / MONTHLY_AVG
+// retired 2026-12-12 (owner).
 //
 // Fallback chain — shared by every method:
 //   method-empty → LAST_INWARD → openingRate → no-cost-basis (Needs Attention).
 
 import { prisma } from "@/shared/lib/prisma/prismaClient";
-import { valueStockBatch, type ValuationMethod } from "@/modules/inventory/lib/valuation";
-import { toNumber } from "@/modules/accountancy/lib/balance";
+import { valueStockBatch, DEFAULT_VALUATION_METHOD } from "@/modules/inventory/lib/valuation";
 import type { CostMethod } from "@/generated/prisma/client";
 
 export interface PricingProduct {
@@ -24,8 +23,7 @@ export interface PricingProduct {
 
 export type CostFallback =
     | "no-receipt-history"
-    | "no-cost-basis"
-    | "no-month-history";
+    | "no-cost-basis";
 
 export interface ResolvedCost {
     productId: number;
@@ -35,15 +33,6 @@ export interface ResolvedCost {
     fallback?: CostFallback;
 }
 
-// All CostMethod values are also ValuationMethod values (same names since PR 3).
-const COST_TO_VAL: Record<CostMethod, ValuationMethod> = {
-    WEIGHTED_AVG: "WEIGHTED_AVG",
-    SIMPLE_AVG:   "SIMPLE_AVG",
-    FIFO:         "FIFO",
-    LAST_INWARD:  "LAST_INWARD",
-    MONTHLY_AVG:  "MONTHLY_AVG",
-};
-
 export async function resolveCostBatch(
     products: PricingProduct[],
     method: CostMethod,
@@ -52,60 +41,10 @@ export async function resolveCostBatch(
     const out = new Map<number, ResolvedCost>();
     if (products.length === 0) return out;
 
-    if (method === "MONTHLY_AVG") {
-        const since = startOfCurrentMonth();
-        const rows = await db.invStockLedger.groupBy({
-            by:    ["productId"],
-            where: {
-                productId: { in: products.map((p) => p.id) },
-                date:      { gte: since },
-                inQty:     { gt: 0 },
-                universalVoucher: { status: "POSTED" },
-            },
-            _sum: { inQty: true, amount: true },
-        });
-        const byId = new Map(rows.map((r) => [r.productId, r]));
-
-        // Fallback to LAST_INWARD for products with no purchases this month.
-        const noMonthIds = products.filter((p) => {
-            const r = byId.get(p.id);
-            return r == null || r._sum.inQty == null || toNumber(r._sum.inQty) <= 0;
-        });
-        const fallbackVals = noMonthIds.length > 0
-            ? await valueStockBatch(noMonthIds, "LAST_INWARD", undefined, db)
-            : new Map();
-
-        for (const p of products) {
-            const r = byId.get(p.id);
-            const totalQty = r?._sum.inQty != null ? toNumber(r._sum.inQty) : 0;
-            const totalAmt = r?._sum.amount != null ? toNumber(r._sum.amount) : 0;
-            if (totalQty > 0) {
-                out.set(p.id, {
-                    productId: p.id,
-                    // amount on InvStockLedger is rupees; convert to paise.
-                    costPaise:  Math.round((totalAmt / totalQty) * 100),
-                    method,
-                });
-            } else {
-                const fb = fallbackVals.get(p.id);
-                const paise = fb && fb.unitCost > 0 ? Math.round(fb.unitCost * 100) : null;
-                out.set(p.id, {
-                    productId: p.id,
-                    costPaise:  paise,
-                    method,
-                    fallback:   paise != null ? "no-month-history" : "no-cost-basis",
-                });
-            }
-        }
-        return out;
-    }
-
-    // WEIGHTED_AVG / SIMPLE_AVG / FIFO / LAST_INWARD — delegate to the
-    // shared ledger walk; convert rupees → paise.
-    const valMethod = COST_TO_VAL[method];
+    // The shared ledger walk; convert rupees → paise.
     const vals = await valueStockBatch(
         products.map((p) => ({ id: p.id, stock: p.stock })),
-        valMethod,
+        method,
         undefined,
         db,
     );
@@ -135,7 +74,7 @@ export async function resolveEffectiveCostMap(productIds: number[]): Promise<Map
         prisma.orgDefaults.findUnique({ where: { id: 1 }, select: { valuationMethod: true } }),
         prisma.invProduct.findMany({ where: { id: { in: ids } }, select: { id: true, stock: true, costMethod: true } }),
     ]);
-    const orgMethod: CostMethod = orgDefaults?.valuationMethod ?? "WEIGHTED_AVG";
+    const orgMethod: CostMethod = orgDefaults?.valuationMethod ?? DEFAULT_VALUATION_METHOD;
     const byMethod = new Map<CostMethod, PricingProduct[]>();
     for (const p of products) {
         const m = p.costMethod ?? orgMethod;
@@ -163,9 +102,4 @@ export async function resolveCost(
             fallback:   "no-cost-basis",
         }
     );
-}
-
-function startOfCurrentMonth(): Date {
-    const d = new Date();
-    return new Date(d.getFullYear(), d.getMonth(), 1);
 }

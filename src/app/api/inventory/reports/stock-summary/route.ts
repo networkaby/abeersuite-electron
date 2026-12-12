@@ -4,6 +4,7 @@ import { requireAuth } from "@/shared/lib/auth/permissions";
 import {
     valueStockBatch,
     VALUATION_METHODS,
+    DEFAULT_VALUATION_METHOD,
     type ValuationMethod,
 } from "@/modules/inventory/lib/valuation";
 import { loadLiveStockMap } from "@/modules/inventory/lib/liveStock";
@@ -13,7 +14,7 @@ import { loadLiveStockMap } from "@/modules/inventory/lib/liveStock";
 // inventories don't 504.
 export const maxDuration = 60;
 
-// GET /api/inventory/reports/stock-summary?method=LAST_INWARD|WEIGHTED_AVG|SIMPLE_AVG|FIFO|MONTHLY_AVG&branchId=<id>
+// GET /api/inventory/reports/stock-summary?method=FIFO|LAST_INWARD&branchId=<id>
 //
 // Returns one row per active product with:
 //   - master fields (sku, name, stock, effectiveSalePricePaise, low-stock flag)
@@ -36,7 +37,7 @@ export async function GET(req: Request) {
         where:  { id: 1 },
         select: { valuationMethod: true },
     });
-    const orgDefault = (orgDefaults?.valuationMethod ?? "WEIGHTED_AVG") as ValuationMethod;
+    const orgDefault: ValuationMethod = orgDefaults?.valuationMethod ?? DEFAULT_VALUATION_METHOD;
     const method: ValuationMethod = methodParam && VALUATION_METHODS.includes(methodParam as ValuationMethod)
         ? (methodParam as ValuationMethod)
         : orgDefault;

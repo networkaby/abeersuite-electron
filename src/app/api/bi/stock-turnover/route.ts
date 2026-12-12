@@ -60,7 +60,7 @@ export const GET = withApiError("Failed to build the stock turnover report", asy
     const liveStock = await loadLiveStockMap(products, branchId);
     const effectiveStock = (p: typeof products[number]): number => liveStock.get(p.id) ?? 0;
 
-    const costMap = await loadBiUnitCostMap(products.map((p) => p.id), to, costMethod);
+    const costMap = await loadBiUnitCostMap(products.map((p) => p.id), to, costMethod, from);
 
     const rows = [];
     for (const p of products) {

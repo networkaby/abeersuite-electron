@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { hhMmSchema } from "./commonSchemas";
+import { COST_METHODS } from "@/shared/lib/constants/inventory";
 
 const TAXABILITY = ["TAXABLE", "EXEMPT", "NIL_RATED", "NON_GST"] as const;
-const VALUATION_METHOD = ["WEIGHTED_AVG", "SIMPLE_AVG", "FIFO", "LAST_INWARD", "MONTHLY_AVG"] as const;
 
 const trimToNullable = (maxLen: number) =>
     z
@@ -59,9 +59,9 @@ export const orgDefaultsUpdateSchema = z.object({
     defaultHsnCode:             trimToNullable(32).optional(),
     defaultTaxability:          z.enum(TAXABILITY).nullable().optional(),
     /// Default stock-valuation method — drives BS closing stock, stock-summary,
-    /// and pricing fallback when product.costMethod and strategy.costMethod
-    /// are both null. UI dropdowns initialise from this value.
-    valuationMethod:            z.enum(VALUATION_METHOD).optional(),
+    /// BI cost and the pricing fallback when product.costMethod is null. UI
+    /// dropdowns initialise from this value.
+    valuationMethod:            z.enum(COST_METHODS).optional(),
     defaultSaleCreditPeriod:     z.number().int().min(0).nullable().optional(),
     defaultPurchaseCreditPeriod: z.number().int().min(0).nullable().optional(),
     /// Fallback supplier lead time (days) for the reorder-point check when a

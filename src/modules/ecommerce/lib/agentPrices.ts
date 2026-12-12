@@ -73,7 +73,7 @@ export async function productPrices(q: z.infer<typeof pricesQuery>, origin: stri
         }),
         loadBarcodeBands(),
     ]);
-    const costs = q.withCost && rows.length ? await loadUnitCostMap(rows.map((r) => r.id), new Date(), "LAST_INWARD") : null;
+    const costs = q.withCost && rows.length ? await loadUnitCostMap(rows.map((r) => r.id), new Date()) : null;
     const rupees = (paise: number | null | undefined) => (paise == null ? null : paise / 100);
     if (q.sku?.length) rows.sort((a, b) => q.sku!.indexOf(a.sku.toUpperCase()) - q.sku!.indexOf(b.sku.toUpperCase()));
     const notFound = q.sku?.filter((s) => !rows.some((r) => r.sku.toUpperCase() === s)) ?? [];

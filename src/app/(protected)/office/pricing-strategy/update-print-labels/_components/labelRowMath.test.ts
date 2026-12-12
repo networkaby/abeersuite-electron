@@ -30,8 +30,11 @@ test("number boxes: blank -> null; range limits are inclusive", () => {
     assert.ok(inRange(5, null, null));
 });
 
-test("cost method code <-> enum, unknown -> weighted average", () => {
+test("cost method code <-> enum, unknown -> FIFO (the company default)", () => {
     assert.equal(codeFromEnum("FIFO"), "FO");
-    assert.equal(codeFromEnum(null), "WA");
+    assert.equal(codeFromEnum("LAST_INWARD"), "LI");
+    assert.equal(codeFromEnum(null), "FO");
+    assert.equal(codeFromEnum("WEIGHTED_AVG"), "FO"); // retired 2026-12-12
     assert.equal(enumFromCode("LI"), "LAST_INWARD");
+    assert.equal(enumFromCode("FO"), "FIFO");
 });

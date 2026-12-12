@@ -143,11 +143,10 @@ model OrgDefaults {
   defaultHsnCode    String?
   defaultTaxability Taxability?
 
-  // Stock valuation default — drives BS closing stock, stock-summary, and the
-  // pricing-strategy fallback when product.costMethod and strategy.costMethod
-  // are both null. UI dropdowns (BS, stock-summary, pricing-strategy items)
-  // initialise from this value and can preview other methods per-session.
-  valuationMethod CostMethod @default(WEIGHTED_AVG)
+  // Stock valuation default — drives BS closing stock, stock-summary, BI cost
+  // and the pricing fallback when product.costMethod is null. UI dropdowns (BS,
+  // stock-summary) initialise from this value and can preview the other method.
+  valuationMethod CostMethod @default(FIFO)
 
   // Voucher defaults
   defaultSaleCreditPeriod     Int?

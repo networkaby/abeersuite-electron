@@ -2,7 +2,7 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/shared/lib/auth/permissions";
 import { classifyProducts, type MovementClass } from "@/modules/inventory/lib/movementClass";
-import { valueStockBatch, VALUATION_METHODS, type ValuationMethod } from "@/modules/inventory/lib/valuation";
+import { valueStockBatch, VALUATION_METHODS, DEFAULT_VALUATION_METHOD, type ValuationMethod } from "@/modules/inventory/lib/valuation";
 import { loadLiveStockMap } from "@/modules/inventory/lib/liveStock";
 import { withApiError } from "@/shared/lib/api";
 import { round2 as r2 } from "@/shared/lib/format/moneyInr";
@@ -57,7 +57,7 @@ export const GET = withApiError("Failed to build the stock health report", async
 
     const method: ValuationMethod = VALUATION_METHODS.includes(orgDefaults?.valuationMethod as ValuationMethod)
         ? (orgDefaults?.valuationMethod as ValuationMethod)
-        : "WEIGHTED_AVG";
+        : DEFAULT_VALUATION_METHOD;
     const valuations = await valueStockBatch(
         products.map((p) => ({ id: p.id, stock: effectiveStock(p) })),
         method,

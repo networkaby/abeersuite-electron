@@ -20,6 +20,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { COST_METHODS, COST_METHOD_LABELS } from "@/shared/lib/constants/inventory";
 import {
     DEFAULT_ESTIMATE_DISCOUNT_VISIBILITY,
     ESTIMATE_DISCOUNT_LABELS,
@@ -87,13 +88,7 @@ const TAXABILITY_OPTIONS = [
     { value: "NON_GST", label: "Non-GST" },
 ];
 
-const VALUATION_OPTIONS = [
-    { value: "WEIGHTED_AVG", label: "Weighted Average" },
-    { value: "SIMPLE_AVG",   label: "Simple Average" },
-    { value: "FIFO",         label: "FIFO" },
-    { value: "LAST_INWARD",  label: "Last Inward" },
-    { value: "MONTHLY_AVG",  label: "Monthly Average" },
-];
+const VALUATION_OPTIONS = COST_METHODS.map((value) => ({ value, label: COST_METHOD_LABELS[value] }));
 
 const NONE = "__none__";
 

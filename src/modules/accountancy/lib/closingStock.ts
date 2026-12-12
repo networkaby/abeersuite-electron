@@ -8,7 +8,7 @@
 
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import {
-    valueStockOrgTotal, valueStockOrgTotalAsOf, type ValuationMethod,
+    valueStockOrgTotal, valueStockOrgTotalAsOf, DEFAULT_VALUATION_METHOD, type ValuationMethod,
 } from "@/modules/inventory/lib/valuation";
 
 export type ClosingStockResult = {
@@ -42,5 +42,5 @@ async function loadOrgDefaultValuationMethod(): Promise<ValuationMethod> {
         where:  { id: 1 },
         select: { valuationMethod: true },
     });
-    return (row?.valuationMethod ?? "WEIGHTED_AVG") as ValuationMethod;
+    return row?.valuationMethod ?? DEFAULT_VALUATION_METHOD;
 }

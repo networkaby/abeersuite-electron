@@ -14,6 +14,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import { resolveCostBatch } from "@/modules/pricing-strategy/lib/resolveCost";
+import { DEFAULT_VALUATION_METHOD } from "@/modules/inventory/lib/valuation";
 import { resolveProductTaxBatch } from "@/modules/inventory/lib/gstResolver";
 import { loadStrategyPoints, additiveMarginPct, additivePriceWithSurcharge, marginForPrice } from "@/modules/pricing-strategy/lib/additiveMargin";
 import { getAdditionalCostByMethod } from "@/modules/pricing-strategy/lib/costPool";
@@ -67,7 +68,7 @@ export async function recomputePricesForProducts(
 
     if (products.length === 0) return result;
 
-    const orgDefault = orgDefaults?.valuationMethod ?? "WEIGHTED_AVG";
+    const orgDefault = orgDefaults?.valuationMethod ?? DEFAULT_VALUATION_METHOD;
 
     // Effective cost method: product override else org default. (No strategy tier
     // anymore — PricingStrategy was dropped.)

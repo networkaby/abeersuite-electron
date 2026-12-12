@@ -239,27 +239,23 @@ enum Taxability {
 
 // Cost-basis method used by the pricing-strategy resolver and the BS valuation
 // dropdown. Selected per InvProduct (override) or org-wide via
-// OrgDefaults.valuationMethod. Each method derives the unit cost in paise as:
-//   WEIGHTED_AVG  → Σ(qty × rate) / Σ(qty) over every inward lot
-//                   (opening lot + all POSTED inward ledger rows). Default.
-//   SIMPLE_AVG    → Σ(rate) / N — plain arithmetic mean, qty doesn't weight.
-//                   Use when batch size shouldn't influence the cost basis.
-//   FIFO          → walk lots newest-first against current on-hand qty.
-//   LAST_INWARD   → most recent inward lot's rate (any inward type:
-//                   PURCHASE / GRN / SALE_RETURN / MJ-PRODUCE / PHYSICAL_STOCK).
-//   MONTHLY_AVG   → weighted avg restricted to the current calendar month;
-//                   fallback to LAST_INWARD when no purchases this month.
+// OrgDefaults.valuationMethod. Each method derives the unit cost as:
+//   FIFO          → oldest stock is sold first, so the pieces on hand are
+//                   valued at the newest purchases, walking back. Stock at 0 or
+//                   below → the last inward rate. Default.
+//   LAST_INWARD   → most recent inward lot's rate.
+// A sale return is NOT a cost lot for either (it came back at the selling
+// rate) — loadInwardLots skips it.
 // Cascading fallback for every method when there's no usable history:
 //   method-empty → LAST_INWARD → openingRate → no-cost-basis (Needs Attention).
 //
 // Renamed from LAST_PURCHASE_COST → LAST_INWARD in PR 3 of noble-boole.
 // STD_COST + LIFO dropped (STD was dead weight; LIFO banned for Indian tax).
+// WEIGHTED_AVG, SIMPLE_AVG + MONTHLY_AVG retired 2026-12-12 (owner) — FIFO and
+// LAST_INWARD only; migration 20261213000000_cost_method_fifo_li.
 enum CostMethod {
-  WEIGHTED_AVG
-  SIMPLE_AVG
   FIFO
   LAST_INWARD
-  MONTHLY_AVG
 }
 
 // PricingScope removed 2026-05-26 — PricingStrategy now uses multi-condition

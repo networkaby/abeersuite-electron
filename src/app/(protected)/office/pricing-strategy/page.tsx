@@ -19,9 +19,8 @@ export default function PricingStrategyOverviewPage() {
                     <code>price = cost × (1 + margin/100)</code>.
                 </p>
                 <p>
-                    Each <strong>InvProduct</strong> picks a cost-basis method — Weighted Average
-                    (default), FIFO, Simple Average, Monthly Average, or Last Inward — or inherits
-                    the org default. A product&apos;s <strong>sale-price source</strong>
+                    Each <strong>InvProduct</strong> picks a cost-basis method — FIFO (default) or
+                    Last Inward — or inherits the org default. A product&apos;s <strong>sale-price source</strong>
                     (Strategy / Computed / Saved) decides which price materializes into the live{" "}
                     <code>effectiveSalePricePaise</code> that POS and the shop charge.
                 </p>
