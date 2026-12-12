@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { GlAccountCombobox, type GlAccount } from "@/modules/accountancy/components/GlAccountCombobox";
 import { extractApiError } from "@/shared/lib/api";
+import { parseDigitsInput } from "@/shared/lib/format";
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
 import { useValueChange } from "@/shared/hooks/useValueChange";
 
@@ -32,6 +33,7 @@ type ServiceRow = {
     name: string;
     accountId: number;
     gstRateId: number | null;
+    sacCode: string | null;
     defaultPricePaise: number | null;
     sortOrder: number;
     isActive: boolean;
@@ -40,6 +42,8 @@ type ServiceRow = {
 };
 
 const NO_TAX = "none"; // Select sentinel — SelectItem can't carry an empty value
+/** Service · ledger · GST · SAC · price · active · delete — header, rows and the add row. */
+const COLS = "grid-cols-[1.2fr_1.4fr_150px_100px_120px_70px_40px]";
 
 export function PosServicesManager() {
     const [rows, setRows] = useState<ServiceRow[]>([]);
@@ -53,6 +57,7 @@ export function PosServicesManager() {
     const [draftAccountId, setDraftAccountId] = useState<number | null>(null);
     const [draftGstRateId, setDraftGstRateId] = useState<number | null>(null);
     const [draftPriceStr, setDraftPriceStr] = useState("");
+    const [draftSac, setDraftSac] = useState("");
 
     // Default the draft's tax to the 18% rate once the rates load.
     const default18 = useMemo(
@@ -94,6 +99,7 @@ export function PosServicesManager() {
                 name,
                 accountId: draftAccountId,
                 gstRateId: draftGstRateId,
+                sacCode: draftSac || null,
                 defaultPricePaise: Number.isFinite(price) && price > 0 ? Math.round(price * 100) : null,
             });
             setRows((p) => [...p, data]);
@@ -101,6 +107,7 @@ export function PosServicesManager() {
             setDraftAccountId(null);
             setDraftGstRateId(default18?.id ?? null);
             setDraftPriceStr("");
+            setDraftSac("");
             toast.success(`Service "${data.name}" added`);
         } catch (e) {
             toast.error(extractApiError(e, "Could not add the service"));
@@ -134,10 +141,11 @@ export function PosServicesManager() {
         <div className="space-y-4">
             {/* Existing services */}
             <div className="rounded-lg border border-border">
-                <div className="grid grid-cols-[1.2fr_1.4fr_150px_120px_70px_40px] items-center gap-2 border-b border-border bg-muted/50 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div className={`grid ${COLS} items-center gap-2 border-b border-border bg-muted/50 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground`}>
                     <span>Service</span>
                     <span>Income ledger</span>
                     <span>GST</span>
+                    <span title="The service's HSN — groups it in the HSN Summary report">SAC code</span>
                     <span>Default price ₹</span>
                     <span>Active</span>
                     <span />
@@ -146,7 +154,7 @@ export function PosServicesManager() {
                     <p className="px-3 py-4 text-sm text-muted-foreground">No services yet — add the first one below.</p>
                 )}
                 {rows.map((row) => (
-                    <div key={row.id} className="grid grid-cols-[1.2fr_1.4fr_150px_120px_70px_40px] items-center gap-2 border-b border-border px-3 py-2 last:border-b-0">
+                    <div key={row.id} className={`grid ${COLS} items-center gap-2 border-b border-border px-3 py-2 last:border-b-0`}>
                         <Input
                             defaultValue={row.name}
                             onBlur={(e) => {
@@ -175,6 +183,21 @@ export function PosServicesManager() {
                                 ))}
                             </SelectContent>
                         </Select>
+                        {/* Uncontrolled: digits only as typed, saved on blur. */}
+                        <Input
+                            type="text"
+                            inputMode="numeric"
+                            defaultValue={row.sacCode ?? ""}
+                            placeholder="e.g. 9987"
+                            maxLength={8}
+                            onChange={(e) => { e.target.value = parseDigitsInput(e.target.value); }}
+                            onBlur={(e) => {
+                                const v = e.target.value.trim() || null;
+                                if (v !== row.sacCode) void patchService(row.id, { sacCode: v });
+                            }}
+                            className="h-8 text-sm"
+                            aria-label="SAC code"
+                        />
                         <Input
                             defaultValue={row.defaultPricePaise != null ? (row.defaultPricePaise / 100).toFixed(2) : ""}
                             placeholder="cashier types"
@@ -200,7 +223,7 @@ export function PosServicesManager() {
             {/* Add row */}
             <div className="rounded-lg border border-dashed border-border p-3">
                 <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Add service</p>
-                <div className="grid grid-cols-[1.2fr_1.4fr_150px_120px_auto] items-center gap-2">
+                <div className="grid grid-cols-[1.2fr_1.4fr_150px_100px_120px_auto] items-center gap-2">
                     <Input
                         value={draftName}
                         onChange={(e) => setDraftName(e.target.value)}
@@ -227,6 +250,15 @@ export function PosServicesManager() {
                             ))}
                         </SelectContent>
                     </Select>
+                    <Input
+                        type="text"
+                        inputMode="numeric"
+                        value={draftSac}
+                        onChange={(e) => setDraftSac(parseDigitsInput(e.target.value).slice(0, 8))}
+                        placeholder="SAC (e.g. 9987)"
+                        className="h-8 text-sm"
+                        aria-label="SAC code"
+                    />
                     <NumericInput
                         mode="decimal"
                         min={0}
@@ -242,6 +274,7 @@ export function PosServicesManager() {
                 <p className="mt-2 text-xs text-muted-foreground">
                     Price is tax-inclusive (what the customer pays). GST defaults to 18% — change it per service if needed.
                     The same ledger is credited when you sell the service and debited when you buy it, so it shows the net.
+                    The SAC code groups the service in the HSN Summary report.
                 </p>
             </div>
         </div>

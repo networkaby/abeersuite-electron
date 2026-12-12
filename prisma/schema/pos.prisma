@@ -191,6 +191,9 @@ model PosService {
   // GST rate applied on the service. Null = untaxed service.
   gstRateId         Int?
   gstRate           GstRate? @relation("PosServiceGst", fields: [gstRateId], references: [id], onDelete: SetNull)
+  // SAC code (the HSN of a service, e.g. 9987 for installation/repair) — groups
+  // the service in the HSN Summary report. Null = "(no SAC)" there.
+  sacCode           String?
   // Optional default TAX-INCLUSIVE price (paise) pre-filled on the cart line;
   // the cashier can always overtype it. Null = cashier types the price.
   defaultPricePaise Int?

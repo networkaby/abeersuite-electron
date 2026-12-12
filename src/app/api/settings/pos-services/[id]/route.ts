@@ -14,6 +14,9 @@ const updateSchema = z.object({
     accountId:         z.number().int().positive().optional(),
     gstRateId:         z.number().int().positive().nullable().optional(),
     defaultPricePaise: z.number().int().nonnegative().nullable().optional(),
+    // SAC code — 4 to 8 digits (services are 99xxxx); blank clears it.
+    sacCode:           z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v),
+                           z.string().trim().regex(/^\d{4,8}$/, "SAC code is 4 to 8 digits").nullable().optional()),
     sortOrder:         z.number().int().optional(),
     isActive:          z.boolean().optional(),
 });

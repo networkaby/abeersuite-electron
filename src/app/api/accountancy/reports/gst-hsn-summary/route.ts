@@ -1,12 +1,22 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/shared/lib/auth/permissions";
-import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { parseRange } from "@/modules/accountancy/lib/period";
 import { handleApiError } from "@/shared/lib/api";
+import { gstReportRows } from "@/modules/accountancy/lib/gstReportRows";
 
 // GET /api/accountancy/reports/gst-hsn-summary?from=YYYY-MM-DD&to=YYYY-MM-DD&direction=OUTWARD|INWARD
-// HSN-wise rollup of posted inventory voucher lines. Lines whose product has
-// no HSN code fall into a "(no HSN)" bucket so the user notices the gap.
+// HSN-wise rollup of the same rows the GST Summary reads (gstReportRows):
+// items by their product's HSN, services by their SAC, then one bucket each
+// for Shipping and Other charges (they carry no code). Returns are netted.
+// Items with no HSN fall into "(no HSN)", services with no SAC into
+// "(no SAC)", so the gap shows.
+const NO_HSN = "(no HSN)";
+const NO_SAC = "(no SAC)";
+const SHIPPING = "Shipping";
+const OTHER = "Other charges";
+/** Buckets that are not a real code — listed after the codes. */
+const UNCODED = [NO_HSN, NO_SAC, SHIPPING, OTHER];
+
 export async function GET(req: Request) {
     const { response } = await requireAuth();
     if (response) return response;
@@ -18,24 +28,7 @@ export async function GET(req: Request) {
     const invType = direction === "OUTWARD" ? "SALE" : "PURCHASE";
 
     try {
-        const lines = await prisma.voucherInventoryLine.findMany({
-            where: {
-                // Phase 5 5C: goods lines hang off the spine (type/status/date on it).
-                universalVoucher: {
-                    type:      invType,
-                    status:    "POSTED",
-                    date:      { gte: from, lte: to },
-                },
-            },
-            select: {
-                quantity:  true,
-                taxRate:   true,
-                taxAmount: true,
-                amount:    true,
-                universalVoucherId: true,
-                product:   { select: { hsnCode: true, name: true } },
-            },
-        });
+        const rows = await gstReportRows(direction, from, to);
 
         type Bucket = {
             hsn:          string;
@@ -49,13 +42,15 @@ export async function GET(req: Request) {
         };
         const map = new Map<string, Bucket>();
 
-        for (const l of lines) {
-            const hsn  = l.product.hsnCode?.trim() || "(no HSN)";
-            const rate = Number(l.taxRate ?? 0);
-            const key  = `${hsn}|${rate.toFixed(2)}`;
+        for (const r of rows) {
+            const hsn = r.kind === "ITEM" ? (r.hsn || NO_HSN)
+                : r.kind === "SERVICE" ? (r.hsn || NO_SAC)
+                : r.kind === "SHIPPING" ? SHIPPING
+                : OTHER;
+            const key = `${hsn}|${r.rate.toFixed(2)}`;
             if (!map.has(key)) {
                 map.set(key, {
-                    hsn, taxRate: rate,
+                    hsn, taxRate: r.rate,
                     taxableValue: 0, taxAmount: 0, grossValue: 0,
                     quantity: 0,
                     sampleNames: new Set(),
@@ -63,13 +58,12 @@ export async function GET(req: Request) {
                 });
             }
             const b = map.get(key)!;
-            const taxable = Number(l.amount) - Number(l.taxAmount);
-            b.taxableValue += taxable;
-            b.taxAmount    += Number(l.taxAmount);
-            b.grossValue   += Number(l.amount);
-            b.quantity     += Number(l.quantity);
-            b.invoices.add(l.universalVoucherId);
-            if (b.sampleNames.size < 3 && l.product.name) b.sampleNames.add(l.product.name);
+            b.taxableValue += r.taxable;
+            b.taxAmount    += r.tax;
+            b.grossValue   += r.taxable + r.tax;
+            b.quantity     += r.quantity;
+            if (!r.isReturn) b.invoices.add(r.voucherId);
+            if (b.sampleNames.size < 3 && r.name) b.sampleNames.add(r.name);
         }
 
         const buckets = Array.from(map.values())
@@ -84,9 +78,9 @@ export async function GET(req: Request) {
                 invoiceCount: b.invoices.size,
             }))
             .sort((a, b) => {
-                if (a.hsn === "(no HSN)") return 1;
-                if (b.hsn === "(no HSN)") return -1;
-                return a.hsn.localeCompare(b.hsn) || a.taxRate - b.taxRate;
+                // Real codes (-1) first, then the uncoded buckets in UNCODED order.
+                return UNCODED.indexOf(a.hsn) - UNCODED.indexOf(b.hsn)
+                    || a.hsn.localeCompare(b.hsn) || a.taxRate - b.taxRate;
             });
 
         const totals = buckets.reduce(
@@ -100,7 +94,7 @@ export async function GET(req: Request) {
         );
 
         const noHsnCount = buckets
-            .filter((b) => b.hsn === "(no HSN)")
+            .filter((b) => b.hsn === NO_HSN)
             .reduce((s, b) => s + b.invoiceCount, 0);
 
         return NextResponse.json({

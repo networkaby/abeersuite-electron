@@ -126,7 +126,7 @@ export default function HsnSummaryPage() {
                                         </td>
                                     </tr>
                                 ) : data.buckets.map((b, i) => (
-                                    <tr key={i} className={`border-b last:border-0 hover:bg-muted/40 ${b.hsn === "(no HSN)" ? "bg-amber-50/40 dark:bg-amber-900/10" : ""}`}>
+                                    <tr key={i} className={`border-b last:border-0 hover:bg-muted/40 ${b.hsn === "(no HSN)" || b.hsn === "(no SAC)" ? "bg-amber-50/40 dark:bg-amber-900/10" : ""}`}>
                                         <td className="px-3 py-2.5 font-mono">{b.hsn}</td>
                                         <td className="px-3 py-2.5 text-muted-foreground text-xs truncate max-w-xs">
                                             {b.sampleNames.join(", ")}

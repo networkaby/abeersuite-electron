@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/shared/lib/auth/permissions";
-import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { parseRange } from "@/modules/accountancy/lib/period";
 import { handleApiError } from "@/shared/lib/api";
+import { gstReportRows } from "@/modules/accountancy/lib/gstReportRows";
 
 // GET /api/accountancy/reports/gst-summary?from=YYYY-MM-DD&to=YYYY-MM-DD&direction=OUTWARD|INWARD
-//   OUTWARD = SALE  (output tax, what you collected from customers)
-//   INWARD  = PURCHASE (input tax, your ITC)
+//   OUTWARD = Sale + POS + Online invoice − Sale returns   (output tax)
+//   INWARD  = Purchase − Purchase returns                   (input tax, your ITC)
 //
-// Aggregates inventory-voucher lines by tax rate. Once GSTIN/HSN fields are
-// added to InvProduct + Customer/Company we can break this down further by
-// HSN and party type — for now rate-wise is the daily-useful summary.
+// Rate-wise. Items, services, GST-bearing charge rows and the GST inside
+// shipping all count (gstReportRows — shared with HSN Summary), so the tax
+// total matches the CGST/SGST/IGST ledgers. The GST Liability page reads this.
 export async function GET(req: Request) {
     const { response } = await requireAuth();
     if (response) return response;
@@ -22,47 +22,27 @@ export async function GET(req: Request) {
     const invType = direction === "OUTWARD" ? "SALE" : "PURCHASE";
 
     try {
-        const lines = await prisma.voucherInventoryLine.findMany({
-            where: {
-                // Phase 5 5C: goods lines hang off the spine.
-                universalVoucher: {
-                    type:      invType,
-                    status:    "POSTED",
-                    date:      { gte: from, lte: to },
-                },
-            },
-            select: {
-                taxRate:   true,
-                taxAmount: true,
-                amount:    true,
-                quantity:  true,
-                rate:      true,
-                discountAmt: true,
-                universalVoucherId: true,
-            },
-        });
+        const rows = await gstReportRows(direction, from, to);
 
         // Bucket by tax rate
         type Bucket = {
             rate:         number;
-            taxableValue: number;   // (qty × rate) − discount, before tax
+            taxableValue: number;   // before tax, returns netted
             taxAmount:    number;
             grossValue:   number;   // taxable + tax
             invoices:     Set<number>;
         };
         const map = new Map<number, Bucket>();
-        for (const l of lines) {
-            const rate    = Number(l.taxRate ?? 0);
-            const taxable = Number(l.amount) - Number(l.taxAmount); // amount is taxable+tax in this schema
-            const tax     = Number(l.taxAmount);
-            if (!map.has(rate)) {
-                map.set(rate, { rate, taxableValue: 0, taxAmount: 0, grossValue: 0, invoices: new Set() });
+        for (const r of rows) {
+            if (!map.has(r.rate)) {
+                map.set(r.rate, { rate: r.rate, taxableValue: 0, taxAmount: 0, grossValue: 0, invoices: new Set() });
             }
-            const b = map.get(rate)!;
-            b.taxableValue += taxable;
-            b.taxAmount    += tax;
-            b.grossValue   += Number(l.amount);
-            b.invoices.add(l.universalVoucherId);
+            const b = map.get(r.rate)!;
+            b.taxableValue += r.taxable;
+            b.taxAmount    += r.tax;
+            b.grossValue   += r.taxable + r.tax;
+            // Invoices = the bills in this rate; a return is not one.
+            if (!r.isReturn) b.invoices.add(r.voucherId);
         }
 
         const buckets = Array.from(map.values())
@@ -80,16 +60,18 @@ export async function GET(req: Request) {
                 taxableValue: s.taxableValue + b.taxableValue,
                 taxAmount:    s.taxAmount    + b.taxAmount,
                 grossValue:   s.grossValue   + b.grossValue,
-                invoiceCount: s.invoiceCount + b.invoiceCount,
             }),
-            { taxableValue: 0, taxAmount: 0, grossValue: 0, invoiceCount: 0 },
+            { taxableValue: 0, taxAmount: 0, grossValue: 0 },
         );
+        // Distinct bills — one carrying two rates is still one invoice (the old
+        // sum of per-rate counts counted it twice).
+        const invoiceCount = new Set(rows.filter((r) => !r.isReturn).map((r) => r.voucherId)).size;
 
         return NextResponse.json({
             from: from.toISOString(),
             to:   to.toISOString(),
             direction, invType,
-            buckets, totals,
+            buckets, totals: { ...totals, invoiceCount },
         });
     } catch (e) {
         return handleApiError(e, "Failed to compute GST summary");

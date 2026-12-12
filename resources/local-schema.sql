@@ -5133,6 +5133,7 @@ CREATE TABLE IF NOT EXISTS "pos_services" (
     "name" TEXT NOT NULL,
     "accountId" INTEGER NOT NULL,
     "gstRateId" INTEGER,
+    "sacCode" TEXT,
     "defaultPricePaise" INTEGER,
     "sortOrder" INTEGER NOT NULL DEFAULT 0,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
@@ -5146,6 +5147,8 @@ ALTER TABLE "pos_services" ADD COLUMN IF NOT EXISTS "name" TEXT NOT NULL;
 ALTER TABLE "pos_services" ADD COLUMN IF NOT EXISTS "accountId" INTEGER NOT NULL;
 ALTER TABLE "pos_services" ADD COLUMN IF NOT EXISTS "gstRateId" INTEGER;
 ALTER TABLE "pos_services" ALTER COLUMN "gstRateId" DROP NOT NULL;
+ALTER TABLE "pos_services" ADD COLUMN IF NOT EXISTS "sacCode" TEXT;
+ALTER TABLE "pos_services" ALTER COLUMN "sacCode" DROP NOT NULL;
 ALTER TABLE "pos_services" ADD COLUMN IF NOT EXISTS "defaultPricePaise" INTEGER;
 ALTER TABLE "pos_services" ALTER COLUMN "defaultPricePaise" DROP NOT NULL;
 ALTER TABLE "pos_services" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
