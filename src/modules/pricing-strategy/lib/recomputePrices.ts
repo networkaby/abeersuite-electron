@@ -16,7 +16,7 @@ import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import { resolveCostBatch } from "@/modules/pricing-strategy/lib/resolveCost";
 import { resolveProductTaxBatch } from "@/modules/inventory/lib/gstResolver";
 import { loadStrategyPoints, additiveMarginPct, additivePriceWithSurcharge, marginForPrice } from "@/modules/pricing-strategy/lib/additiveMargin";
-import { getCurrentAdditionalCostByProduct } from "@/modules/pricing-strategy/lib/costPool";
+import { getAdditionalCostByMethod } from "@/modules/pricing-strategy/lib/costPool";
 import { saveAutoBarcodes } from "@/modules/pricing-strategy/lib/barcodeStore";
 
 export interface RecomputeResult {
@@ -100,7 +100,7 @@ export async function recomputePricesForProducts(
     // is the number that screen shows.
     const [taxResult, additionalById] = await Promise.all([
         resolveProductTaxBatch({ productIds: products.map((p) => p.id), client: db }),
-        getCurrentAdditionalCostByProduct(products.map((p) => p.id), undefined, db),
+        getAdditionalCostByMethod(products.map((p) => ({ id: p.id, stock: p.stock, method: effectiveMethodOf(p) })), undefined, db),
     ]);
     const taxByProduct = taxResult.products;
 

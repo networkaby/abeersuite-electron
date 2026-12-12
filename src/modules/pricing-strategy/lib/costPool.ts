@@ -11,13 +11,20 @@
 //   DISMISSAL  → written off as office expense (leaves the waiting list).
 // Per entry: remaining = lineAmount − Σ(draws.amountPaise). Waiting = remaining > 0.
 //
-// DERIVE RULE for a product's current additional cost = the MOST RECENT
-// ALLOCATION draw's `perUnitPaise` (mirrors LAST_INWARD). To switch to
-// SUM / AVG / date-windowed, edit ONLY `getCurrentAdditionalCostByProduct`.
+// DERIVE RULE for a product's additional cost per unit: each purchase carries
+// only the shipping allocated to it (₹0 when none), and the product's own cost
+// method averages it over the same lots as the purchase rate — see
+// `getAdditionalCostByMethod`. Change the rule there only.
 
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { subtreeIds } from "@/shared/lib/tree";
 import { toNumber } from "@/modules/accountancy/lib/balance";
+import {
+    loadInwardLots,
+    unitCostFromLots,
+    type InwardLot,
+    type ValuationMethod,
+} from "@/modules/inventory/lib/valuation";
 
 /** Decimal rupees → integer paise. Matches resolveCost.ts's boundary convention. */
 function rupeesToPaise(d: unknown): number {
@@ -192,56 +199,86 @@ export async function getEntryRemainingPaise(glLineId: number): Promise<number |
 }
 
 /**
- * Current per-product additional cost (GST-EXCLUSIVE paise).
+ * Per-product additional cost (shipping / courier per unit, GST-EXCLUSIVE paise)
+ * worked out by the product's OWN cost method, purchase by purchase.
  *
- * DERIVE RULE = the SUM of every ALLOCATION tied to the product's LATEST inward.
- * One inward (purchase/GRN) can be allocated many times — a single shipment's
- * freight often arrives in legs (vendor-to-airport on the bill, air cargo paid
- * separately, local carrier paid again). All legs of the SAME inward add up. A
- * *newer* purchase replaces an older one (latest inward wins) — older freight
- * doesn't keep stacking.
+ * Each inward lot carries only the shipping allocated to THAT purchase on the
+ * Costing page (all legs of one shipment add up — bill freight, a separate
+ * courier payment, a local carrier). A purchase with nothing allocated carries
+ * ₹0 (free shipping, or not allocated yet). Then the same method that turns
+ * the lots' purchase rates into the cost turns the lots' shipping into the
+ * shipping per unit — so rate and shipping always come from the same purchases:
+ *   LAST_INWARD → the last purchase's own shipping (₹0 if it had none)
+ *   WEIGHTED_AVG / SIMPLE_AVG / FIFO → averaged over the same lots, same way
+ *   MONTHLY_AVG → this calendar month's purchases (as resolveCost does), else
+ *                 the last purchase's.
  *
- * "Latest inward" is keyed by `sourceUniversalVoucherId` (the spine; falling back
- * to the row's `date` for ad-hoc rows with no source voucher); the batch with the
- * most-recent `date` is summed.
- * Products with no allocation are absent from the map (treat as 0 at the call site).
+ * Owner 2026-12-12: the old rule ("latest purchase that HAS an allocation")
+ * put the 24 Nov ₹5 courier on paper bought 28 Nov with free shipping.
+ * Allocations with no source voucher (ad-hoc rows) attach to the product's
+ * latest lot on or before their date. Products with no allocation at all are
+ * absent from the map (treat as 0 at the call site).
  */
-export async function getCurrentAdditionalCostByProduct(
-    productIds: number[],
-    /** Only allocations dated ≤ asOf (BI reports for a past period). Omit = now. */
+export async function getAdditionalCostByMethod(
+    products: { id: number; stock: number | null; method: ValuationMethod }[],
+    /** Only lots and allocations dated ≤ asOf (BI reports for a past period). Omit = now. */
     asOf?: Date,
     db: typeof prisma = prisma,
 ): Promise<Map<number, number>> {
     const out = new Map<number, number>();
-    if (productIds.length === 0) return out;
-    const rows = await db.additionalCostAllocation.findMany({
+    if (products.length === 0) return out;
+    const ids = products.map((p) => p.id);
+    const allocs = await db.additionalCostAllocation.findMany({
         where: {
             kind: "ALLOCATION",
-            productId: { in: productIds },
+            productId: { in: ids },
             perUnitPaise: { not: null },
             ...(asOf ? { date: { lte: asOf } } : {}),
         },
         select: { productId: true, perUnitPaise: true, sourceUniversalVoucherId: true, date: true },
-        orderBy: [{ productId: "asc" }, { date: "desc" }, { createdAt: "desc" }, { id: "desc" }],
     });
+    if (allocs.length === 0) return out;
 
-    // Identity of the inward "batch" a row belongs to (legs of one shipment share it).
-    const batchKey = (r: { sourceUniversalVoucherId: number | null; date: Date }): string =>
-        r.sourceUniversalVoucherId != null ? `v${r.sourceUniversalVoucherId}` : `d${r.date.toISOString().slice(0, 10)}`;
+    const withAlloc = new Set(allocs.map((a) => a.productId));
+    const lotsByProduct = await loadInwardLots(ids.filter((id) => withAlloc.has(id)), asOf, db);
 
-    const byProduct = new Map<number, typeof rows>();
-    for (const r of rows) {
-        if (r.productId == null) continue;
-        const arr = byProduct.get(r.productId);
-        if (arr) arr.push(r); else byProduct.set(r.productId, [r]);
-    }
-    for (const [pid, prows] of byProduct) {
-        const latestKey = batchKey(prows[0]); // prows[0] = most-recent inward (date desc)
-        let sum = 0;
-        for (const r of prows) {
-            if (batchKey(r) === latestKey) sum += r.perUnitPaise ?? 0; // sum all legs of that inward
+    // Shipping paise per unit per lot, keyed by the lot's voucher (one purchase
+    // can hold the product on two lines — both lines carry the same per-unit).
+    const lotKey = (l: InwardLot): string => (l.voucherId != null ? `v${l.voucherId}` : `l${l.id}`);
+    const shipByProduct = new Map<number, Map<string, number>>();
+    for (const a of allocs) {
+        if (a.productId == null) continue;
+        const lots = lotsByProduct.get(a.productId) ?? [];
+        let key: string | null = a.sourceUniversalVoucherId != null ? `v${a.sourceUniversalVoucherId}` : null;
+        if (key == null) {
+            const onOrBefore = lots.filter((l) => l.date <= a.date);
+            const lot = onOrBefore[onOrBefore.length - 1] ?? lots[0];
+            if (!lot) continue;
+            key = lotKey(lot);
         }
-        out.set(pid, sum);
+        const m = shipByProduct.get(a.productId) ?? new Map<string, number>();
+        m.set(key, (m.get(key) ?? 0) + (a.perUnitPaise ?? 0));
+        shipByProduct.set(a.productId, m);
+    }
+
+    const month = asOf ?? new Date();
+    for (const p of products) {
+        const ship = shipByProduct.get(p.id);
+        const lots = lotsByProduct.get(p.id);
+        if (!ship || !lots || lots.length === 0) continue;
+        // Same lots, but `rate` = this lot's shipping per unit.
+        const shipLots = lots.map((l) => ({ ...l, rate: ship.get(lotKey(l)) ?? 0 }));
+        let paise: number;
+        if (p.method === "MONTHLY_AVG") {
+            const inMonth = shipLots.filter((l) =>
+                l.voucherId != null && l.date.getFullYear() === month.getFullYear() && l.date.getMonth() === month.getMonth());
+            paise = inMonth.length > 0
+                ? unitCostFromLots("WEIGHTED_AVG", p.stock, inMonth)
+                : unitCostFromLots("LAST_INWARD", p.stock, shipLots);
+        } else {
+            paise = unitCostFromLots(p.method, p.stock, shipLots);
+        }
+        out.set(p.id, Math.round(paise));
     }
     return out;
 }

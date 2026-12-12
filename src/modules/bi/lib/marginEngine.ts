@@ -15,7 +15,7 @@ import {
     type CostFallback,
     type CostMethod,
 } from "@/modules/inventory/lib/costBasis";
-import { getCurrentAdditionalCostByProduct } from "@/modules/pricing-strategy/lib/costPool";
+import { getAdditionalCostByMethod } from "@/modules/pricing-strategy/lib/costPool";
 
 export interface BiUnitCost {
     /** Purchase rate + extra cost — what every BI report costs a unit at. */
@@ -29,8 +29,10 @@ export interface BiUnitCost {
 
 /**
  * BI cost per unit = derived purchase cost + the Pricing Strategy additional
- * cost allocated to the product (same derive rule as pricing: all legs of the
- * latest inward ≤ asOf). Owner 2026-11-14: every BI report includes it.
+ * cost allocated to the product (same derive rule as pricing: each purchase's own
+ * shipping, averaged by the report's cost method over the lots ≤ asOf — so the
+ * extra cost comes from the same purchases as the base cost). Owner 2026-11-14:
+ * every BI report includes it.
  */
 export async function loadBiUnitCostMap(
     productIds: number[],
@@ -39,7 +41,7 @@ export async function loadBiUnitCostMap(
 ): Promise<Map<number, BiUnitCost>> {
     const [base, extra] = await Promise.all([
         loadUnitCostMap(productIds, asOf, method),
-        getCurrentAdditionalCostByProduct(productIds, asOf),
+        getAdditionalCostByMethod(productIds.map((id) => ({ id, stock: null, method })), asOf),
     ]);
     const out = new Map<number, BiUnitCost>();
     for (const id of productIds) {

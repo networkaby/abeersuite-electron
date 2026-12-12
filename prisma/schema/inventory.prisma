@@ -1012,8 +1012,9 @@ model StrategyPoint {
 //   • ALLOCATION rows → a per-unit surcharge added to a product's pricing cost.
 //   • DISMISSAL rows  → written off as office expense (leaves the waiting list).
 // Per source entry: Σ(amountPaise) consumed; remaining = lineAmount − Σ.
-// Current per-product additional cost is DERIVED (latest-inward ALLOCATION's
-// perUnitPaise) — see getCurrentAdditionalCostByProduct in costPool.ts.
+// Per-product additional cost is DERIVED: each purchase carries its own
+// allocations' perUnitPaise (₹0 when none), averaged by the product's cost
+// method over the same lots as its rate — see getAdditionalCostByMethod in costPool.ts.
 // amountPaise / perUnitPaise are integer paise (GST-EXCLUSIVE), matching the
 // effectiveSalePricePaise / mrpPaise convention.
 model AdditionalCostAllocation {

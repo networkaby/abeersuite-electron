@@ -538,8 +538,8 @@ export default function CostingPage() {
                     courier debit) and <strong>source inventory voucher</strong> (the purchase/GRN). <strong>Click a row</strong> to
                     open its line items and edit them. <strong>Effective</strong> = the inward voucher date. One inward can be allocated
                     multiple times — a shipment&apos;s freight often comes in legs (vendor-to-airport, air cargo, local carrier) and they
-                    <strong> add up</strong>; a product&apos;s current additional cost is the <em>sum of all legs on its latest inward</em>
-                    (a newer purchase replaces an older one). Nothing here touches the accounts / Day Book.
+                    <strong> add up</strong>; each purchase carries the <em>sum of its own legs</em> (₹0 when none), and a
+                    product&apos;s additional cost is averaged by its cost method over the same purchases as its rate. Nothing here touches the accounts / Day Book.
                 </p> */}
             </div>
 

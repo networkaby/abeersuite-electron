@@ -55,7 +55,11 @@ export interface ProductMaster {
     stock: number | null;
 }
 
-type Lot = { date: Date; id: number; qty: number; rate: number };
+/** One inward lot. `voucherId` = the spine voucher it came in on (null on the
+ *  synthetic opening lot) — lets pricing tie the Costing page's shipping
+ *  allocations to the exact purchase they belong to. */
+export type InwardLot = { date: Date; id: number; voucherId: number | null; qty: number; rate: number };
+type Lot = InwardLot;
 
 /**
  * Fetch every inward lot for the given products. Returns:
@@ -68,7 +72,7 @@ type Lot = { date: Date; id: number; qty: number; rate: number };
  * stock from the purchase history that existed THEN, not from purchases that
  * landed afterwards. Omit for the live (up-to-now) valuation.
  */
-async function loadInwardLots(productIds: number[], asOf?: Date, db: typeof prisma = prisma): Promise<Map<number, Lot[]>> {
+export async function loadInwardLots(productIds: number[], asOf?: Date, db: typeof prisma = prisma): Promise<Map<number, Lot[]>> {
     if (productIds.length === 0) return new Map();
 
     const [rows, masters] = await Promise.all([
@@ -79,7 +83,7 @@ async function loadInwardLots(productIds: number[], asOf?: Date, db: typeof pris
                 ...(asOf ? { date: { lte: asOf } } : {}),
                 universalVoucher:   { status: "POSTED" },
             },
-            select:  { id: true, productId: true, date: true, inQty: true, rate: true },
+            select:  { id: true, productId: true, universalVoucherId: true, date: true, inQty: true, rate: true },
             orderBy: [{ date: "asc" }, { id: "asc" }],
         }),
         db.invProduct.findMany({
@@ -93,6 +97,7 @@ async function loadInwardLots(productIds: number[], asOf?: Date, db: typeof pris
         const lot: Lot = {
             date: r.date,
             id:   r.id,
+            voucherId: r.universalVoucherId,
             qty:  toNumber(r.inQty),
             rate: toNumber(r.rate),
         };
@@ -111,6 +116,7 @@ async function loadInwardLots(productIds: number[], asOf?: Date, db: typeof pris
         const openingLot: Lot = {
             date: openingDate,
             id:   -1, // synthetic; never collides with InvStockLedger.id (positive)
+            voucherId: null,
             qty:  openQty,
             rate: openRate,
         };
@@ -281,6 +287,25 @@ function monthlyAvg(p: ProductMaster, lots: Lot[]): ProductValuation {
         value: valueOf(qty, unitCost),
         method: "MONTHLY_AVG",
     };
+}
+
+/**
+ * Unit figure for ONE product from a lot list, by method — the same math
+ * valueStockBatch uses, exposed so another per-lot figure (pricing's shipping
+ * per unit) is averaged exactly the way the purchase rate is. The `rate` of
+ * each lot is whatever figure is being averaged; the unit of the answer is the
+ * unit of `rate`. Empty lots → 0. MONTHLY_AVG here = the latest month with lots.
+ */
+export function unitCostFromLots(method: ValuationMethod, stock: number | null, lots: InwardLot[]): number {
+    if (lots.length === 0) return 0;
+    const p: ProductMaster = { id: 0, stock };
+    switch (method) {
+        case "LAST_INWARD":  return lastInward(p, lots).unitCost;
+        case "WEIGHTED_AVG": return weightedAvg(p, lots).unitCost;
+        case "SIMPLE_AVG":   return simpleAvg(p, lots).unitCost;
+        case "FIFO":         return fifo(p, lots).unitCost;
+        case "MONTHLY_AVG":  return monthlyAvg(p, lots).unitCost;
+    }
 }
 
 // ── Batch entry point ─────────────────────────────────────────────────────────

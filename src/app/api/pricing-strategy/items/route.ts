@@ -9,7 +9,7 @@ import { loadStrategyPoints, additiveMarginPct, additivePriceWithSurcharge } fro
 import { loadLastSaleAgeDays } from "@/modules/pricing-strategy/lib/matchStrategy";
 import { resolveProductTaxBatch } from "@/modules/inventory/lib/gstResolver";
 import { valueStockBatch } from "@/modules/inventory/lib/valuation";
-import { getCurrentAdditionalCostByProduct } from "@/modules/pricing-strategy/lib/costPool";
+import { getAdditionalCostByMethod } from "@/modules/pricing-strategy/lib/costPool";
 import { primaryBarcode } from "@/shared/lib/inventory";
 
 import type { PricingItem } from "@/modules/pricing-strategy/lib/pricingItem";
@@ -102,9 +102,10 @@ export async function GET(req: Request) {
             withSaleAge ? loadLastSaleAgeDays(ids) : Promise.resolve(new Map<number, number | null>()),
             // Pre-resolve LAST_INWARD for the display column. Replaces the dropped costPaise cache.
             valueStockBatch(products.map((p) => ({ id: p.id, stock: p.stock })), "LAST_INWARD"),
-            // Per-product additional cost (shipping/courier) from the Costing page.
-            // Decision-support only — never sourced from the GL.
-            getCurrentAdditionalCostByProduct(ids),
+            // Per-product additional cost (shipping/courier) from the Costing page,
+            // averaged by each product's own cost method over the same purchases
+            // as its rate. Decision-support only — never sourced from the GL.
+            getAdditionalCostByMethod(products.map((p) => ({ id: p.id, stock: p.stock, method: effectiveMethodOf(p) }))),
             // One cost batch per method.
             Promise.all([...byMethod.entries()].map(([method, group]) =>
                 resolveCostBatch(group.map((g) => ({ id: g.id, stock: g.stock })), method))),
