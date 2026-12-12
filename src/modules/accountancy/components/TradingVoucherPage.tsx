@@ -1387,7 +1387,6 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
         : 0;
     const shippingGstRate = header.shippingGstRate !== "" ? (parseFloat(header.shippingGstRate) || 0) : autoShippingGstRate;
     const shipping = shippingGrossFromNet(shippingNet, shippingGstRate);
-    const shippingTax = round2(shipping - shippingNet);
     // The offered slabs, plus the bill's own rate when it is none of them (an
     // old bill saved at 3%), so the box never shows a rate it cannot hold.
     const shippingRateOptions: number[] = SHIPPING_GST_RATES.includes(shippingGstRate as typeof SHIPPING_GST_RATES[number])
@@ -2815,11 +2814,6 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                                 </div>
                                 <span className="w-28 text-right font-mono tabular-nums text-sm">{fmt(shipping)}</span>
                             </div>
-                            {shippingNet > 0 && shippingTax > 0.005 && (
-                                <p className="text-right text-xs text-muted-foreground -mt-1">
-                                    ₹{fmt(shippingNet)} + GST {shippingGstRate}% ₹{fmt(shippingTax)}
-                                </p>
-                            )}
                             {kind === "SALE_RETURN" && Math.abs(saleReturnClawBacks.netClawBackIncl) >= 0.005 && (
                                 <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                                     {saleReturnClawBacks.results
