@@ -134,3 +134,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Photo edits before 2026-12-10 are JPEG](project_photo_edits_jpeg_before_lossless.md) — `.jpg` url in prep.edits = old q92 edit, `.webp` = lossless; re-save = photo-resave skill (edit=resave, needs a d_office deploy).
 - [System ledgers: `*` name or Tag, no fallback](project_system_ledgers_star_tag.md) — posting finds Purchase A/c* etc. by name or unique tag; missing = refused with toast; live rename only after all counters update (2026-12-12).
 - [Cost methods: FIFO + Last Inward only](project_cost_method_open_issues.md) — WA/SA/MA retired, FIFO default (2026-12-13); move live's WA rows to FIFO in the app BEFORE the counter release.
+- [Lock screen shows the last user's day](project_lock_screen_last_user_day.md) — newest attendance span on this counter; replaced the 2026-10-14 general-only rule (2026-12-13).

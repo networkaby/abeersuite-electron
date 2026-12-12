@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { formatClockTime, formatHhMmFriendly, todayIso, weekdayAndDate, weekdayName } from "@/shared/lib/format/formatDate";
 import { formatWorked } from "@/shared/lib/hr/dutyTime";
 import { formatInrLoose } from "@/shared/lib/format/moneyInr";
-import { myDayStore } from "@/shared/lib/hr/myDay";
+import { myDayStore, type MyDay } from "@/shared/lib/hr/myDay";
 import { nextOpeningText } from "@/shared/lib/hr/nextOpeningText";
 import DutyTimeline from "@/modules/hr/timeline/DutyTimeline";
 import styles from "./login.module.css";
@@ -39,9 +39,10 @@ const inr = (paise: string) => formatInrLoose(Number(paise) / 100);
  * Whose day it is (owner, 2026-10-14: *"the whole information is related to some
  * user + counter; if it's fully logged out only general information"*):
  *
- *   - SIGNED OUT: nobody's day — except the one just handed over by a sign-out
- *     here, read exactly once from `sessionStorage` (the idle auto-logout leaves
- *     nobody to read a dialog).
+ *   - SIGNED OUT: the day just handed over by a sign-out here, read once from
+ *     `sessionStorage`; failing that, the counter's LAST USER's day from
+ *     `/api/counter/last-user-day` (owner, 2026-12-13: shift open or closed, a
+ *     counter has a last user — this replaced the 2026-10-14 rule above).
  *
  * The drawer belongs to the counter, not to a person, so it shows either way —
  * the next person checks it before taking over. `/api/counter/shift`, counter
@@ -52,10 +53,13 @@ const inr = (paise: string) => formatInrLoose(Number(paise) / 100);
  * the shell's screen and the cold-start handover does not jump.
  */
 export default function TillCard() {
-    const day = useSyncExternalStore(
+    const justSignedOut = useSyncExternalStore(
         myDayStore.subscribe, myDayStore.getSnapshot, myDayStore.getServerSnapshot,
     );
     const [shift, setShift] = useState<CounterShift | null>(null);
+    // No sign-out card (reload, restart, idle logout): the counter's last user's day.
+    const [lastUserDay, setLastUserDay] = useState<MyDay | null>(null);
+    const day = justSignedOut ?? lastUserDay;
 
     useEffect(() => {
         let alive = true;
@@ -71,6 +75,20 @@ export default function TillCard() {
         })();
         return () => { alive = false; };
     }, []);
+
+    useEffect(() => {
+        if (justSignedOut) return;
+        let alive = true;
+        (async () => {
+            try {
+                const res = await fetch("/api/counter/last-user-day");
+                if (!res.ok) return;
+                const out = await res.json() as MyDay | null;
+                if (alive && out?.tracked) setLastUserDay(out);
+            } catch { /* silent, like the drawer */ }
+        })();
+        return () => { alive = false; };
+    }, [justSignedOut]);
 
     if (!day && !shift) return null;
 
@@ -100,7 +118,7 @@ export default function TillCard() {
         <>
         <section className={styles.duty}>
             <p className={styles.dutyhead}>
-                <span>{counterName || "This counter"}</span>
+                <span>{counterName || "This counter"}{day?.personName && ` · ${day.personName.split(/\s+/)[0]}`}</span>
                 {/* Today's date is already under the greeting; only an older day is named. */}
                 {day && day.date !== todayIso() && <span>{weekdayAndDate(day.date)}</span>}
             </p>

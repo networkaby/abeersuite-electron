@@ -27,6 +27,8 @@ export type MonthOvertime = {
 
 export type MyDay = {
     tracked: boolean;
+    /** Whose day — set only by /api/counter/last-user-day, where the card is not the reader's own. */
+    personName?: string;
     date: string;
     counterName: string | null;
     firstInAt: string | null;
