@@ -983,10 +983,22 @@ function notifyServerReady(): void {
  *
  * The cookie name is pinned in `src/auth.ts` and must stay in step with it.
  */
+/**
+ * The staff session cookie and its chunks. Auth.js splits a token over ~4 KB into
+ * `authjs.session-token.0`, `.1`, … — an admin's long permission list does that — and
+ * an exact-name lookup missed them: the session survived the clear, the app walked
+ * straight in, and the parked "Set PIN" sign-in waited until the next sign-out
+ * (Akramul, 2026-12-13).
+ */
+async function staffSessionCookies(): Promise<Electron.Cookie[]> {
+    const base = "authjs.session-token";
+    const jar = await session.defaultSession.cookies.get({});
+    return jar.filter((c) => c.name === base || c.name.startsWith(`${base}.`));
+}
+
 async function hasStaffSession(): Promise<boolean> {
     try {
-        const jar = await session.defaultSession.cookies.get({ name: "authjs.session-token" });
-        return jar.length > 0;
+        return (await staffSessionCookies()).length > 0;
     } catch {
         return false;   // Unreadable jar → show the sign-in screen. The safe way to be wrong.
     }
@@ -995,7 +1007,7 @@ async function hasStaffSession(): Promise<boolean> {
 /** Drop the staff session cookie(s) so the next page load asks who this is. */
 async function clearStaffSession(): Promise<boolean> {
     try {
-        const jar = await session.defaultSession.cookies.get({ name: "authjs.session-token" });
+        const jar = await staffSessionCookies();
         await Promise.all(jar.map((c) => {
             const host = (c.domain ?? "localhost").replace(/^\./, "");
             const url = `${c.secure ? "https" : "http"}://${host}${c.path ?? "/"}`;
