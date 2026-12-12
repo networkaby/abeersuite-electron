@@ -23,6 +23,12 @@ function read<T>(key: string, store: Store = "session"): T | undefined {
     } catch { return undefined; }
 }
 
+/** What useLocalState holds under `key`, read now — for code that runs on
+ *  mount, before the hook's own restore has landed. */
+export function readLocalState<T>(key: string): T | undefined {
+    return read<T>(key, "local");
+}
+
 function write(key: string, value: unknown, store: Store = "session"): void {
     try { storage(store).setItem(key, JSON.stringify(value)); } catch { /* private mode */ }
 }

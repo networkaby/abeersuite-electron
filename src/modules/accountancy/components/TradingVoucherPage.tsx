@@ -112,7 +112,7 @@ import {
     resolveShippingGstRate, shippingGrossFromNet, shippingRateFromSaved, SHIPPING_GST_RATES, chargeRowFromTyped,
 } from "@/modules/inventory/lib/voucherMath";
 import { useValueChange } from "@/shared/hooks/useValueChange";
-import { useLocalState } from "@/shared/hooks/useSessionState";
+import { useLocalState, readLocalState } from "@/shared/hooks/useSessionState";
 import { pickDefaultTenderAccount } from "@/modules/accountancy/lib/defaultTenderAccount";
 
 // Re-export so existing importers of the page keep working.
@@ -130,6 +130,115 @@ const newRowId = (prefix: string) => `${prefix}${Date.now()}${Math.random().toSt
 /** One grid for the "+ Add Account" heading and its rows, so the columns line
  *  up: ledger · description · amount · GST rate · GST amount · total · ×. */
 const CHARGE_ROW_GRID = "grid grid-cols-[1fr_1.3fr_8.5rem_5.5rem_5.5rem_6rem_2rem] gap-2 items-center";
+
+/** A saved (before-GST) rate as the PRICE column shows it: inclusive mode
+ *  re-shows it with GST, rounded to 2dp so the line total matches the server's
+ *  recompute to the paisa (save back-divides by 1 + tax). Edit, Duplicate and
+ *  service rows all re-open through this, so none can show the other mode. */
+function shownRateFromSaved(excl: number | string, taxRate: number | string | null | undefined, inclusive: boolean): number {
+    const e = typeof excl === "string" ? parseFloat(excl) : excl;
+    const tr = typeof taxRate === "string" ? parseFloat(taxRate) : (taxRate ?? 0);
+    return inclusive && tr > 0 ? Math.round(e * (1 + tr / 100) * 100) / 100 : e;
+}
+
+/** Where a voucher kind's column preferences are remembered (useLocalState). */
+const prefsKeyFor = (kind: string) => `saleVoucherPage.columnPrefs.v4.${kind}`;
+
+/** One "+ Add Account" row as the form holds it. */
+type ChargeRow = {
+    id: string;
+    accountId: number | null;
+    account: GlAccount | null;
+    description: string;
+    amount: string;  // freeform, allows leading minus
+    /// GST % ("" = no GST). The typed amount is before GST, or the total
+    /// when "Price includes tax" is on — chargeRowFromTyped splits it.
+    taxRate: string;
+};
+
+/** A saved charge row as GET /api/inventory/vouchers/[id] returns it. */
+type SavedCharge = {
+    id?: number;
+    accountId: number;
+    amount: string | number;
+    description: string | null;
+    account?: { id: number; name: string } | null;
+    // Present only on a SERVICE row — see ChargeInput in
+    // shared/lib/accountancy/settlement.ts.
+    serviceId?: number | null;
+    serviceName?: string | null;
+    note?: string | null;
+    quantity?: number | null;
+    rate?: number | null;
+    taxRate?: number | null;
+    taxAmount?: number | null;
+    /// Set on rows the system adds (loyalty, coupon, bundle claw-back).
+    chargeKind?: string | null;
+};
+
+/**
+ * A bill's saved charge rows → the form. They come back in one list but are
+ * two different things: a SERVICE row (it carries serviceId) goes back into
+ * the items table as the service line the operator typed, every other row is
+ * a plain "+ Add Account" row. Shared by re-open (edit) and Duplicate, so a
+ * copy can never come back with less than an edit shows.
+ *
+ * Both are saved BEFORE GST. In "Price includes tax" mode a service's rate is
+ * shown inclusive (rounded to 2dp, the product lines' round-trip) and a charge
+ * row shows its saved total (amount + its GST), so re-opening never moves it.
+ */
+function formFromSavedCharges(saved: SavedCharge[], inclusive: boolean): { serviceLines: LineState[]; plainCharges: ChargeRow[] } {
+    const serviceLines = saved
+        .filter((c) => c.serviceId != null)
+        .map((c) => {
+            const taxRate = Number(c.taxRate ?? 0);
+            const shownRate = shownRateFromSaved(Number(c.rate ?? c.amount), taxRate, inclusive);
+            return reprice({
+                ...newLine(),
+                service: {
+                    id: c.serviceId as number,
+                    name: c.serviceName ?? c.account?.name ?? "Service",
+                    taxRate,
+                    defaultPricePaise: null,
+                },
+                quantity: String(Number(c.quantity ?? 1)),
+                rate: String(shownRate),
+                taxRate: taxRate > 0 ? String(taxRate) : "",
+                description: c.note ?? "",
+                showDescription: !!c.note,
+            }, inclusive);
+        });
+    // Amount is stored signed; the form keeps it signed (typed "-50").
+    const plainCharges = saved
+        .filter((c) => c.serviceId == null)
+        .map((c): ChargeRow => {
+            const taxRate = Number(c.taxRate ?? 0);
+            const net = Number(c.amount);
+            const shown = inclusive && taxRate > 0
+                ? Math.round((net + Number(c.taxAmount ?? 0)) * 100) / 100
+                : net;
+            return {
+                id: c.id != null ? `cdb${c.id}` : newRowId("c"),
+                accountId: c.accountId,
+                account: c.account ? ({ id: c.account.id, name: c.account.name } as GlAccount) : null,
+                description: c.description ?? "",
+                amount: String(shown),
+                taxRate: taxRate > 0 ? String(taxRate) : "",
+            };
+        });
+    return { serviceLines, plainCharges };
+}
+
+/** Saved shipping (gross + the GST inside it) → the form's amount before GST
+ *  and rate. An old bill with no GST saved opens at "No GST", so editing it
+ *  never quietly adds tax. */
+function shippingFormFromSaved(gross: number, tax: number): { shippingAmt: string; shippingGstRate: string } {
+    const net = round2(gross - tax);
+    return {
+        shippingAmt: net > 0 ? String(net) : "",
+        shippingGstRate: gross > 0 ? String(shippingRateFromSaved(gross, tax)) : "",
+    };
+}
 
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -310,16 +419,6 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
     // voucher type's body direction (Cr on sale, Dr on purchase),
     // negative flips. The signed sum (`chargesNet`) is added to the
     // voucher total via calcVoucherTotals.
-    type ChargeRow = {
-        id: string;
-        accountId: number | null;
-        account: GlAccount | null;
-        description: string;
-        amount: string;  // freeform, allows leading minus
-        /// GST % ("" = no GST). The typed amount is before GST, or the total
-        /// when "Price includes tax" is on — chargeRowFromTyped splits it.
-        taxRate: string;
-    };
     const newCharge = (): ChargeRow => ({
         id: newRowId("c"),
         accountId: null,
@@ -491,8 +590,27 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
             if (!Number.isFinite(n) || n === 0) return "";
             return String(n);
         };
-        if (srcLines.length > 0) {
-            setLines(srcLines
+        // Services, "+ Add Account" rows and shipping ride in the stash's
+        // extras (DayBookActionsMenu) and come back exactly as an edit shows
+        // them. Rows the system adds itself (loyalty, coupon, bundle claw-back)
+        // belong to the source bill, not to a copy.
+        const dupExtras = (dup.extras ?? {}) as { charges?: SavedCharge[]; shippingAmt?: number | string; shippingTaxAmt?: number | string };
+        // The remembered "Price includes tax" choice, read now: on mount the
+        // form's own copy (useLocalState) has not been restored yet.
+        const dupInclusive = readLocalState<Partial<ColumnPrefs>>(prefsKeyFor(kind))?.rateInclTax
+            ?? copy.party === "Sundry Debtors";   // DEFAULT_PREFS.rateInclTax
+        const dupCharges = formFromSavedCharges(
+            (dupExtras.charges ?? []).filter((c) => !c.chargeKind),
+            dupInclusive,
+        );
+        if (dupCharges.plainCharges.length > 0) setCharges(dupCharges.plainCharges);
+        const dupShipGross = Number(dupExtras.shippingAmt ?? 0);
+        if (dupShipGross > 0) {
+            const ship = shippingFormFromSaved(dupShipGross, Number(dupExtras.shippingTaxAmt ?? 0));
+            setHeader((h) => ({ ...h, ...ship }));
+        }
+        if (srcLines.length > 0 || dupCharges.serviceLines.length > 0) {
+            setLines([...srcLines
                 .filter((l) => l.product != null)
                 .map((l) => {
                     const kitDisc = Number(l.bundleDiscountAmt ?? 0) || 0;
@@ -513,7 +631,10 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                         },
                         quantity: l.quantity != null ? String(typeof l.quantity === "string" ? parseFloat(l.quantity) : l.quantity) : "1",
                         freeQty: fmtNum(l.freeQty ?? null),
-                        rate: l.rate != null ? String(typeof l.rate === "string" ? parseFloat(l.rate) : l.rate) : "",
+                        // Saved before GST — shown the way this form's PRICE column
+                        // reads it (it used to go in as-is, so in inclusive mode
+                        // every copied item lost its GST).
+                        rate: l.rate != null ? String(shownRateFromSaved(l.rate, l.taxRate, dupInclusive)) : "",
                         mrpRupees: "",
                         discountPct: fmtNum(l.discountPct),
                         discountAmt: fmtNum(nonBundleDisc),
@@ -527,7 +648,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                         description: readLineText(l, l.product).note ?? "",
                         showDescription: !!readLineText(l, l.product).note,
                     };
-                }));
+                }), ...dupCharges.serviceLines]);
         }
         const dupBundleSnap = dup.bundleSnapshotJson as VoucherBundleSnapshotDoc | null | undefined;
         if (dupBundleSnap?.kits?.length) {
@@ -606,7 +727,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
     // v4: prefs now keyed per voucher kind so Sale/Purchase/etc. remember
     // their own rateInclTax (and other column prefs) independently instead
     // of sharing one global browser setting (2026-07-30).
-    const PREFS_KEY = `saleVoucherPage.columnPrefs.v4.${kind}`;
+    const PREFS_KEY = prefsKeyFor(kind);
     // Remembered in this browser (useLocalState restores after mount); what was
     // saved is laid over this kind's defaults, so a new column starts at its default.
     const [savedPrefs, setSavedPrefs] = useLocalState<Partial<ColumnPrefs>>(PREFS_KEY, {});
@@ -732,22 +853,7 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                 reference: string | null;
                 account: { id: number; name: string };
             }[];
-            charges?: {
-                id: number;
-                accountId: number;
-                amount: string | number;
-                description: string | null;
-                account: { id: number; name: string };
-                // Present only on a SERVICE row — see ChargeInput in
-                // shared/lib/accountancy/settlement.ts.
-                serviceId?: number | null;
-                serviceName?: string | null;
-                note?: string | null;
-                quantity?: number | null;
-                rate?: number | null;
-                taxRate?: number | null;
-                taxAmount?: number | null;
-            }[];
+            charges?: SavedCharge[];
         }>(`/api/inventory/vouchers/${editVoucherId}`)
             .then((r) => {
                 if (cancelled) return;
@@ -795,18 +901,9 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                     // DB stores the EXCLUSIVE rate. When the form displays tax-inclusive
                     // prices, re-show the inclusive value (excl x (1+tax)) so the total
                     // round-trips — save back-divides by (1+tax). Mirrors the parent-pick copy.
-                    rate: String((() => {
-                        const excl = typeof l.rate === "string" ? parseFloat(l.rate) : l.rate;
-                        const tr = typeof l.taxRate === "string" ? parseFloat(l.taxRate) : (l.taxRate ?? 0);
-                        // Round the inclusive display rate to 2dp so the client's per-line
-                        // total matches the server's recompute (avoids a 1-paise tender mismatch).
-                        // Read through the REF, not `prefs`: this effect runs once on mount and
-                        // its closure froze the DEFAULT prefs, while the saved preference is
-                        // applied by a separate effect. Re-opening a voucher on a kind whose
-                        // PRICE column had been switched therefore re-showed every rate in the
-                        // other mode — and saved it back that way.
-                        return prefsRef.current.rateInclTax && tr > 0 ? Math.round(excl * (1 + tr / 100) * 100) / 100 : excl;
-                    })()),
+                    // Read through the REF, not `prefs`: this effect's closure froze
+                    // the DEFAULT prefs; the saved preference lands separately.
+                    rate: String(shownRateFromSaved(l.rate, l.taxRate, prefsRef.current.rateInclTax)),
                     // Restore MRP from the saved line (mrpPaise → ₹).
                     mrpRupees: (l as { mrpPaise?: number | null }).mrpPaise != null
                         ? String(((l as { mrpPaise?: number | null }).mrpPaise as number) / 100)
@@ -869,17 +966,11 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                 // by hand (e.g. to match a supplier), so it is kept.
                 setRoundOffManuallyEdited(false);
                 setSavedRoundOffToCheck(Math.abs(roundOff) > 0.005 ? roundOff : null);
-                // Saved shipping is gross + its GST; the form shows the amount
-                // before GST and the rate. An old bill (no GST saved) re-opens
-                // at "No GST", so editing it never quietly adds tax.
-                const shipGross = Number(v.shippingAmt ?? 0);
-                const shipTax = Number(v.shippingTaxAmt ?? 0);
-                const shipNet = round2(shipGross - shipTax);
+                const ship = shippingFormFromSaved(Number(v.shippingAmt ?? 0), Number(v.shippingTaxAmt ?? 0));
                 setHeader({
                     date: v.date ? v.date.slice(0, 10) : todayIso(),
                     description: v.description ?? "",
-                    shippingAmt: shipNet > 0 ? String(shipNet) : "",
-                    shippingGstRate: shipGross > 0 ? String(shippingRateFromSaved(shipGross, shipTax)) : "",
+                    ...ship,
                     roundOff: Math.abs(roundOff) > 0.005 ? roundOff.toFixed(2) : "",
                     received: Number(v.amountReceived ?? 0) > 0 ? String(Number(v.amountReceived)) : "",
                     discountPct: overallDiscPct > 0 ? String(overallDiscPct) : "",
@@ -919,67 +1010,11 @@ function TradingVoucherPageInner({ kind = "SALE" }: { kind?: TradingKind } = {})
                         })));
                 }
 
-                // Charge rows come back in one list, but they are two different
-                // things: a SERVICE row (it carries serviceId) goes back into the
-                // items table as the service line the operator typed, and every
-                // other row is a plain "+ Add Account" leg. Splitting them here is
-                // what keeps a saved service from decaying into a bare ledger
-                // amount the moment the voucher is re-opened.
-                const savedCharges = v.charges ?? [];
-                const serviceLines: LineState[] = savedCharges
-                    .filter((c) => c.serviceId != null)
-                    .map((c) => {
-                        const taxRate = Number(c.taxRate ?? 0);
-                        const exclRate = Number(c.rate ?? c.amount);
-                        // The stored rate is EXCLUSIVE. Show it inclusive when the
-                        // PRICE column is in inclusive mode, rounded to 2dp so the
-                        // line the operator reads and the total agree to the paisa
-                        // — same round-trip the product lines above make.
-                        const shownRate = prefsRef.current.rateInclTax && taxRate > 0
-                            ? Math.round(exclRate * (1 + taxRate / 100) * 100) / 100
-                            : exclRate;
-                        return reprice({
-                            ...newLine(),
-                            service: {
-                                id: c.serviceId as number,
-                                name: c.serviceName ?? c.account?.name ?? "Service",
-                                taxRate,
-                                defaultPricePaise: null,
-                            },
-                            quantity: String(Number(c.quantity ?? 1)),
-                            rate: String(shownRate),
-                            taxRate: taxRate > 0 ? String(taxRate) : "",
-                            description: c.note ?? "",
-                            showDescription: !!c.note,
-                        }, prefsRef.current.rateInclTax);
-                    });
+                // Services back into the items table, the rest as "+ Add Account" rows.
+                const { serviceLines, plainCharges } = formFromSavedCharges(v.charges ?? [], prefsRef.current.rateInclTax);
                 const allLines = [...productLines, ...serviceLines];
                 setLines(allLines.length === 0 ? [newLine()] : allLines);
-
-                // Hydrate additional-ledger rows from voucher.charges[].
-                // Amount is stored signed in the DB; the form keeps it
-                // signed (operator types positive or "-50" directly).
-                const plainCharges = savedCharges.filter((c) => c.serviceId == null);
-                if (plainCharges.length > 0) {
-                    setCharges(plainCharges.map((c) => {
-                        // Saved before GST; shown as the saved total (amount +
-                        // its GST) when the form is in "Price includes tax"
-                        // mode, so re-opening never moves it a paisa.
-                        const taxRate = Number(c.taxRate ?? 0);
-                        const net = Number(c.amount);
-                        const shown = prefsRef.current.rateInclTax && taxRate > 0
-                            ? Math.round((net + Number(c.taxAmount ?? 0)) * 100) / 100
-                            : net;
-                        return {
-                            id: `cdb${c.id}`,
-                            accountId: c.accountId,
-                            account: { id: c.account.id, name: c.account.name } as GlAccount,
-                            description: c.description ?? "",
-                            amount: String(shown),
-                            taxRate: taxRate > 0 ? String(taxRate) : "",
-                        };
-                    }));
-                }
+                if (plainCharges.length > 0) setCharges(plainCharges);
             })
             .catch(() => {
                 if (cancelled) return;

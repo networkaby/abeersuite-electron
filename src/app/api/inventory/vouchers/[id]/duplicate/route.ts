@@ -8,10 +8,11 @@ import { requestBusinessDate } from "@/shared/lib/api/requestBusinessDate";
 import { engineCreateSpine } from "@/modules/accountancy/lib/transactionEngine";
 import { formatUvNo } from "@/shared/lib/accountancy/uvNo";
 import { stampWarrantyTerms } from "@/modules/inventory/lib/warrantyStamp";
+import { readSettlement, buildSettlementJson } from "@/shared/lib/accountancy/settlement";
 
 // POST /api/inventory/vouchers/[id]/duplicate
 //
-// Clones a voucher (header + lines) as a fresh DRAFT with a sequential
+// Clones a voucher (header + lines + its service and "+ Add Account" rows) as a fresh DRAFT with a sequential
 // invoice number from `invNextRef`. Lines copy product/qty/rate/discount/tax
 // as-is so the user can re-post immediately or tweak first. Stock + GL are
 // NOT moved — DRAFT vouchers don't post; the user must save/post in the
@@ -87,6 +88,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                     taxAmount:        source.taxAmount,
                     totalAmount:      source.totalAmount,
                     showPrices:       source.showPrices,
+                    // Service rows and "+ Add Account" rows (with their GST)
+                    // carry over; they used to be dropped while the copied
+                    // total still counted them. Not the payments — a copy is
+                    // paid afresh — and not the rows the system adds itself
+                    // (loyalty, coupon, bundle claw-back), which belong to the
+                    // source bill.
+                    settlementJson:   buildSettlementJson(
+                        [],
+                        readSettlement(source.settlementJson).charges.filter((c) => !c.chargeKind),
+                    ),
                     // refNumber / refDate / refVoucherId intentionally null —
                     // a duplicate of a SALE is not a SALE_RETURN.
                     // 5D-2: creator lives on the spine.

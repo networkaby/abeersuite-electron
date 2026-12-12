@@ -161,6 +161,10 @@ export function DayBookActionsMenu({
                 partyAddress?:   string | null;
                 lines:           DuplicateLine[];
                 bundleSnapshotJson?: unknown;
+                // Trade vouchers: service + "+ Add Account" rows and shipping.
+                charges?:        unknown[];
+                shippingAmt?:    number | string;
+                shippingTaxAmt?: number | string;
             }>(base);
 
             stashDuplicate({
@@ -177,6 +181,11 @@ export function DayBookActionsMenu({
                 } : undefined,
                 lines: data.lines ?? [],
                 ...(data.bundleSnapshotJson ? { bundleSnapshotJson: data.bundleSnapshotJson } : {}),
+                // The trading form re-opens these exactly as an edit does
+                // (formFromSavedCharges); other forms ignore extras.
+                ...(data.charges?.length || Number(data.shippingAmt ?? 0) > 0
+                    ? { extras: { charges: data.charges ?? [], shippingAmt: data.shippingAmt, shippingTaxAmt: data.shippingTaxAmt } }
+                    : {}),
             });
 
             const url = referenceHref(source, rawId, kind);
