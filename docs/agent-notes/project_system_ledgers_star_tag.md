@@ -15,8 +15,8 @@ shipping into Purchase A/c, so it never reached the Costing page.
 
 **How to apply:**
 - Never reintroduce name lists or "fold into body" fallbacks; add a purpose to `SYSTEM_LEDGER` instead.
-- Live: deploy the migration, wait until **every counter** runs this build, then run
-  `src/scripts/rename-system-ledgers.ts` (report, then `--apply`). An old counter looks for the
-  plain names and breaks after the rename.
-- Owner still has to tag "Exp Freight Inward (Purchase Courier)" `Freight Charges*` and create or tag
-  `Discount Received*` on live.
+- **Live done 2026-12-12 evening, counters closed:** migrations `service_sac_code` + `account_tag`
+  applied by hand, 12 ledgers renamed with `*`, ledger 44 "Exp Freight Inward (Purchase Courier)"
+  tagged `Freight Charges*`, ledger 34 "Income Discount Received" tagged `Discount Received*`.
+  Live is now AHEAD of the counters: the counter release must go out before any counter opens
+  (an old counter halts on the new columns and finds no plain-named ledgers).
