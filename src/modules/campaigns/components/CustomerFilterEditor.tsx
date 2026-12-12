@@ -70,7 +70,8 @@ export default function CustomerFilterEditor({
     const [skus, setSkus] = useState(draft.rules.bought?.skus.join(", ") ?? "");
     const [pins, setPins] = useState(draft.rules.pincodes.join(", "));
     const [words, setWords] = useState(draft.rules.mentioned?.words.join(", ") ?? "");
-    const [count, setCount] = useState<number | null>(null);
+    // The count belongs to the rules it was taken for; any change shows "…" until the next one lands.
+    const [counted, setCounted] = useState<{ key: string; count: number } | null>(null);
     const [busy, setBusy] = useState(false);
     const set = (patch: Partial<AudienceRules>) => setR((x) => ({ ...x, ...patch }));
     const word = draft.kind === "SEGMENT" ? "segment" : "audience";
@@ -87,19 +88,19 @@ export default function CustomerFilterEditor({
     // Live count while building: waits a moment after each change.
     const rulesKey = JSON.stringify(rules);
     useEffect(() => {
-        setCount(null);
         onPreview(null);
         const t = setTimeout(() => {
             axios
                 .post<FilterPreview>("/api/campaigns/audiences/preview", JSON.parse(rulesKey))
                 .then((res) => {
-                    setCount(res.data.count);
+                    setCounted({ key: rulesKey, count: res.data.count });
                     onPreview(res.data);
                 })
                 .catch((e) => toast.error(extractApiError(e, "Could not count")));
         }, 500);
         return () => clearTimeout(t);
     }, [rulesKey, onPreview]);
+    const count = counted?.key === rulesKey ? counted.count : null;
 
     async function save() {
         setBusy(true);
