@@ -87,7 +87,10 @@ async function cfList<T>(path: string): Promise<T[]> {
     }
 }
 
-type Destination = { id: string; email: string; verified: string | null };
+type Destination = { id: string; email: string; verified: string | null; created?: string };
+
+/** An unverified destination younger than this keeps its verify mail; older, it is re-sent. */
+const VERIFY_MAIL_RESEND_MS = 24 * 60 * 60 * 1000;
 type Rule = {
     id: string;
     name?: string;
@@ -123,6 +126,8 @@ export type ForwardingStatus = {
     enabled: boolean;
     /** With no rule of its own, the mail lands here (masked), or null when nothing catches it. */
     catchAll: string | null;
+    /** Save stopped at the verify mail: Cloudflare refuses a rule to an unverified address. */
+    pending?: boolean;
 };
 
 export async function getForwarding(address: string): Promise<ForwardingStatus> {
@@ -150,16 +155,19 @@ const ruleBody = (address: string, forwardTo: string) => JSON.stringify({
  * created when it does not. `previousAddress` (a renamed login) hands its rule over
  * instead, so a rename leaves no stray rule behind.
  *
- * Adding a new destination makes Cloudflare send it a verify mail; mail flows once
- * that link is clicked. The rule is written straight away either way, so nobody has
- * to come back and save twice.
+ * Adding a new destination makes Cloudflare send it a verify mail. Cloudflare refuses
+ * a rule to an unverified destination ("Destination address is not verified"), so
+ * until the link is clicked this stops at the mail and returns `pending` — the
+ * person saves again after verifying.
  */
 export async function setForwarding(address: string, forwardTo: string, previousAddress?: string): Promise<ForwardingStatus> {
     let dest = await destination(forwardTo);
-    // Added once and never verified: Cloudflare's link has long expired and it has no
+    // Added long ago and never verified: Cloudflare's link has expired and it has no
     // "resend". Removing and re-adding it is how a fresh verify mail goes out. Safe —
-    // an unverified destination carries no mail for any rule.
-    if (dest && !dest.verified) {
+    // an unverified destination carries no mail for any rule. A recent one is left
+    // alone, so a second Save does not kill the mail already in the inbox.
+    const stale = dest?.created ? Date.now() - Date.parse(dest.created) > VERIFY_MAIL_RESEND_MS : true;
+    if (dest && !dest.verified && stale) {
         await cf(`${addressesPath()}/${dest.id}`, { method: "DELETE" });
         dest = undefined;
     }
@@ -169,6 +177,7 @@ export async function setForwarding(address: string, forwardTo: string, previous
             body: JSON.stringify({ email: forwardTo }),
         })).result;
     }
+    if (!dest.verified) return { forwardTo, verified: false, enabled: false, catchAll: null, pending: true };
 
     const rules = await cfList<Rule>(rulesPath());
     const own = ruleFor(rules, address);
@@ -198,8 +207,8 @@ export async function syncStaffForwarding(address: string, forwardTo?: string, p
         const target = forwardTo
             ?? (renamedFrom ? forwardTarget(ruleFor(await cfList<Rule>(rulesPath()), renamedFrom)) : null);
         if (!target) return null;
-        await setForwarding(address, target, renamedFrom);
-        return null;
+        const status = await setForwarding(address, target, renamedFrom);
+        return status.pending ? `verify mail sent to ${target} — click its link, then save the forward again` : null;
     } catch (e) {
         console.error(e instanceof Error ? e.message : e);
         return e instanceof CloudflareError ? `Cloudflare refused: ${e.reason}` : "could not reach Cloudflare";

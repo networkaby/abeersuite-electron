@@ -4,7 +4,7 @@ import { useEffect, useState, useEffectEvent } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 
-export type Forwarding = { address: string; forwardTo: string | null; verified: boolean; enabled: boolean; catchAll: string | null };
+export type Forwarding = { address: string; forwardTo: string | null; verified: boolean; enabled: boolean; catchAll: string | null; pending?: boolean };
 
 /**
  * Where a staff address forwards — Cloudflare Email Routing, through
@@ -49,6 +49,10 @@ export function useForwardEmail(userId: number, reloadKey?: string) {
             const renaming = withHandle && state && handle.trim().toLowerCase() !== state.address.split("@")[0];
             const { data } = await axios.put<Forwarding>(`/api/users/${userId}/forward-email`, { forwardTo, ...(renaming && { handle }) });
             setState(data);
+            if (data.pending) {
+                toast.info(`Verify mail sent to ${forwardTo} — open it, click "Verify email address", then press Save again.`, { duration: 15000 });
+                return;
+            }
             if (renaming) toast.success(`Sign in with ${data.address} from now on`);
             toast.success(data.verified ? "Forwarding saved" : "Saved — open Cloudflare's email in that inbox and click Verify");
         } catch (e) {

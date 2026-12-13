@@ -96,6 +96,8 @@ export async function PUT(req: Request, { params }: Params) {
         // Forward first: a Cloudflare refusal must leave the login untouched, not
         // renamed to an address that goes nowhere. The old rule is handed over.
         const status = await setForwarding(address, data.forwardTo, renamed ? email : undefined);
+        // Waiting for the verify mail: nothing moved at Cloudflare, so the login stays too.
+        if (status.pending) return NextResponse.json({ address: email, ...status });
         if (renamed) await prisma.user.update({ where: { id: Number((await params).id) }, data: { email: address } });
         return NextResponse.json({ address, ...status });
     } catch (e) {
