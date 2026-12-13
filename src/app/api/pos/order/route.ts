@@ -13,6 +13,7 @@ import { syncVoucherLink } from "@/modules/accountancy/lib/voucherLinks";
 import { postReceiptVoucher } from "@/modules/accountancy/lib/postReceiptVoucher";
 import { requestBusinessDate } from "@/shared/lib/api/requestBusinessDate";
 import { holdRedemptions, type RedemptionIntent } from "@/modules/order/lib/redemptionHold";
+import { myShiftWhere } from "@/modules/pos/lib/myShiftWhere";
 
 // An advance payment line — null paymentAccountId = CASH (the till); else one of
 // the counter's payment accounts (resolved to its ledger below).
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json({ error: "An advance needs an identified customer (not a walk-in)." }, { status: 400 });
             }
             const shift = await prisma.posShift.findFirst({
-                where: { userId: user!.id, status: "OPEN" },
+                where: myShiftWhere(user!.id),
                 select: {
                     id: true, branchId: true,
                     counter: {

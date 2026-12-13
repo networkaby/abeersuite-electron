@@ -59,6 +59,7 @@ import { loadPartyPricing } from "@/modules/pricing-strategy/lib/groupPricingSer
 import { groupRebatesExcl, rebatedRate, ruleForGroup } from "@/modules/pricing-strategy/lib/groupPricing";
 import { knownApiError } from "@/shared/lib/api";
 import { stampWarrantyTerms } from "@/modules/inventory/lib/warrantyStamp";
+import { myShiftWhere } from "@/modules/pos/lib/myShiftWhere";
 // Note: branch context comes from the cashier's active shift, NOT from the
 // session cookie. This allows multiple browsers / users to bill in parallel
 // from different counters without their active-branch cookie interfering.
@@ -110,7 +111,7 @@ export async function POST(req: Request) {
     const [saved, shift, customerAccount, loyaltyConfig, partyPricing] = await Promise.all([
         alreadySavedReply(body.requestKey),
         db.posShift.findFirst({
-            where: { userId: user!.id, status: "OPEN" },
+            where: myShiftWhere(user!.id),
             select: {
                 id: true, branchId: true,
                 counter: {

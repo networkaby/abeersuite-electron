@@ -32,6 +32,7 @@ import { requireAuth } from "@/shared/lib/auth/permissions";
 import { handleApiError } from "@/shared/lib/api";
 import { tillBalancePaise } from "@/modules/pos/lib/shiftMath";
 import { payAccountMdr } from "@/modules/pos/lib/paymentGateways";
+import { myShiftWhere } from "@/modules/pos/lib/myShiftWhere";
 
 export async function GET() {
     const { user, response } = await requireAuth();
@@ -39,7 +40,7 @@ export async function GET() {
 
     try {
         const shift = await prisma.posShift.findFirst({
-            where:   { userId: user!.id, status: { in: ["OPEN", "AWAITING_HANDOVER"] } },
+            where:   myShiftWhere(user!.id, ["OPEN", "AWAITING_HANDOVER"]),
             include: {
                 counter: {
                     include: {

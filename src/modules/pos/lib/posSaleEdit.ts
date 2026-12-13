@@ -25,6 +25,7 @@ import {
 import { netDrawsByCard, adjustGiftCardDraw } from "@/modules/coupons/lib";
 import { readSettlement, type ChargeInput, type PromoSnapshot, type TenderInput } from "@/shared/lib/accountancy/settlement";
 import { round2 } from "@/shared/lib/format";
+import { myShiftWhere } from "@/modules/pos/lib/myShiftWhere";
 
 type Tx = Prisma.TransactionClient | PrismaClient;
 
@@ -249,7 +250,7 @@ export async function planSettlement(db: Tx, ctx: PosEditContext, args: {
         const counter = (args.sourceShiftId != null
             ? (await db.posShift.findUnique({ where: { id: args.sourceShiftId }, select: { counter: { select: counterSelect } } }))?.counter
             : null)
-            ?? (await db.posShift.findFirst({ where: { userId: args.editorUserId, status: "OPEN" }, select: { counter: { select: counterSelect } } }))?.counter;
+            ?? (await db.posShift.findFirst({ where: myShiftWhere(args.editorUserId), select: { counter: { select: counterSelect } } }))?.counter;
         if (!counter) return { error: "Open a shift to take a payment on this sale.", status: 422, code: "NO_OPEN_SHIFT" };
         const r = resolveCounterPayments(payments, counter.tillAccountId, new Map(counter.paymentAccounts.map((a) => [a.id, a])));
         if (!r) return { error: "That payment account isn't on the counter this sale was rung on.", status: 422, code: "PAYMENT_METHOD_NOT_MAPPED" };

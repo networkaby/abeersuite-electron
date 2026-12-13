@@ -33,6 +33,7 @@ import { saleToSpec } from "@/modules/accountancy/lib/voucherMappers";
 import { buildSettlementJson } from "@/shared/lib/accountancy/settlement";
 import { enginePost, engineCreateSpine } from "@/modules/accountancy/lib/transactionEngine";
 import * as Sentry from "@sentry/nextjs";
+import { myShiftWhere } from "@/modules/pos/lib/myShiftWhere";
 
 const lostLineSchema = z.object({
     productId: z.number().int().positive(),
@@ -82,7 +83,7 @@ export async function POST(req: Request) {
 
         // ── Active shift (required for CASH refund + supplies branch context) ─
         const shift = await prisma.posShift.findFirst({
-            where:  { userId: user!.id, status: "OPEN" },
+            where:  myShiftWhere(user!.id),
             select: { id: true, branchId: true, counter: { select: { tillAccountId: true } } },
         });
         let tillAccountId: number | null = null;

@@ -40,6 +40,7 @@ import { computeExpectedCash, computeVariance, sumPaise, tillBalancePaise } from
 import { requestBusinessDate } from "@/shared/lib/api/requestBusinessDate";
 import { blockStartFor } from "@/shared/lib/counter/idRange";
 import { stampAttendanceIn, stampAttendanceOut } from "@/shared/lib/hr/attendanceStamp";
+import { myShiftWhere } from "@/modules/pos/lib/myShiftWhere";
 
 const takeoverSchema = z.object({
     deviceId: z.string().trim().max(200).optional(),
@@ -140,7 +141,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
             // B must not end up running two tills.
             const busy = await tx.posShift.findFirst({
-                where:  { userId: user!.id, status: { in: ["OPEN", "AWAITING_HANDOVER"] } },
+                where:  myShiftWhere(user!.id, ["OPEN", "AWAITING_HANDOVER"]),
                 select: { id: true, counter: { select: { name: true } } },
             });
             if (busy) throw new TakeoverRefused(`You already have shift #${busy.id} open on ${busy.counter.name}. Close it first.`);

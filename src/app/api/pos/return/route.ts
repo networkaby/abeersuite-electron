@@ -51,6 +51,7 @@ import { enginePost, engineCreateSpine } from "@/modules/accountancy/lib/transac
 import { reverseLoyaltyForReturn, ratesFromConfig } from "@/modules/loyalty/lib";
 import { reverseCouponRedemption, refundGiftCard, giftCardRefundableForSale } from "@/modules/coupons/lib";
 import * as Sentry from "@sentry/nextjs";
+import { myShiftWhere } from "@/modules/pos/lib/myShiftWhere";
 
 const returnLineSchema = z.object({
     invoiceLineId: z.number().int().positive(),
@@ -131,7 +132,7 @@ export async function POST(req: Request) {
 
         // ── Active shift (required for CASH refund, supplies branch context) ─
         const shift = await db.posShift.findFirst({
-            where:  { userId: user!.id, status: "OPEN" },
+            where:  myShiftWhere(user!.id),
             select: { id: true, branchId: true, counter: { select: { tillAccountId: true } } },
         });
         let tillAccountId: number | null = null;
