@@ -1,34 +1,20 @@
-# v1.20.0
+# v1.20.1
 
-Every counter must take this update — it brings database changes (ledger tags, service SAC codes, cost methods). A counter's sync pauses until it is updated, so please restart when asked.
+Every counter should take this update. It fixes a billing bug where a sale could land in another counter's cash.
 
-## Costing and stock value
+## Billing (POS)
 
-- Cost methods are now only **FIFO** and **Last Inward**. Weighted, Simple and Monthly Average are retired; FIFO is the company default.
-- A product sold to zero or below now takes its last purchase rate as cost, instead of no cost.
-- A sales return no longer enters cost at the selling rate.
-- Shipping per unit on Update Prices comes from the same purchases as the cost.
-- Purchase shipping now reaches **Freight Charges*** and therefore Costing.
+- A bill now always goes into **this counter's** shift. Before, a cashier who had left a shift open on another counter and then signed in here could have the sale, order advance or return booked into that other counter's cash.
+- The same fix covers editing a sale and taking over a shift.
 
-## Accounts and vouchers
+## Sign-in
 
-- System ledgers end in `*` (Purchase A/c*, Freight Charges*, Round Off* …) and can also be found by a Tag. If one is missing, the save is refused with a clear message instead of posting to a wrong ledger.
-- Shipping on office vouchers has its own GST % box — e.g. 500 at 18% carries 590, and the GST goes to the tax ledgers.
-- "+ Add Account" charge rows now carry GST (rate, amount, total), following the bill's inclusive switch.
-- Duplicate keeps service rows, "+ Add Account" rows and shipping; a Day Book copy in inclusive mode no longer drops item GST.
-- Update Prices → Save no longer fails on a very large margin.
+- Setting a PIN and signing in on a counter now works first time for admins too; earlier the old session sometimes stayed signed in until the next sign-out.
 
-## GST reports
+## Lock screen
 
-- GST Summary, HSN Summary and Liability now count POS and online sales, returns, services, charges and shipping GST — they match the tax ledgers.
-- Services get a **SAC code** (Settings → Services) for the HSN Summary.
+- When nobody is signed in, the counter shows the last user's day (their duty time) from attendance.
 
-## Online shop and Google
+## Campaigns
 
-- New in-store stock feed for Google Free local listings, using the Store code from App Settings.
-- Better Google listing: product brand and return policy, clearer page titles and descriptions, sign-in/cart/wishlist and empty pages kept out of search.
-- Tracking Codes take site verification tags (Google, Bing, Meta, Pinterest) and Microsoft Clarity; the privacy policy names these tools.
-
-## Product photos
-
-- AI photo edits are now saved lossless (WebP), with a new light (brightness/contrast) edit.
+- The audience count on a customer filter updates correctly when its rules change.
