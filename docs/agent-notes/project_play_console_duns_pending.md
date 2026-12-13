@@ -1,6 +1,6 @@
 ---
 name: project-play-console-duns-pending
-description: "Play Console org account on the akramuljakir Google account waits for D&B D-U-N-S (ref [masked], filed 2026-10-26); shop app rejected 2026-10-27 for rewards = financial, points hidden in app"
+description: "Play Console org account on akramuljakir; D-U-N-S 852834694 issued 2026-12-13 — next convert Personal → Organization, then re-declare Rewards/points"
 metadata:
   type: project
   modified: 2026-11-12T20:25:19.131Z
@@ -34,3 +34,5 @@ Interim (2026-10-26): Personal Play account created on akramuljakir, developer n
 **2026-11-27 late — NS Staff in review:** all app-content declarations complete (sign-in "Staff Account" entered by owner; Google's automated-device testing with it switched OFF; target 18+; data safety submitted). Closed testing "Alpha" track, release 7 (2.3.1), testers = "NS staff" list, 1 country — **In review**. Internal testing keeps serving staff meanwhile. After approval the "(unreviewed)" temporary name goes away. Never promote to production (owner).
 
 **2026-12-04 — app hiding removed:** owner asked to show everything again now the app is public. `SHOP_APP_PLAY_REVIEW` deleted; Social, Ledger / Outstanding / balance / UPI back in the app; My Wallet and checkout points show only while loyalty is switched on (owner: "keep wallet hidden if loyalty point is off"). The website portal follows the same rule. Live on phones after the `d_shop` deploy — no app build. Risk told to the owner: if loyalty is ON while Play Financial features still says "none" on the Personal account, the listing no longer matches the app; keep loyalty off until the Organization conversion + re-declaration, or accept that risk.
+
+**2026-12-13 17:59 — D-U-N-S issued: 852834694.** D&B record: "NETWORK SERVICE." (with full stop), Kalaparishad Market, Room No 12, Ground, Main Road, Abhayapuri, Bongaigaon, Assam 783384, India. Play must match this exactly. Next: Play Console → About you → Change account type to Organization with this number (Google may need 1–2 days to see a new number), then re-declare Rewards/points in Financial features before loyalty goes on.
