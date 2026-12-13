@@ -1,20 +1,12 @@
-# v1.20.1
+# v1.20.2
 
-Every counter should take this update. It fixes a billing bug where a sale could land in another counter's cash.
+Every counter should take this update. It stops counters installed for all users (in Program Files) from downloading the same update again and again.
 
-## Billing (POS)
+## App updates
 
-- A bill now always goes into **this counter's** shift. Before, a cashier who had left a shift open on another counter and then signed in here could have the sale, order advance or return booked into that other counter's cash.
-- The same fix covers editing a sale and taking over a shift.
+- On a counter installed in Program Files, the update no longer fails silently and keeps downloading. The update card now says it needs an administrator, and **Install as administrator** opens the normal installer so someone can approve it.
+- New installs are for the current Windows user only, so they can update themselves without an administrator.
 
-## Sign-in
+## Day Book
 
-- Setting a PIN and signing in on a counter now works first time for admins too; earlier the old session sometimes stayed signed in until the next sign-out.
-
-## Lock screen
-
-- When nobody is signed in, the counter shows the last user's day (their duty time) from attendance.
-
-## Campaigns
-
-- The audience count on a customer filter updates correctly when its rules change.
+- When a branch is picked, you can now filter the Day Book by counter as well.
