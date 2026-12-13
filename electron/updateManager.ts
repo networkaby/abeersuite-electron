@@ -78,6 +78,13 @@ export interface UpdateState {
     error: string | null;
     /** Where the update comes from, for the log and a support call. */
     feed: string | null;
+    /**
+     * The program folder cannot be written by this Windows user (an all-users install in
+     * Program Files). The silent installer would need a UAC prompt nobody answers, fail
+     * quietly, and the counter would find the same version again and again. So nothing
+     * installs on its own; the prompt asks for an administrator instead.
+     */
+    needsAdmin: boolean;
 }
 
 const CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -110,6 +117,7 @@ const state: UpdateState = {
     deadlineAt: null,
     error: null,
     feed: null,
+    needsAdmin: false,
 };
 
 let configured = false;
@@ -180,13 +188,29 @@ function currentTier(): UpdateTier {
     return /\[urgent\]/i.test(releaseNotes.split("\n", 1)[0] ?? "") ? "urgent" : "quiet";
 }
 
+/**
+ * Can this Windows user write into the program folder? Tried, not guessed: an admin
+ * account running unelevated still cannot write to Program Files.
+ */
+function programFolderWritable(): boolean {
+    const probe = path.join(path.dirname(app.getPath("exe")), `.write-test-${process.pid}`);
+    try {
+        fs.writeFileSync(probe, "");
+        fs.rmSync(probe, { force: true });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 function applyTier(): void {
     const tier = currentTier();
     // A clean quit (tray → Quit, Windows shutting down) installs an update that has to go
-    // in anyway; a quiet one waits for somebody to choose it.
-    autoUpdater.autoInstallOnAppQuit = tier !== "quiet";
+    // in anyway; a quiet one waits for somebody to choose it. Never when it needs an
+    // administrator: the silent installer would fail and the loop would start again.
+    autoUpdater.autoInstallOnAppQuit = tier !== "quiet" && !state.needsAdmin;
     if (tier === state.tier && state.deadlineAt !== null) return;
-    const grace = graceMs(tier);
+    const grace = state.needsAdmin ? null : graceMs(tier);
     // A deadline only starts counting once the update is actually here to install.
     const deadlineAt = grace !== null && state.phase === "ready" ? Date.now() + grace : null;
     patch({ tier, deadlineAt });
@@ -230,7 +254,7 @@ function onSafeScreen(): boolean {
  * "Restart now" installs it.
  */
 function safeToInstall(): boolean {
-    if (cartBusy || state.tier === "quiet") return false;
+    if (cartBusy || state.tier === "quiet" || state.needsAdmin) return false;
     return powerMonitor.getSystemIdleTime() >= urgentIdleSeconds() || onSafeScreen();
 }
 
@@ -338,7 +362,22 @@ export function install(reason: string): void {
         console.log("[Updater] UPDATE_DRY_RUN=1 — would run the installer now; staying up.");
         return;
     }
-    showUpdateSplash(state.version);
+    // No splash for the visible installer: it would sit over the UAC prompt and the wizard.
+    if (!state.needsAdmin) showUpdateSplash(state.version);
+
+    if (state.needsAdmin) {
+        // Asked for by a person at the counter ("Install as administrator"), so run the
+        // installer VISIBLY: its UAC prompt has someone to answer it. The app comes back
+        // through the installer's own Finish/run-after-finish.
+        try {
+            autoUpdater.autoInstallOnAppQuit = false;
+            autoUpdater.quitAndInstall(false, true);
+        } catch (err) {
+            console.error("[Updater] quitAndInstall (visible) failed:", err);
+            patch({ phase: "ready", error: String(err) });
+        }
+        return;
+    }
 
     // ── The fast path ────────────────────────────────────────────────────────
     // If stagedUpdate.ts has already unpacked this version beside the program folder,
@@ -479,8 +518,16 @@ export function setupAutoUpdater(opts: { isDev: boolean; landingPage: string }):
             if (state.phase === "ready" && info.version === state.version) return;
             releaseNotes = notesText(info) || releaseNotes;
             minimumVersion = minimumFrom(info) ?? minimumVersion;
-            patch({ phase: "ready", version: info.version, percent: 100, deadlineAt: null });
+            const needsAdmin = !isDryRun() && !programFolderWritable();
+            patch({ phase: "ready", version: info.version, percent: 100, deadlineAt: null, needsAdmin });
             applyTier();
+            if (needsAdmin) {
+                console.warn(
+                    `[Updater] ${info.version} downloaded, but ${path.dirname(app.getPath("exe"))} is not writable ` +
+                        "by this Windows user — waiting for an administrator instead of installing silently.",
+                );
+                return;
+            }
             console.log(
                 `[Updater] ${info.version} downloaded (${state.tier}, minimum ${minimumVersion ?? "none"}) — ` +
                     (state.tier === "quiet" ? "waiting for Restart now." : "waiting for a safe moment."),

@@ -89,6 +89,35 @@ export default function UpdatePrompt() {
     const installing = state.phase === "installing";
     const restartNow = () => void api()?.installNow().catch(() => {});
 
+    // Installed for all users (Program Files): only an administrator can put the update
+    // in. Never blocking — billing goes on — and it never installs by itself.
+    if (state.needsAdmin) {
+        return (
+            <div
+                role="status"
+                className="fixed bottom-4 right-4 z-10000 w-80 rounded-lg border border-destructive bg-background p-4 shadow-lg"
+            >
+                <p className="text-sm font-semibold">AbeerSuite {state.version} needs an administrator</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                    {installing
+                        ? "Opening the installer — approve the Windows prompt…"
+                        : "This PC has AbeerSuite installed for all users, so the update cannot install by itself. Call the owner, or install it now and approve the Windows prompt."}
+                </p>
+                {!installing && (
+                    <div className="mt-3 flex justify-end">
+                        <button
+                            type="button"
+                            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                            onClick={restartNow}
+                        >
+                            Install as administrator
+                        </button>
+                    </div>
+                )}
+            </div>
+        );
+    }
+
     if (state.tier === "quiet") {
         if (hiddenFor(later, state.version, now)) return null;
         return (

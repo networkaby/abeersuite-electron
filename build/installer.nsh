@@ -104,6 +104,22 @@
   !define REQUIRED_FREE_KB 700000
 !endif
 
+; ── Always "only for me" on a new install ───────────────────────────────────
+; An all-users copy in Program Files cannot be written by the counter's Windows user,
+; so its silent auto-update needs a UAC prompt nobody answers: it fails quietly and the
+; same version downloads again and again (Counter 21, 2026-12-13). So the "for all
+; users" chooser is skipped and a fresh install goes under %LOCALAPPDATA%\Programs.
+; A PC that ALREADY has an all-users copy keeps updating it in place (with an admin):
+; moving it would need that admin anyway — uninstall and reinstall to move it.
+; Not in the uninstaller: it must still find and remove an existing all-users copy.
+!ifndef BUILD_UNINSTALLER
+!macro customInstallMode
+  ${If} $hasPerMachineInstallation != "1"
+    StrCpy $isForceCurrentInstall "1"
+  ${EndIf}
+!macroend
+!endif
+
 !macro preInit
   ; Per-user install (perMachine: false), so the payload lands under
   ; $LOCALAPPDATA and %TEMP% is on the same drive. $INSTDIR is not set this

@@ -10,12 +10,20 @@ import { cacheFace, faceDataUrl, forgetFace, loginBackgroundPath, readRoster, RO
 import { ensureAutoStartMatchesPreference, initAutoStartPreference, isAutoStartEnabled, setAutoStart, writeAutoStartPreference } from "./autoStart";
 
 // ── File log ─────────────────────────────────────────────────────────────────
-// A fresh log per run (not appended) — this exists to answer "why didn't it boot this
+// A fresh log per run (not appended), plus the one before it as main.prev.log — this exists to answer "why didn't it boot this
 // time", not as an audit trail, so it stays small on a counter that runs for weeks.
 // A boot failure shows this exact path so it is never just a silent blank window.
 export const LOG_FILE = path.join(app.getPath("userData"), "logs", "main.log");
 try {
     fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
+    // Keep the run before this one as main.prev.log. An update installs by restarting,
+    // so without it the log of the attempt that went wrong is wiped by the very restart
+    // that followed it. One previous run only: the size stays bounded.
+    try {
+        fs.renameSync(LOG_FILE, LOG_FILE.replace(/\.log$/, ".prev.log"));
+    } catch {
+        // First run, or the old file is locked — start fresh as before.
+    }
     const logStream = fs.createWriteStream(LOG_FILE, { flags: "w" });
     const writeLine = (level: string, args: unknown[]) => {
         const msg = args.map((a) => (a instanceof Error ? (a.stack ?? a.message) : String(a))).join(" ");
