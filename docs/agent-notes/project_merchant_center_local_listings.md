@@ -18,4 +18,6 @@ State on 2026-12-11:
 
 2026-12-13: owner said "archive all" — all 34 "Added in Merchant Center" items archived (archive dialog counted 33 — which one is missing is unchecked; the main list has none left). All products now = 202 = feed only. Items with no feed product (CCTV kits, computer sets, iBall keyboard/speaker, headphones, car charger) must be added in the office and published to come back.
 
-**How to apply:** open steps, in order — (1) done 2026-12-12 (see above); if "Invalid store code" persists past 48 h, check the Merchant Center ↔ Business Profile link (Settings → Access and services / Business info → Stores); (2) Verify inventory if Google asks; (3) DONE 2026-12-13 — **archive** (not delete) the 34 "Added in Merchant Center" items — list any not in the feed to the owner first. Account settings and archiving need the owner's go-ahead each time.
+2026-12-13 fetch (00:00 IST): local inventory source fixed itself — 202 updated, 202 matched, no file issues; the "Invalid store code" was link sync lag. Products → Sales channels still showed the empty "Show what's in store / Add products to stores" page the same day — that button is for typing stock by hand; do not use it, the feed fills the store.
+
+**How to apply:** open steps, in order — (1) DONE — inventory matched 2026-12-13; (2) Verify inventory if Google asks; (3) DONE 2026-12-13 — **archive** (not delete) the 34 "Added in Merchant Center" items — list any not in the feed to the owner first. Account settings and archiving need the owner's go-ahead each time.
