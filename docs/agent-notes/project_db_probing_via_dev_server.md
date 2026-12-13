@@ -6,6 +6,11 @@ metadata:
   modified: 2026-09-16T21:45:58.490Z
 ---
 
+**2026-12-13: `.env` no longer has a plain `DIRECT_URL`.** It holds `DIRECT_URL_1` / `DIRECT_URL_2`;
+live counter data (Counter 24, current shifts) was in **`_2`**, and `_1` is stale despite its "current
+project" comment. Check by a recent voucher before trusting either. `require('dotenv')` from the
+scratchpad needs `NODE_PATH=<repo>/node_modules`.
+
 **Live Supabase IS reachable from the Bash tool** (confirmed 2026-09-13, read-only
 schema + count queries). Two things have to be right:
 
