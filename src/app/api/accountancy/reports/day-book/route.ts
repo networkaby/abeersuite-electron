@@ -138,6 +138,10 @@ export async function GET(req: Request) {
     const uvMatch = search ? /^\s*(?:uv[-\s]?)?(\d{1,10})\s*$/i.exec(search) : null;
     const uvSearchId = uvMatch ? Number(uvMatch[1]) : null;
     const branchId = searchParams.get("branchId");
+    /** "office" = raised in the office (no counter); a number = that counter. */
+    const counterParam = searchParams.get("counterId");
+    const counterId = counterParam === "office" ? null
+        : counterParam && /^\d+$/.test(counterParam) ? Number(counterParam) : undefined;
     const refsSince = parseSince(searchParams.get("refsSince"));
     const since = parseSince(searchParams.get("since"));
     /** Only vouchers with money still unmatched — "due" or "partial". Every
@@ -214,6 +218,7 @@ export async function GET(req: Request) {
             ...(kinds ? { type: { in: kinds } } : {}),
             ...(statuses.length > 0 ? { status: { in: statuses } } : {}),
             ...(branchId && branchId !== "__all__" ? { branchId } : {}),
+            ...(counterId !== undefined ? { sourceCounterId: counterId } : {}),
             ...(from || to ? {
                 date: {
                     ...(from ? { gte: new Date(from) } : {}),

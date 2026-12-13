@@ -23,6 +23,7 @@ import { fmt } from "@/shared/lib/format/moneyInr";
 import { useDayBook } from "@/modules/accountancy/hooks/useDayBook";
 import { useRegisterFilters, type DatePreset } from "@/modules/accountancy/hooks/useRegisterFilters";
 import { useEscapeBack } from "@/shared/hooks/useEscapeBack";
+import { useCounterOptions } from "@/shared/hooks/useCounterOptions";
 import { NON_REGULAR_KINDS } from "@/modules/accountancy/lib/voucherKinds";
 import { VoucherRegisterTable } from "@/modules/accountancy/components/VoucherRegisterTable";
 import { TallyDateInput } from "@/shared/components/TallyDateInput";
@@ -55,6 +56,27 @@ export default function DayBookPage() {
         catch { return false; }
     });
 
+    // Counter filter — only inside one branch. "office" = raised with no counter.
+    const [counterId, setCounterId] = useState(() => {
+        try { return localStorage.getItem("daybook:counter") ?? "__all__"; }
+        catch { return "__all__"; }
+    });
+    const { counters } = useCounterOptions();
+    const branchCounters = useMemo(
+        () => counters
+            .filter((c) => c.branchId === filters.branchFilter)
+            .sort((a, b) => a.counterNumber - b.counterNumber),
+        [counters, filters.branchFilter],
+    );
+    const branchPicked = filters.branchFilter !== "__all__";
+    // A counter of another branch (or any counter under "All branches") would
+    // silently empty the list — treat it as "All counters".
+    const effectiveCounterId = !branchPicked ? "__all__"
+        : counterId === "office" || branchCounters.some((c) => String(c.id) === counterId) ? counterId
+        : "__all__";
+    const changeBranch = (v: string) => { filters.setBranchFilter(v); setCounterId("__all__"); };
+
+    useEffect(() => { try { localStorage.setItem("daybook:counter", counterId); } catch {} }, [counterId]);
     useEffect(() => { try { localStorage.setItem("daybook:unsettled", unsettledOnly ? "1" : "0"); } catch {} }, [unsettledOnly]);
     useEffect(() => { try { localStorage.setItem("daybook:kind",     kind);     } catch {} }, [kind]);
     useEffect(() => { try { localStorage.setItem("daybook:category", category); } catch {} }, [category]);
@@ -66,10 +88,11 @@ export default function DayBookPage() {
         kind,
         statuses,
         branchId: filters.branchFilter,
+        counterId: effectiveCounterId,
         category,
         unsettledOnly,
         search:   filters.search,
-    }), [filters.from, filters.to, kind, statuses, filters.branchFilter, category, unsettledOnly, filters.search]);
+    }), [filters.from, filters.to, kind, statuses, filters.branchFilter, effectiveCounterId, category, unsettledOnly, filters.search]);
 
     // Live updates come with the data source now — `useDayBook` subscribes to
     // `ledger` itself, so every consumer of it follows the floor, not just this page.
@@ -166,7 +189,7 @@ export default function DayBookPage() {
                 {/* Branch filter */}
                 <div className="flex flex-col gap-1">
                     <label className="text-xs font-medium text-muted-foreground">Branch</label>
-                    <Select value={filters.branchFilter} onValueChange={filters.setBranchFilter}>
+                    <Select value={filters.branchFilter} onValueChange={changeBranch}>
                         <SelectTrigger className="h-8 w-40">
                             <SelectValue placeholder="All branches" />
                         </SelectTrigger>
@@ -174,6 +197,23 @@ export default function DayBookPage() {
                             <SelectItem value="__all__">All branches</SelectItem>
                             {branches.map((b) => (
                                 <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+
+                {/* Counter filter — the selected branch's counters */}
+                <div className="flex flex-col gap-1">
+                    <label className="text-xs font-medium text-muted-foreground">Counter</label>
+                    <Select value={effectiveCounterId} onValueChange={setCounterId} disabled={!branchPicked}>
+                        <SelectTrigger className="h-8 w-40" title={branchPicked ? undefined : "Pick a branch first"}>
+                            <SelectValue placeholder="All counters" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="__all__">All counters</SelectItem>
+                            <SelectItem value="office">Office (no counter)</SelectItem>
+                            {branchCounters.map((c) => (
+                                <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
                             ))}
                         </SelectContent>
                     </Select>

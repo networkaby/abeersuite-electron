@@ -112,6 +112,8 @@ export type DayBookQuery = {
     kind?:     string;
     statuses?: string[];
     branchId?: string;
+    /** "__all__" | "office" (no counter) | a counter id. */
+    counterId?: string;
     /** "optional" | "inventory" — the Day Book's category quick-filters. */
     category?: string;
     /** Show only vouchers with money still unmatched — due or partial. */
@@ -183,7 +185,7 @@ function viewKey(q: DayBookQuery): string {
     return [
         ROW_SHAPE,
         q.from, q.to, q.kind ?? "", (q.statuses ?? []).slice().sort().join("+"),
-        q.branchId ?? "", q.category ?? "", q.unsettledOnly ? "unsettled" : "",
+        q.branchId ?? "", q.counterId ?? "", q.category ?? "", q.unsettledOnly ? "unsettled" : "",
     ].join("|");
 }
 
@@ -270,6 +272,7 @@ async function fetchDayBook(
             ...(q.kind && q.kind !== "__all__" ? { kind: q.kind } : {}),
             ...((q.statuses ?? []).length > 0 ? { statuses: (q.statuses ?? []).join(",") } : {}),
             ...(q.branchId && q.branchId !== "__all__" ? { branchId: q.branchId } : {}),
+            ...(q.counterId && q.counterId !== "__all__" ? { counterId: q.counterId } : {}),
             ...(q.category ? { category: q.category } : {}),
             ...(q.unsettledOnly ? { settlement: "open" } : {}),
             ...(search ? { search } : {}),
