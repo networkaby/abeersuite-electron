@@ -1,12 +1,11 @@
-# v1.20.2
+# v1.20.3
 
-Every counter should take this update. It stops counters installed for all users (in Program Files) from downloading the same update again and again.
+A small fix release. Install it when convenient — nothing changes in billing or sync.
 
-## App updates
+## Vouchers
 
-- On a counter installed in Program Files, the update no longer fails silently and keeps downloading. The update card now says it needs an administrator, and **Install as administrator** opens the normal installer so someone can approve it.
-- New installs are for the current Windows user only, so they can update themselves without an administrator.
+- Opening a receipt that went into a payment gateway ledger (for example a counter UPI receipt into PhonePe) from the Day Book now shows that ledger in the "Received in" box, instead of leaving it blank. Any ledger a voucher already uses stays in the list when you edit it.
 
-## Day Book
+## Staff email forwarding
 
-- When a branch is picked, you can now filter the Day Book by counter as well.
+- Saving a forwarding address that is not yet verified no longer shows Cloudflare's error. AbeerSuite now sends the verify mail and tells you to click the link in it, then press Save again. Pressing Save a second time within a day keeps the same verify mail valid.
