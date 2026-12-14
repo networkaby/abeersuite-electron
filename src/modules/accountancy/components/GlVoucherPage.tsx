@@ -484,17 +484,19 @@ export function GlVoucherPage({ kind, voucherId, onClose, onSaved, initialParty 
     // keeps it (Vault ↔ Counter). A till already on an old voucher stays visible.
     const inUse = new Set<number | null>([effectiveTopAccountId, ...rows.map((r) => r.accountId)]);
     const tillAllowed = (a: GlAccount) => !isPayRec || !a.isTill || inUse.has(a.id);
-    const topAccounts = accounts.filter(copy.topFilter).filter(tillAllowed);
+    // A ledger the voucher already uses always stays listed, even outside the
+    // box's usual set — e.g. a counter UPI receipt into a Payment Gateway
+    // ledger (PhonePe) must open in edit with that ledger, not a blank box.
+    const topAccounts = accounts.filter((a) => inUse.has(a.id) || (copy.topFilter(a) && tillAllowed(a)));
     // Sales/Purchase Accounts groups carry inventory-linked trading ledgers
     // (Sales A/c, Purchase A/c, and their Returns) — those belong on
     // sale/purchase vouchers, not a plain expense/income Payment or Receipt.
-    const rowAccounts = accounts
-        .filter(copy.rowFilter)
-        .filter(tillAllowed)
-        .filter((a) => !isPayRec || !incomeExpOnly ||
+    const rowAccounts = accounts.filter((a) => inUse.has(a.id) || (
+        copy.rowFilter(a) && tillAllowed(a) &&
+        (!isPayRec || !incomeExpOnly ||
             (a.group?.type === rowNatureType &&
                 a.group?.name !== ACCOUNT_GROUPS.SALES_ACCOUNTS &&
-                a.group?.name !== ACCOUNT_GROUPS.PURCHASE_ACCOUNTS));
+                a.group?.name !== ACCOUNT_GROUPS.PURCHASE_ACCOUNTS))));
     const topAccount  = effectiveTopAccountId ? accountById.get(effectiveTopAccountId) : undefined;
 
     // The party ledger this voucher stands against — stamped on the spine so
