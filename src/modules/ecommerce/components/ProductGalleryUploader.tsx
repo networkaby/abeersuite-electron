@@ -19,7 +19,10 @@ export default function ProductGalleryUploader({
     onChange,
     selected: selectedProp,
     onSelectedChange,
+    productId,
 }: {
+    /** Saved product: uploads get its readable name + meta (photoNaming.ts). A new product's photos keep random names. */
+    productId?: number;
     urls: string[];
     onChange: (urls: string[]) => void;
     /**
@@ -53,7 +56,7 @@ export default function ProductGalleryUploader({
         async (source: File | string) => {
             setUploading(true);
             try {
-                const secureUrl = await uploadImageToCloudinary(source, "/api/upload-signature", "shop/products");
+                const secureUrl = await uploadImageToCloudinary(source, "/api/upload-signature", "shop/products", productId);
                 onChange([...urls, secureUrl]);
                 setSelected(urls.length); // select what was just added
                 toast.success("Image uploaded");
@@ -311,6 +314,7 @@ export default function ProductGalleryUploader({
             />
             {adjustIdx !== null && urls[adjustIdx] ? (
                 <ImageAdjustDialog
+                    productId={productId}
                     key={adjustIdx}
                     url={urls[adjustIdx]}
                     open
@@ -320,6 +324,7 @@ export default function ProductGalleryUploader({
             ) : null}
             {cleanIdx !== null && urls[cleanIdx] ? (
                 <PhotoCleanUpDialog
+                    productId={productId}
                     key={`clean-${cleanIdx}`}
                     url={urls[cleanIdx]}
                     onClose={() => setCleanIdx(null)}
@@ -328,6 +333,7 @@ export default function ProductGalleryUploader({
             ) : null}
             {editIdx !== null && urls[editIdx] ? (
                 <PhotoEditorDialog
+                    productId={productId}
                     key={`edit-${editIdx}`}
                     url={urls[editIdx]}
                     onClose={() => setEditIdx(null)}

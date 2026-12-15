@@ -252,11 +252,11 @@ export default function AiCopyPanel({
                 </div>
             )}
             {checkFlags && <DataFlags flags={checkFlags} title={parked ? "Not written — parked in Attention. Check the real unit:" : "Not written — fix this product's data first:"} />}
-            {!draft && !photoRun && !!photoOffers?.length && <AiPhotoPicker suggestions={photoOffers} checklist={photoChecklist} onAdd={onAddPhotos} />}
+            {!draft && !photoRun && !!photoOffers?.length && <AiPhotoPicker productId={productId} suggestions={photoOffers} checklist={photoChecklist} onAdd={onAddPhotos} />}
             {photoRun && !draft && (
                 <div className="space-y-2 text-sm">
                     {photoRun.photoArrange && <AiPhotoArrange arrange={photoRun.photoArrange} gallery={imageUrls} onGallery={onGallery} />}
-                    {photoRun.photoSuggestions && <AiPhotoPicker suggestions={photoRun.photoSuggestions} checklist={photoChecklist} onAdd={onAddPhotos} />}
+                    {photoRun.photoSuggestions && <AiPhotoPicker productId={productId} suggestions={photoRun.photoSuggestions} checklist={photoChecklist} onAdd={onAddPhotos} />}
                 </div>
             )}
             {draft && (
@@ -286,7 +286,7 @@ export default function AiCopyPanel({
                         <AiPhotoArrange arrange={photoView.photoArrange} gallery={imageUrls} onGallery={onGallery} />
                     )}
                     {photoView?.photoSuggestions && (
-                        <AiPhotoPicker suggestions={photoView.photoSuggestions} checklist={photoChecklist} onAdd={onAddPhotos} />
+                        <AiPhotoPicker productId={productId} suggestions={photoView.photoSuggestions} checklist={photoChecklist} onAdd={onAddPhotos} />
                     )}
                 </div>
             )}

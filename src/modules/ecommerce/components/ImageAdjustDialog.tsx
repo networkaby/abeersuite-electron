@@ -72,11 +72,13 @@ export default function ImageAdjustDialog({
     open,
     onOpenChange,
     onSave,
+    productId,
 }: {
     url: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onSave: (nextUrl: string) => void;
+    productId?: number;
 }) {
     const [adjust, setAdjust] = useState<ImageAdjust>(() => readAdjust(url));
     // Natural size is kept in state (not read off a ref during render) so the
@@ -370,6 +372,7 @@ export default function ImageAdjustDialog({
         </Dialog>
         {editing ? (
             <PhotoEditorDialog
+                productId={productId}
                 url={original}
                 onClose={() => setEditing(false)}
                 onSave={(next) => {

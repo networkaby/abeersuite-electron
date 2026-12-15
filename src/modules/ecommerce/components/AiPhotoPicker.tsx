@@ -19,7 +19,9 @@ export function AiPhotoPicker({
     suggestions,
     checklist,
     onAdd,
+    productId,
 }: {
+    productId?: number;
     suggestions: PhotoSuggestion[];
     checklist: PhotoChecklist | null;
     /** Our copies of the picked photos, with the kinds they fill. */
@@ -49,7 +51,7 @@ export function AiPhotoPicker({
         const chosen = ordered.filter((s) => picked.has(s.url));
         const done = await Promise.all(chosen.map(async (s) => {
             try {
-                return { from: s.url, url: await uploadImageToCloudinary(s.url, "/api/upload-signature", "shop/products"), kind: s.kind };
+                return { from: s.url, url: await uploadImageToCloudinary(s.url, "/api/upload-signature", "shop/products", productId), kind: s.kind };
             } catch {
                 return null;
             }

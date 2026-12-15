@@ -12,9 +12,9 @@ import type { PhotoKind } from "./shopPhotos";
  * Photos screen then saves on the product or master. Throws an Error whose
  * message can be shown as it is.
  */
-export async function uploadShopPhoto(file: File, kind: PhotoKind): Promise<string> {
+export async function uploadShopPhoto(file: File, kind: PhotoKind, productId?: number): Promise<string> {
     try {
-        return await uploadImageToCloudinary(await shrinkImage(file), `/api/mobile/photos/signature?kind=${kind}`);
+        return await uploadImageToCloudinary(await shrinkImage(file), `/api/mobile/photos/signature?kind=${kind}`, undefined, productId);
     } catch (e) {
         throw new Error(uploadErrorText(e));
     }

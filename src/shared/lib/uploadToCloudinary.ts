@@ -17,12 +17,14 @@ export async function uploadImageToCloudinary(
     file: File | string,
     signatureUrl = "/api/upload-signature",
     folder?: string,
+    /** A product photo: the server names it and adds its meta (photoNaming.ts). */
+    productId?: number | null,
 ): Promise<string> {
     // A HEIC photo is stored as JPG — the signature must carry the same `format`.
     const toJpg = isHeif(file);
     const { data: sig } = await axios.get<{
-        timestamp: number; signature: string; apiKey: string; cloudName: string; folder: string; format?: "jpg";
-    }>(signatureUrl, { params: { ...(folder ? { folder } : {}), ...(toJpg ? { format: "jpg" } : {}) } });
+        timestamp: number; signature: string; apiKey: string; cloudName: string; folder: string; format?: "jpg"; extra?: Record<string, string>;
+    }>(signatureUrl, { params: { ...(folder ? { folder } : {}), ...(toJpg ? { format: "jpg" } : {}), ...(productId ? { productId } : {}) } });
 
     const form = new FormData();
     form.append("file", file);
@@ -31,6 +33,7 @@ export async function uploadImageToCloudinary(
     form.append("signature", sig.signature);
     form.append("folder", sig.folder);
     if (sig.format) form.append("format", sig.format);
+    for (const [k, v] of Object.entries(sig.extra ?? {})) form.append(k, v);
 
     const res = await axios.post<{ secure_url: string }>(
         `https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`,

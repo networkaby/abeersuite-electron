@@ -27,10 +27,13 @@ export default function PhotoCleanUpDialog({
     url,
     onClose,
     onSave,
+    productId,
 }: {
     url: string;
     onClose: () => void;
     onSave: (nextUrl: string) => void;
+    /** Saved product: the new photo gets its readable name + meta (photoNaming.ts). */
+    productId?: number;
 }) {
     const original = withoutAdjust(url);
     // Boxes / packs / cards: keep white panels from being cut through (agent's --solid).
@@ -69,7 +72,7 @@ export default function PhotoCleanUpDialog({
             const file = transparent
                 ? new File([result.blob], "clean.png", { type: "image/png" })
                 : new File([result.blob], "clean.jpg", { type: "image/jpeg" });
-            const uploaded = await uploadImageToCloudinary(file, "/api/upload-signature", "shop/products");
+            const uploaded = await uploadImageToCloudinary(file, "/api/upload-signature", "shop/products", productId);
             onSave(isAiSkipped(url) ? setAiSkipped(uploaded, true) : uploaded);
             toast.success("Cleaned-up photo saved");
             onClose();

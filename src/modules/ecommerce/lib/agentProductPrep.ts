@@ -268,7 +268,7 @@ async function originLine(id: number): Promise<string> {
 const suggestedNext = (runs: PrepRun[] | undefined) => Number([...aiRuns(runs)].reverse().find((r) => !r.part.includes("refused"))?.next ?? 0) || null;
 
 /** Copy a page photo (a URL Cloudinary fetches itself) or an edited photo's bytes into our Cloudinary (shop/products). Null when it fails. */
-const copyToOurPhotos = (file: string | Blob) => uploadToCloudinary(file, "shop/products");
+const copyToOurPhotos = (file: string | Blob, productId: number) => uploadToCloudinary(file, "shop/products", productId);
 
 // ── Edited photo (cut-out / blanked MRP / crop / straighten / light / resave) ──────────────────────────────────────
 
@@ -304,7 +304,7 @@ export async function replacePhotoWithEdit(id: number, n: number, file: Blob | n
     if (!original) throw new AgentCopyError(`No photo ${n} — the product has fewer photos`);
     // A re-save only replaces an AI edit on record — checked before anything is stored or swapped.
     if (edit === "resave" && !(await readState(id))?.edits?.some((e) => e.url === original)) throw new AgentCopyError("resave only replaces an AI edit — photo " + n + " has no edit record");
-    const url = edit === "restore" ? restoreUrl! : await copyToOurPhotos(file!);
+    const url = edit === "restore" ? restoreUrl! : await copyToOurPhotos(file!, id);
     if (!url) throw new AgentCopyError("Could not store the edited photo — Cloudinary is not set up or refused it");
     const next = gallery.map((u) => (u === original ? url : u));
     await updateShopProduct(id, { galleryUrls: next, galleryBase: gallery, imageUrl: next[0] ?? null });
@@ -837,7 +837,7 @@ async function writeModelNo(id: number, p: ProductRow, value: string) {
 }
 
 /** Photos: sure ones applied to `patch` now (added ones copied into our storage first), the rest offered to staff. */
-async function applyPhotos(ph: PhotoPlan, p: ProductRow, trusted: PageRead[], patch: ShopProductPatch, notes: string[], tags: PhotoCheck["tags"]) {
+async function applyPhotos(id: number, ph: PhotoPlan, p: ProductRow, trusted: PageRead[], patch: ShopProductPatch, notes: string[], tags: PhotoCheck["tags"]) {
     const gallery = galleryOf(p);
     const onPage = new Map(trusted.flatMap((pg) => pg.photos.map((u) => [u, pg] as const)));
     const wanted = ph.add.filter((x) => onPage.has(x.url) && !gallery.includes(x.url)).slice(0, AI_PHOTO_LIMITS.total);
@@ -847,7 +847,7 @@ async function applyPhotos(ph: PhotoPlan, p: ProductRow, trusted: PageRead[], pa
     const copyOf = new Map<string, string>();
     const failed: typeof wanted = [];
     for (const x of wanted) {
-        const ours = await copyToOurPhotos(x.url);
+        const ours = await copyToOurPhotos(x.url, id);
         if (ours) copyOf.set(x.url, ours); else failed.push(x);
     }
     if (failed.length) notes.push(`${failed.length} photo(s) could not be copied to our storage — offered to add by hand instead.`);
@@ -974,7 +974,7 @@ export async function savePart3(id: number, b: z.infer<typeof part3Schema>, run?
     const fix = [...checked.copy.flags];
     applyShipping(b.shipping, p, facts, checked.trusted, patch, notes);
     const fillModelNo = modelNoToFill(b.modelNo, p, facts, checked.trusted, notes, fix);
-    const ph = await applyPhotos(b.photos, p, checked.trusted, patch, notes, b.photoCheck.tags);
+    const ph = await applyPhotos(id, b.photos, p, checked.trusted, patch, notes, b.photoCheck.tags);
     const list = await photoListOf(3, id, b.photoCheck, ph.gallery, ph.remove, ph.alias, ph.wrong);
     patch.photoChecklist = list.checklist;
     notes.push(...list.dropNotes);
@@ -1059,7 +1059,7 @@ export async function savePart5(id: number, b: z.infer<typeof part5Schema>, run?
         : {};
     applyShipping(b.shipping, p, { labelFacts: { ...(search?.labelFacts ?? {}), ...sentLabel }, seen: search?.seen ?? {} }, trusted, patch, notes);
 
-    const ph = await applyPhotos(b.photos, p, trusted, patch, notes, b.photoCheck.tags);
+    const ph = await applyPhotos(id, b.photos, p, trusted, patch, notes, b.photoCheck.tags);
     if (!trusted.length && (b.photos.add.length || b.photos.suggest.length)) notes.push("No saved search for this product — photos can only be added by hand.");
     const list = await photoListOf(5, id, b.photoCheck, ph.gallery, ph.remove, ph.alias, ph.wrong);
     patch.photoChecklist = list.checklist;

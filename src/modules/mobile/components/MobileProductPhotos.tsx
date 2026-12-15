@@ -113,7 +113,7 @@ export default function MobileProductPhotos({ id }: { id: number }) {
     const send = async (item: Pending) => {
         setPending((list) => list.map((p) => (p.key === item.key ? { ...p, error: undefined } : p)));
         try {
-            const url = item.url ?? setAiSkipped(await uploadShopPhoto(item.file, "product"), item.aiSkip);
+            const url = item.url ?? setAiSkipped(await uploadShopPhoto(item.file, "product", id), item.aiSkip);
             // Remember the upload, so Retry after a failed save does not send the photo again.
             setPending((list) => list.map((p) => (p.key === item.key ? { ...p, url } : p)));
             rememberUnsaved(id, url);

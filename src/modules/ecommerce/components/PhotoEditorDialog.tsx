@@ -63,10 +63,13 @@ export default function PhotoEditorDialog({
     url,
     onClose,
     onSave,
+    productId,
 }: {
     url: string;
     onClose: () => void;
     onSave: (nextUrl: string) => void;
+    /** Saved product: the new photo gets its readable name + meta (photoNaming.ts). */
+    productId?: number;
 }) {
     const [saving, setSaving] = useState(false);
 
@@ -78,7 +81,7 @@ export default function PhotoEditorDialog({
         setSaving(true);
         try {
             const file = await canvasToLosslessFile(canvas);
-            const uploaded = await uploadImageToCloudinary(file, "/api/upload-signature", "shop/products");
+            const uploaded = await uploadImageToCloudinary(file, "/api/upload-signature", "shop/products", productId);
             onSave(isAiSkipped(url) ? setAiSkipped(uploaded, true) : uploaded);
             toast.success("Edited photo saved");
             onClose();

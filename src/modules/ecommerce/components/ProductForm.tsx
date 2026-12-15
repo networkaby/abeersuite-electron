@@ -1094,6 +1094,7 @@ export default function ProductForm({
                         )}
                     </div>
                     <ProductGalleryUploader
+                        productId={initial?.id}
                         urls={galleryUrls}
                         onChange={setGalleryUrls}
                         selected={selectedImage}
