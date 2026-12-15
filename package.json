@@ -1,7 +1,7 @@
 {
   "name": "abeersuite-electron",
-  "version": "1.20.3",
-  "minimumCounterVersion": "1.20.2",
+  "version": "1.20.4",
+  "minimumCounterVersion": "1.20.4",
   "description": "AbeerSuite Desktop Operating System",
   "author": "AbeerSuite",
   "main": "dist-electron/main.js",
