@@ -105,7 +105,7 @@ export function DailyBreakupTable<T>({ entries, opening, from, to, normalBalance
 
     return (
         <table className="w-full text-sm">
-            <thead className="sticky top-0 z-10">
+            <thead className="sticky top-0 z-10 bg-background">
                 <tr className="border-b border-border bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-2 text-left font-medium">Particulars</th>
                     <th className="px-4 py-2 text-right font-medium">Debit</th>

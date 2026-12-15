@@ -693,7 +693,7 @@ export function AccountLedgerExplorer({
                                         />
                                     ) : (
                                         <table className="w-full text-sm">
-                                            <thead className="sticky top-0 z-10">
+                                            <thead className="sticky top-0 z-10 bg-background">
                                                 <tr className="bg-muted/60 border-b border-border text-xs text-muted-foreground uppercase tracking-wide">
                                                     <th className="px-4 py-2 text-left font-medium">Date</th>
                                                     <th className="px-4 py-2 text-left font-medium">Voucher</th>

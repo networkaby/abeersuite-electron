@@ -23,7 +23,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import axios from "axios";
 import { toast } from "sonner";
-import { CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Link2, Loader2, Lock, RefreshCw, Sparkles, Trash2, Unlink, Upload, Wand2 } from "lucide-react";
+import { BookOpen, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Link2, Loader2, Lock, RefreshCw, Sparkles, Trash2, Unlink, Upload, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { fmt } from "@/shared/lib/format/moneyInr";
@@ -613,6 +613,13 @@ export function BankReconciliationPage() {
                     <Button variant="outline" onClick={toggleStats} title={showStats ? "Hide the reconciliation summary and give the table its room" : "Show the reconciliation summary"} aria-expanded={showStats}>
                         {showStats ? <ChevronUp size={14} className="mr-1" /> : <ChevronDown size={14} className="mr-1" />} Summary
                     </Button>
+                    {data && (
+                        <Button variant="outline" asChild title="Open this ledger in Bank Book">
+                            <Link href={`/office/accountancy/bank-ledgers?accountId=${data.account.id}`}>
+                                <BookOpen size={14} className="mr-1" /> Ledger
+                            </Link>
+                        </Button>
+                    )}
                 </div>
             </div>
 
