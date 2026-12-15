@@ -146,11 +146,11 @@ export type CompanyDetails = {
 export const COMPANY_DETAILS: CompanyDetails = {
     brandName: "Network Service",
     legalName: "Network Service",
-    tagline: "IT hardware & components — delivered fast across India",
+    tagline: "Computers, printers & CCTV from Abhayapuri — with GST invoice",
     description:
         "Computers, laptops, printers, CCTV, monitors, and PC components — curated for India with secure checkout in ₹.",
     longDescription:
-        "Network Service is a computer hardware retail and repair business, and this is its online storefront. Buy laptops, desktops, ink & laser printers, CCTV kits, monitors, RAM, SSDs, PSUs, and networking gear with GST invoices, fast metro dispatch, and Razorpay-secured checkout in Indian Rupees.",
+        "Network Service is a computer hardware retail and repair business, and this is its online storefront. Buy laptops, desktops, ink & laser printers, CCTV kits, monitors, RAM, SSDs, PSUs, and networking gear with GST invoices, courier delivery, and Razorpay-secured checkout in Indian Rupees.",
 
     siteUrl: "https://networkservice.in",
 
@@ -200,8 +200,8 @@ export const COMPANY_DETAILS: CompanyDetails = {
 
     address: {
         line1: "Kalaparishad Market, Main Road",
-        line2: "Abhayapuri, District Bongaigaon",
-        city: "Bongaigaon",
+        line2: "Abhayapuri",
+        city: "Dist. Bongaigaon",
         state: "Assam",
         pin: "783384",
         country: "India",
