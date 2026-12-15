@@ -48,3 +48,15 @@ export function isConnectionFailure(err: unknown): boolean {
         : `${err instanceof Error ? err.message : ""} ${connectionErrorText(err)}`;
     return CONNECTION_FAILURE.test(text);
 }
+
+/**
+ * The cloud primary answered but is frozen read-only: "Lock and copy" for a DB switch
+ * (dbSwitch.server.ts). For the OUTBOX this is a wait, like an outage - the save did
+ * nothing wrong, so it must not spend attempts and dead-letter in about an hour. Kept
+ * apart from isConnectionFailure: the database IS reachable, so it must not flip the
+ * counter into local mode.
+ */
+export function isPrimaryFrozen(err: unknown): boolean {
+    const text = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+    return /read-only transaction/i.test(text);
+}

@@ -12,7 +12,7 @@
 
 import { parsePayloadExact } from "./payload";
 import { SYNC_REGISTRY } from "./syncRegistry.generated";
-import { isConnectionFailure } from "./connectionError";
+import { isConnectionFailure, isPrimaryFrozen } from "./connectionError";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { Client: PgClient } = require("pg") as typeof import("pg");
@@ -215,7 +215,7 @@ export async function requeueUnreachableDeadLetters(
                FROM "_outbox" o
               WHERE o.pushed_at IS NULL AND o.dead_lettered_at IS NOT NULL`,
         );
-        const stranded = res.rows.filter((r) => r.error != null && isConnectionFailure(r.error));
+        const stranded = res.rows.filter((r) => r.error != null && (isConnectionFailure(r.error) || isPrimaryFrozen(r.error)));
         const retire = stranded.filter((r) => r.superseded).map((r) => r.id);
         const requeue = stranded.filter((r) => !r.superseded).map((r) => r.id);
         if (retire.length > 0) {

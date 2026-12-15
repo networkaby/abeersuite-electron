@@ -32,7 +32,7 @@ import type { OutboxRecord } from "./outbox";
 import { NEVER_PUSH_MODELS } from "./neverPush";
 import { emptyTouches, noteTouches, rebuildTotalsAfterPush } from "./rebuildTotals";
 import { CLOUD_RANGE_END } from "@/shared/lib/counter/idRange";
-import { isConnectionFailure } from "./connectionError";
+import { isConnectionFailure, isPrimaryFrozen } from "./connectionError";
 import { systemBranchId } from "@/shared/lib/org/systemBranch";
 
 /**
@@ -583,7 +583,7 @@ export async function pushMutations(records: OutboxRecord[]): Promise<PushOutcom
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             const permanent = err instanceof PermanentPushError;
-            const unreachable = !permanent && isConnectionFailure(err);
+            const unreachable = !permanent && (isConnectionFailure(err) || isPrimaryFrozen(err));
             // Offline is the normal case for a till and repeats every pass until the line
             // comes back — one short line, not Prisma's multi-line report each time.
             if (unreachable) console.warn(`[SyncPush] Supabase unreachable — mutation ${rec.id} on ${rec.table_name} waits.`);

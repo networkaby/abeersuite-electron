@@ -5,14 +5,17 @@ import { recordJobResponse } from "@/modules/administration/lib/jobRuns";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** A "Lock and copy" compares both databases inside this call (checksums of every table). */
+export const maxDuration = 300;
 
 /**
  * POST /api/cron/db-copied — backup.yml reports the nightly copy into staging.
  * Body { into: "DB1" | "DB2", ok: boolean }. Same key as /api/cron/backup (CRON_SECRET or
  * the Incoming API cron key).
  *
- * A false "ok" cannot make a switch go wrong on its own: "Lock for switch" also compares
- * every table on both databases and refuses on any difference.
+ * When a "Lock and copy" is waiting on this copy, the compare runs here: a match keeps
+ * the primary locked for the switch, anything else unlocks it. A false "ok" cannot make
+ * a switch go wrong on its own - the compare refuses on any difference.
  */
 export async function POST(req: Request) {
     if (!(await requireIncomingKey(req, "CRON"))) {
