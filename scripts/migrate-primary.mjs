@@ -57,10 +57,49 @@ if (!direct) {
     }
 }
 
+const migrate = () =>
+    spawnSync("npx", ["prisma", "migrate", "deploy"], {
+        stdio: ["inherit", "pipe", "pipe"],
+        shell: true,
+        env: { ...process.env, PRISMA_MIGRATE_URL: direct },
+    });
+
+/**
+ * "Writable" reaches only NEW server sessions, and Supabase's pooler hands out old ones
+ * still read-only: on the 2026-12-16 switch the office and shop builds ran together, one
+ * opened DB1, and the other's migrate failed with "cannot execute INSERT in a read-only
+ * transaction". On exactly that error: end this role's other sessions (the pooler and the
+ * app reconnect with the new setting) and migrate once more. A normal deploy never
+ * touches anyone's session.
+ */
+async function endStaleSessions() {
+    const url = direct.replace(/[?&](sslmode|pgbouncer)=[^&]*/g, "").replace(/[?&]$/, "");
+    const local = /@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url);
+    const c = new pg.Client({ connectionString: url, ssl: local ? false : { rejectUnauthorized: false }, connectionTimeoutMillis: 10_000 });
+    await c.connect();
+    try {
+        const r = await c.query(
+            "SELECT count(pg_terminate_backend(pid))::int AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND usename = current_user AND backend_type = 'client backend'",
+        );
+        console.log(`[migrate-primary] ended ${r.rows[0]?.n ?? 0} read-only pooled session(s) on ${id}; migrating again`);
+    } finally {
+        await c.end().catch(() => {});
+    }
+}
+
 console.log(`[migrate-primary] migrating ${id} (primary)`);
-const run = spawnSync("npx", ["prisma", "migrate", "deploy"], {
-    stdio: "inherit",
-    shell: true,
-    env: { ...process.env, PRISMA_MIGRATE_URL: direct },
-});
+// Prisma's error may land on either stream: keep both, show both.
+const output = (r) => {
+    process.stdout.write(r.stdout?.toString() ?? "");
+    process.stderr.write(r.stderr?.toString() ?? "");
+    return `${r.stdout ?? ""}${r.stderr ?? ""}`;
+};
+let run = migrate();
+let err = output(run);
+if (run.status !== 0 && /read-only transaction/i.test(err)) {
+    await endStaleSessions();
+    await new Promise((r) => setTimeout(r, 2000));
+    run = migrate();
+    err = output(run);
+}
 process.exit(run.status ?? 1);
