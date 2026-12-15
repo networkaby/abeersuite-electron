@@ -32,12 +32,7 @@ CREATE TABLE IF NOT EXISTS "_db_switch" (
     copy_file       text,
     copied_at       timestamptz,
     copy_failed_at  timestamptz
-);
--- The lock-then-copy switch (2026-12-15): set while the primary is frozen and the copy
--- runs; ready = the copy matched and the primary stays locked for the redeploy.
-ALTER TABLE "_db_switch" ADD COLUMN IF NOT EXISTS switch_lock_at  timestamptz;
-ALTER TABLE "_db_switch" ADD COLUMN IF NOT EXISTS switch_ready_at timestamptz;
-ALTER TABLE "_db_switch" ADD COLUMN IF NOT EXISTS switch_note     text`;
+)`;
 
 export interface SwitchRow {
     copy_started_at: Date | null;
@@ -45,10 +40,6 @@ export interface SwitchRow {
     copy_file: string | null;
     copied_at: Date | null;
     copy_failed_at: Date | null;
-    /** Absent on a row made before 2026-12-15 until the next write adds the columns. */
-    switch_lock_at?: Date | null;
-    switch_ready_at?: Date | null;
-    switch_note?: string | null;
 }
 
 /** The primary for this deployment. DB2 only when it is named AND configured. */

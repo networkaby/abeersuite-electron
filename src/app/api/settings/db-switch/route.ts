@@ -1,22 +1,25 @@
 import { requirePermission } from "@/shared/lib/auth/permissions";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { IS_COUNTER_PC } from "@/shared/lib/prisma/counterMode";
-import { dbSwitchStatus, lockAndCopy, SwitchRefused, unlockPrimary } from "@/shared/lib/db/dbSwitch.server";
+import { checkMatch, dbSwitchStatus, lockForSwitch, SwitchRefused, unlockPrimary, type MatchResult } from "@/shared/lib/db/dbSwitch.server";
 import { envChecklist } from "@/shared/lib/db/envChecklist.server";
 import { backupAvailability } from "@/shared/lib/backup/availability";
 import { dispatchBackupWithCopy } from "@/shared/lib/backup/standbyCopy.server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** The compare reads a checksum of every row in every table on both databases. */
+export const maxDuration = 300;
 
 /**
  * GET  /api/settings/db-switch — DB1 / DB2, which is primary (NEXT_PUBLIC_DB_PRIMARY),
  *      last copy into the standby, and whether the primary is locked. Project ref only —
  *      no URLs or passwords leave.
- * POST /api/settings/db-switch — { action: "lock", confirm: "LOCK" } freezes the primary
- *      (read-only) and starts a fresh copy into the standby; the compare runs when the
- *      copy reports back (step 1 of a switch; step 2 is the Vercel setting and a
- *      redeploy). { action: "unlock" } undoes it at any point. { action: "copy" } starts the nightly
+ * POST /api/settings/db-switch — { action: "lock", confirm: "LOCK" } makes the primary
+ *      read-only and compares both databases; the lock stays either way, the answer says
+ *      whether they match (step 1 of a switch; step 2 is the Vercel setting and a
+ *      redeploy). { action: "check" } compares again, e.g. after a copy.
+ *      { action: "unlock" } undoes the lock. { action: "copy" } starts the nightly
  *      backup + copy into the standby now (what Lock needs), refused while the standby
  *      is writable or a copy is running.
  *
@@ -48,13 +51,15 @@ export async function POST(req: Request) {
     if (IS_COUNTER_PC) return Response.json({ error: "Open this on the office site." }, { status: 404 });
 
     const body = (await req.json().catch(() => null)) as { action?: string; confirm?: string } | null;
+    let match: MatchResult | null = null;
     try {
-        if (body?.action === "unlock") {
+        if (body?.action === "check") {
+            match = await checkMatch();
+        } else if (body?.action === "unlock") {
             await unlockPrimary();
         } else if (body?.action === "lock") {
             if (body.confirm !== "LOCK") return Response.json({ error: "Type LOCK to confirm." }, { status: 400 });
-            await needBackupKeys();
-            await lockAndCopy(() => dispatchBackupWithCopy({ source: "manual", domain: domainOf(req) }));
+            match = await lockForSwitch();
         } else if (body?.action === "copy") {
             const status = await dbSwitchStatus();
             if (status.copyBlocked) throw new SwitchRefused(status.copyBlocked);
@@ -63,7 +68,7 @@ export async function POST(req: Request) {
         } else {
             return Response.json({ error: "Unknown action." }, { status: 400 });
         }
-        return Response.json({ ok: true, status: await withChecklist() });
+        return Response.json({ ok: true, match, status: await withChecklist() });
     } catch (e) {
         if (e instanceof SwitchRefused) return Response.json({ error: e.message }, { status: 409 });
         console.error("[db-switch] failed:", e);

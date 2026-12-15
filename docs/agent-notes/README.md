@@ -138,4 +138,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Program Files counters need an admin to update](project_program_files_update_loop.md) — all-users install looped on 1.20.1 (Counter 21); needsAdmin prompt + per-user-only installer + main.prev.log since 2026-12-13.
 - [Google Ads appeal waits for photos](project_google_ads_suspension_appeal.md) — suspended for business practices; fake team + stock photos on networkservice.in; appeal after real photos (2026-12-15).
 - [Product photo naming + meta](project_product_photo_naming.md) — brand-name-sku-xxxx + Cloudinary alt/caption/credit for saved products since 2026-12-15; old photos not renamed.
-- [DB switch: lock, then copy](project_db_switch_lock_then_copy.md) — primary frozen before the copy, checksum compare in the copy report (2026-12-15); untested on real DBs, keep the card open.
+- [DB switch: lock, compare, copy by hand](project_db_switch_lock_then_copy.md) — Lock stays even when not matching; Copy into standby now, then Check match; no auto copy (2026-12-16).

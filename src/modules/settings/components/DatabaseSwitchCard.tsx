@@ -2,13 +2,14 @@
 
 /**
  * Settings → Backup & Restore → Databases: DB1 / DB2, which is primary (NEXT_PUBLIC_DB_PRIMARY),
- * the nightly copy into the standby, and "Lock and copy" (step 1 of a switch: freeze the
- * primary, copy, compare; step 2 is the Vercel setting and a redeploy).
+ * the nightly copy into the standby, and "Lock for switch" (step 1 of a switch; step 2 is
+ * the Vercel setting and a redeploy).
  *
  * Hidden on a counter or without settings:manage. With one database it still shows, so
  * the owner can see which of DATABASE_URL_1/_2, DIRECT_URL_1/_2 this deployment has.
- * The button state is a convenience; the server checks again, and only a matching
- * compare after the copy leaves the primary locked.
+ * Lock = read-only + compare; the lock stays whatever the compare says (owner,
+ * 2026-12-16). Not matching → "Copy into standby now" (copied from the frozen primary),
+ * then "Check match".
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -27,6 +28,12 @@ interface DbInfo {
     reachable: boolean;
     readOnly: boolean | null;
 }
+/** Mirrors MatchResult in shared/lib/db/dbSwitch.server.ts. */
+interface Match {
+    match: boolean;
+    diffs: string[];
+    more: number;
+}
 interface Status {
     dual: boolean;
     primary: string;
@@ -34,8 +41,6 @@ interface Status {
     dbs: DbInfo[];
     copy: { startedAt: string | null; copiedAt: string | null; failedAt: string | null; into: string | null; file: string | null };
     locked: boolean;
-    switchState: "copying" | "ready" | null;
-    switchNote: string | null;
     lockBlocked: string | null;
     copyBlocked: string | null;
     checklist: EnvRow[];
@@ -87,6 +92,8 @@ export function DatabaseSwitchCard() {
     const [loading, setLoading] = useState(false);
     const [typed, setTyped] = useState("");
     const [switching, setSwitching] = useState(false);
+    /** The last compare's answer, from Lock or Check match; gone on unlock. */
+    const [match, setMatch] = useState<Match | null>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -103,22 +110,6 @@ export function DatabaseSwitchCard() {
             if (next) setStatus(next);
         });
     }, []);
-
-    // While the primary is frozen and copying, follow it: the result (ready / unlocked)
-    // arrives from the copy's report, not from this page.
-    const copying = status?.switchState === "copying";
-    useEffect(() => {
-        if (!copying) return;
-        const t = setInterval(() => {
-            void fetchStatus().then((next) => {
-                if (!next) return;
-                setStatus(next);
-                if (next.switchState === "ready") toast.success(`Copy matches. Now change the Vercel setting to ${next.staging} and redeploy.`);
-                else if (next.switchState !== "copying" && next.switchNote) toast.error(next.switchNote);
-            });
-        }, 15_000);
-        return () => clearInterval(t);
-    }, [copying]);
 
     if (!status) return null;
 
@@ -187,7 +178,7 @@ export function DatabaseSwitchCard() {
         );
     }
 
-    async function post(action: "lock" | "unlock" | "copy") {
+    async function post(action: "lock" | "unlock" | "copy" | "check") {
         if (!status) return;
         if (action === "copy") {
             const ok = await confirmAction({
@@ -200,9 +191,9 @@ export function DatabaseSwitchCard() {
         if (action === "lock") {
             if (typed !== "LOCK") return;
             const ok = await confirmAction({
-                title: `Lock ${status.primary} and copy it into ${status.staging}?`,
-                body: `${status.primary} becomes read-only now, then a fresh copy runs into ${status.staging} (about 10 minutes) and both are compared. Every save, sale and counter write fails from now until you change NEXT_PUBLIC_DB_PRIMARY to ${status.staging} on Vercel (office AND shop) and the redeploy finishes. If the copy fails or does not match, ${status.primary} unlocks itself. Do this when nobody is billing, and keep this page open.`,
-                confirmLabel: `Lock and copy`,
+                title: `Lock ${status.primary} for a switch?`,
+                body: `${status.primary} becomes read-only now and is compared with ${status.staging}. Every save, sale and counter write fails until you unlock it, or change NEXT_PUBLIC_DB_PRIMARY to ${status.staging} on Vercel (office AND shop) and the redeploy finishes. Do this when nobody is billing.`,
+                confirmLabel: `Lock ${status.primary}`,
             });
             if (!ok) return;
         }
@@ -213,11 +204,15 @@ export function DatabaseSwitchCard() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(action === "lock" ? { action, confirm: "LOCK" } : { action }),
             });
-            const json = (await res.json().catch(() => null)) as { error?: string; status?: Status } | null;
+            const json = (await res.json().catch(() => null)) as { error?: string; status?: Status; match?: Match | null } | null;
             if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+            if (action === "unlock") setMatch(null);
+            if (json?.match) setMatch(json.match);
             toast.success(
-                action === "lock"
-                    ? `${status.primary} is locked and the copy has started. About 10 minutes; this page follows it.`
+                action === "lock" || action === "check"
+                    ? json?.match?.match
+                        ? `${status.primary} and ${status.staging} match.`
+                        : `${status.primary} and ${status.staging} do not match yet.`
                     : action === "copy"
                       ? `Copy into ${status.staging} started. About 10 minutes; press refresh to see it finish.`
                       : `${status.primary} is writable again.`,
@@ -298,33 +293,43 @@ export function DatabaseSwitchCard() {
                 <p className="font-medium">Switch to {status.staging}</p>
                 {status.locked ? (
                     <>
-                        {status.switchState === "copying" ? (
-                            <p className="text-amber-600">
-                                {status.primary} is locked (read-only) and being copied into {status.staging} — started{" "}
-                                {when(status.copy.startedAt)}, about 10 minutes. Saves fail meanwhile. Do not change Vercel yet:
-                                this page says when both match.
-                            </p>
-                        ) : (
-                            <p className="text-amber-600">
-                                {status.switchState === "ready" ? `${status.staging} matches ${status.primary}. ` : ""}
-                                {status.primary} is locked (read-only). Saves fail until the switch finishes. On Vercel, set{" "}
-                                <span className="font-mono">NEXT_PUBLIC_DB_PRIMARY={status.staging}</span> on the office AND shop
-                                projects and redeploy both.
+                        <p className="text-amber-600">{status.primary} is locked (read-only). Saves fail until you unlock it or the switch finishes.</p>
+                        {match?.match && (
+                            <p className="font-medium text-emerald-600">
+                                {status.primary} and {status.staging} match. On Vercel, set{" "}
+                                <span className="font-mono">NEXT_PUBLIC_DB_PRIMARY={status.staging}</span> on the office AND
+                                shop projects and redeploy both.
                             </p>
                         )}
-                        <Button size="sm" variant="outline" onClick={() => void post("unlock")} disabled={switching}>
-                            Cancel: unlock {status.primary}
-                        </Button>
+                        {match && !match.match && (
+                            <div className="text-destructive">
+                                <p className="font-medium">
+                                    Not matching: {match.diffs.join("; ")}
+                                    {match.more > 0 ? ` and ${match.more} more` : ""}.
+                                </p>
+                                <p>
+                                    Press &quot;Copy into {status.staging} now&quot; above (about 10 minutes), then &quot;Check
+                                    match&quot;.
+                                </p>
+                            </div>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                            <Button size="sm" variant="outline" onClick={() => void post("check")} disabled={switching}>
+                                {switching ? "Checking…" : "Check match"}
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => void post("unlock")} disabled={switching}>
+                                Cancel: unlock {status.primary}
+                            </Button>
+                        </div>
                     </>
                 ) : (
                     <>
                         <p className="text-muted-foreground">
-                            1. Lock {status.primary} here: it freezes, a fresh copy runs into {status.staging} (about 10
-                            minutes), and both are compared — a mismatch unlocks it again. 2. Once it says they match, set{" "}
+                            1. Lock {status.primary} here: it becomes read-only and is compared with {status.staging}. If
+                            they do not match, copy and check again. 2. Once they match, set{" "}
                             <span className="font-mono">NEXT_PUBLIC_DB_PRIMARY={status.staging}</span> on Vercel (office and shop)
                             and redeploy. If {status.primary} is dead, skip step 1.
                         </p>
-                        {status.switchNote && <p className="text-destructive">{status.switchNote}</p>}
                         {status.lockBlocked && <p className="text-muted-foreground">{status.lockBlocked}</p>}
                         <div className="flex flex-wrap items-center gap-2">
                             <Input
@@ -336,7 +341,7 @@ export function DatabaseSwitchCard() {
                             />
                             <Button size="sm" onClick={() => void post("lock")} disabled={!!status.lockBlocked || typed !== "LOCK" || switching}>
                                 <ArrowLeftRight className="mr-1.5 size-3.5" />
-                                {switching ? "Locking…" : `Lock ${status.primary} and copy`}
+                                {switching ? "Locking…" : `Lock ${status.primary} for switch`}
                             </Button>
                         </div>
                     </>

@@ -291,9 +291,7 @@ jobs:
           set -uo pipefail
           if [ -z "${APP_BASE_URL:-}" ]; then echo "APP_BASE_URL secret is not set — the switch window will stay shut."; exit 0; fi
           AUTH=(); [ -n "${CRON_SECRET:-}" ] && AUTH=(-H "Authorization: Bearer $CRON_SECRET")
-          # Up to 5 minutes: during a "Lock and copy" the app compares both databases
-          # inside this call before it answers.
-          curl -sS --max-time 300 -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
+          curl -sS --max-time 30 -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
             -d "{\"into\":\"$INTO\",\"ok\":$OK}" "${APP_BASE_URL%/}/api/cron/db-copied" || true
           echo
           exit 0

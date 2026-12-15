@@ -2,13 +2,11 @@
  * Switching DB1 / DB2 — the LOCK step, plus the nightly copy's bookkeeping.
  *
  * A switch is two steps (owner, 2026-11-18: "simplify", rare switches, easy to trust):
- *   1. "Lock and copy" here (owner, 2026-12-15: "freeze the source, then copy"). The
- *      primary goes READ-ONLY first, then a fresh copy runs into the standby (backup.yml,
- *      ~10 min). A lock that only compared against the last nightly copy could never
- *      pass: jobs and sign-ins write all day. When the copy reports back
- *      (/api/cron/db-copied) every table is compared by row checksum: a match leaves the
- *      primary locked and "ready"; a failure or a difference unlocks it again. A copy
- *      that never reports back unlocks it after SWITCH_COPY_STALE_MS.
+ *   1. "Lock for switch" here: the primary goes READ-ONLY first, then every table is
+ *      compared with the standby (row checksums). The lock STAYS either way (owner,
+ *      2026-12-16): on a match the switch may go ahead; on a difference the owner presses
+ *      "Copy into standby now" - the copy is taken from the frozen primary, so it can
+ *      only come out equal - and then "Check match" again.
  *   2. Change NEXT_PUBLIC_DB_PRIMARY on Vercel and redeploy. The deploy's migrate step
  *      (scripts/migrate-primary.mjs) makes the new primary writable before migrating.
  *
@@ -25,8 +23,6 @@ import { currentPrimary, DB_READ_ONLY_SQL, readSwitchRow, SWITCH_TABLE_SQL, with
 
 /** A copy that has not reported back within this long is treated as dead. */
 const COPY_STALE_MS = 2 * 60 * 60 * 1000;
-/** A frozen primary waits this long for its copy to report back, then unlocks itself. */
-const SWITCH_COPY_STALE_MS = 30 * 60 * 1000;
 
 /** Runs `fn` in a transaction that may write even on a read-only database. */
 async function writeTx<T>(id: DbId, fn: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -94,11 +90,7 @@ export interface DbSwitchStatus {
     };
     /** The primary is read-only: locked, waiting for the setting change + redeploy. */
     locked: boolean;
-    /** The lock-then-copy switch: copying (frozen, copy running), ready (copy matched), or none. */
-    switchState: "copying" | "ready" | null;
-    /** Why the last switch attempt was undone, shown until the next one. */
-    switchNote: string | null;
-    /** Why "Lock and copy" would refuse right now, or null when it may be tried. */
+    /** Why "Lock for switch" would refuse right now, or null when it may be tried. */
     lockBlocked: string | null;
     /** Why "Copy into standby now" would be refused (or fail in backup.yml), or null. */
     copyBlocked: string | null;
@@ -141,7 +133,7 @@ export async function dbSwitchStatus(): Promise<DbSwitchStatus> {
     const staging = dual ? otherDb(primary) : null;
     const ids: DbId[] = dual ? ["DB1", "DB2"] : ["DB1"];
 
-    const [infos, firstRow] = await Promise.all([
+    const [infos, row] = await Promise.all([
         Promise.all(ids.map(async (id): Promise<DbInfo> => ({
             id,
             role: id === primary ? "primary" : "staging",
@@ -150,19 +142,7 @@ export async function dbSwitchStatus(): Promise<DbSwitchStatus> {
         }))),
         dual ? readSwitchRow(primary).catch(() => null) : Promise.resolve(null),
     ]);
-    let row = firstRow;
-    let locked = infos.find((d) => d.id === primary)?.readOnly === true;
-    let switchState = locked && staging ? switchStateOf(row, staging) : null;
-
-    // Safety net: a frozen primary whose copy never reported back (GitHub stuck, run
-    // cancelled before its report) must not stay read-only - the shop cannot bill.
-    if (switchState === "copying" && Date.now() - new Date(row!.switch_lock_at!).getTime() > SWITCH_COPY_STALE_MS) {
-        await unlockWithNote(`The copy into ${staging} did not report back within 30 minutes, so ${primary} was unlocked again.`);
-        row = await readSwitchRow(primary).catch(() => null);
-        locked = false;
-        switchState = null;
-        for (const d of infos) if (d.id === primary) d.readOnly = false;
-    }
+    const locked = infos.find((d) => d.id === primary)?.readOnly === true;
 
     return {
         dual,
@@ -177,13 +157,7 @@ export async function dbSwitchStatus(): Promise<DbSwitchStatus> {
             file: row?.copy_file ?? null,
         },
         locked,
-        switchState,
-        switchNote: row?.switch_note ?? null,
-        lockBlocked: !dual
-            ? "Only one database is set up (no DATABASE_URL_2)."
-            : locked
-              ? null
-              : copyStartProblem(row, infos.find((d) => d.id === staging)),
+        lockBlocked: !dual ? "Only one database is set up (no DATABASE_URL_2)." : null,
         copyBlocked: copyStartProblem(row, infos.find((d) => d.id === staging)),
     };
 }
@@ -253,89 +227,50 @@ async function differences(a: DbId, b: DbId): Promise<string[]> {
 
 export class SwitchRefused extends Error {}
 
-function switchStateOf(row: SwitchRow | null, standby: DbId): "copying" | "ready" | null {
-    if (row?.copy_into !== standby) return null;
-    if (row.switch_lock_at) return "copying";
-    if (row.switch_ready_at) return "ready";
-    return null;
+export interface MatchResult {
+    match: boolean;
+    /** Up to five differing tables, readable ("Voucher (812 vs 811 rows)"). */
+    diffs: string[];
+    more: number;
 }
 
-async function setSwitchState(id: DbId, state: { lockAt: boolean; ready: boolean; note: string | null }): Promise<void> {
-    await writeTx(id, async (c) => {
-        await ensureRow(c, id);
-        await c.query(
-            `UPDATE "_db_switch" SET switch_lock_at = ${state.lockAt ? "now()" : "NULL"},
-                                     switch_ready_at = ${state.ready ? "now()" : "NULL"},
-                                     switch_note = $1 WHERE only_row`,
-            [state.note],
-        );
-    });
-}
-
-/** Unlock the primary and say why, for the card. */
-async function unlockWithNote(note: string): Promise<void> {
-    const id = currentPrimary();
-    await setReadOnly(id, false);
-    await setSwitchState(id, { lockAt: false, ready: false, note }).catch((e) =>
-        console.error("[dbSwitch] unlocked, but could not save the note:", e),
-    );
-    console.info(`[dbSwitch] ${id} unlocked: ${note}`);
-}
-
-/**
- * Step 1 of a switch: freeze the primary, then start a fresh copy into the standby.
- * `startCopy` dispatches the backup run (standbyCopy.server.ts - passed in so this file
- * does not import it back). The compare happens when the copy reports in.
- */
-export async function lockAndCopy(startCopy: () => Promise<unknown>): Promise<{ locked: DbId; next: DbId }> {
+/** Compare the primary with the standby, every table, by row checksum. */
+export async function checkMatch(): Promise<MatchResult> {
     if (!isDualDb()) throw new SwitchRefused("Only one database is set up.");
     const from = currentPrimary();
     const to = otherDb(from);
-
-    for (const id of [from, to]) {
-        const ok = await withDb(id, (c) => c.query("SELECT 1")).then(() => true, () => false);
-        if (!ok) throw new SwitchRefused(`${id} (${id === from ? "primary" : "standby"}) is not answering.`);
-    }
-    const problem = copyStartProblem(await readSwitchRow(from), { id: to, ...(await probe(to)), role: "staging", projectRef: "" });
-    if (problem) throw new SwitchRefused(problem);
-
-    // Freeze FIRST (setReadOnly also ends every open session, so nothing half-written
-    // survives), then mark the switch, then copy what is now fixed.
-    await setReadOnly(from, true);
-    try {
-        await setSwitchState(from, { lockAt: true, ready: false, note: null });
-        await startCopy();
-    } catch (e) {
-        await unlockWithNote(`Could not start the copy, so ${from} was unlocked again: ${(e as Error).message}`).catch(() => {});
-        throw new SwitchRefused(`Could not start the copy, so ${from} stays unlocked: ${(e as Error).message}`);
-    }
-    console.info(`[dbSwitch] ${from} locked; copying into ${to}`);
-    return { locked: from, next: to };
-}
-
-/** The copy that a "Lock and copy" started has reported: compare, then keep or undo the lock. */
-async function finishSwitchCopy(from: DbId, to: DbId, ok: boolean): Promise<void> {
-    if (!ok) return unlockWithNote(`The copy into ${to} failed, so ${from} was unlocked again.`);
     let diffs: string[];
     try {
         diffs = await differences(from, to);
     } catch (e) {
-        return unlockWithNote(`Could not compare the two databases, so ${from} was unlocked again: ${(e as Error).message}`);
+        throw new SwitchRefused(`Could not compare the two databases: ${(e as Error).message}`);
     }
-    if (diffs.length > 0) {
-        const shown = diffs.slice(0, 5).join("; ");
-        return unlockWithNote(
-            `After the copy the two databases still differ, so ${from} was unlocked again. ${shown}${diffs.length > 5 ? ` and ${diffs.length - 5} more` : ""}.`,
-        );
+    return { match: diffs.length === 0, diffs: diffs.slice(0, 5), more: Math.max(0, diffs.length - 5) };
+}
+
+/**
+ * Step 1 of a switch: the primary goes read-only (setReadOnly also ends every open
+ * session, so nothing half-written survives), then the compare. The lock stays whatever
+ * the compare says; "Unlock" undoes it.
+ */
+export async function lockForSwitch(): Promise<MatchResult> {
+    if (!isDualDb()) throw new SwitchRefused("Only one database is set up.");
+    const from = currentPrimary();
+    const to = otherDb(from);
+    for (const id of [from, to]) {
+        const ok = await withDb(id, (c) => c.query("SELECT 1")).then(() => true, () => false);
+        if (!ok) throw new SwitchRefused(`${id} (${id === from ? "primary" : "standby"}) is not answering.`);
     }
-    await setSwitchState(from, { lockAt: false, ready: true, note: null });
-    console.info(`[dbSwitch] ${from} and ${to} match; ready to switch`);
+    await setReadOnly(from, true);
+    console.info(`[dbSwitch] ${from} locked for a switch to ${to}`);
+    return checkMatch();
 }
 
 /** Undo the lock: the primary is writable again. */
 export async function unlockPrimary(): Promise<DbId> {
     const id = currentPrimary();
-    await unlockWithNote(`Unlocked by hand; ${id} is writable again.`);
+    await setReadOnly(id, false);
+    console.info(`[dbSwitch] ${id} unlocked`);
     return id;
 }
 
@@ -361,20 +296,14 @@ export async function markCopyFinished(into: DbId, ok: boolean): Promise<{ recor
         console.error(`[dbSwitch] copy reported into ${into}, which is the PRIMARY.`);
         return { recorded: false, reason: `${into} is the primary` };
     }
-    const row = await writeTx(primary, async (c) => {
+    await writeTx(primary, async (c) => {
         await ensureRow(c, primary);
-        const r = await c.query<SwitchRow>(
+        await c.query(
             ok
-                ? `UPDATE "_db_switch" SET copied_at = now() WHERE only_row AND copy_into = $1 RETURNING *`
-                : `UPDATE "_db_switch" SET copy_failed_at = now() WHERE only_row AND copy_into = $1 RETURNING *`,
+                ? `UPDATE "_db_switch" SET copied_at = now() WHERE only_row AND copy_into = $1`
+                : `UPDATE "_db_switch" SET copy_failed_at = now() WHERE only_row AND copy_into = $1`,
             [into],
         );
-        return r.rows[0] ?? null;
     });
-    // A "Lock and copy" waits on this report. Still read-only? (Unlocked by hand
-    // meanwhile = nothing to finish.)
-    if (row?.switch_lock_at && (await probe(primary)).readOnly === true) {
-        await finishSwitchCopy(primary, into, ok);
-    }
     return { recorded: true };
 }
