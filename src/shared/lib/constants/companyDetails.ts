@@ -145,7 +145,7 @@ export type CompanyDetails = {
 
 export const COMPANY_DETAILS: CompanyDetails = {
     brandName: "Network Service",
-    legalName: "Network Service",
+    legalName: "Akramul Jakir, trading as Network Service",
     tagline: "Computers, printers & CCTV from Abhayapuri — with GST invoice",
     description:
         "Computers, laptops, printers, CCTV, monitors, and PC components — curated for India with secure checkout in ₹.",
@@ -199,7 +199,7 @@ export const COMPANY_DETAILS: CompanyDetails = {
     },
 
     address: {
-        line1: "Kalaparishad Market, Main Road",
+        line1: "Room No 12, Kalaparishad Market, Main Road",
         line2: "Abhayapuri",
         city: "Dist. Bongaigaon",
         state: "Assam",

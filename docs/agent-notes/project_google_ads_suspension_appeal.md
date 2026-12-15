@@ -13,7 +13,9 @@ Red flags found on networkservice.in (repo D:\AbeerSuite\networkservice) the sam
 - Unprovable claims: "certified technicians", "100% genuine parts", NGO/school donations.
 - Main site has empty Facebook/Instagram links and no GSTIN in the footer.
 - Shop COMPANY_DETAILS: city "Bongaigaon" vs main site "Abhayapuri"; "fast metro dispatch / across India" wording.
-- Legal name: PAN is an individual's, so the GST legal name is probably the proprietor's name; Ads payments profile must match it.
+- GST certificate (REG-06, 20/09/2017): legal name AKRAMUL JAKIR, trade name M/S. NETWORK SERVICE, proprietorship, Ground, Room No 12, Kalaparishad Market, Main Road, Abhayapuri, Bongaigaon, Assam 783384. Both sites say "Akramul Jakir, trading as Network Service" since 2026-12-15; the Ads payments profile must match.
+- Business started 2004 (owner); the 2010/2018 milestones were unverified and removed.
+- Fixed 2026-12-15: fake team removed, claims toned down, contact form works via the shop's /api/shop/contact, GSTIN in footer. Stock photos still pending.
 
 **Why:** Ads reviewers treat fake people/photos and inconsistent identity as misrepresentation.
 
