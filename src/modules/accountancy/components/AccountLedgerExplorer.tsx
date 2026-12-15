@@ -11,7 +11,7 @@
 // pseudo-rows, source-voucher links. Uses /api/accountancy/reports/ledger/[id]
 // (truth-path running balance) and /api/accountancy/ledgers (flat GL list).
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { DailyBreakupTable, DailyToggle, useDailyTick } from "@/shared/components/DailyBreakup";
 import axios from "axios";
 import Link from "next/link";
@@ -193,6 +193,9 @@ export function AccountLedgerExplorer({
     // Date params on the URL come from a drill-in (P&L, Balance Sheet, Trial Balance, …
     // pass ?accountId=&from=&to=). Honour them instead of always defaulting.
     const [from, setFrom] = useState(params.get("from") ?? toIsoDate(indianFiscalYearStart()));
+    // A drill-in's own ?from= wins for the ledger it opened; every other pick
+    // gets the default period (defaultLedgerFrom).
+    const periodSetFor = useRef<number | null>(params.get("from") ? Number(params.get("accountId")) : null);
     const [to, setTo] = useState(params.get("to") ?? toIsoDate(new Date()));
     const [daily, setDaily] = useDailyTick();
 
@@ -239,6 +242,18 @@ export function AccountLedgerExplorer({
         if (!wantedGroupIds) return allAccounts;
         return allAccounts.filter((a) => a.group && wantedGroupIds.has(a.group.id));
     }, [allAccounts, wantedGroupIds]);
+
+    // Picking a ledger opens it on the default period: last month, or further
+    // back when entries after "Reconciled upto" start earlier. Waits for the
+    // list so the reconciled date is known; hand-changed dates stay until the
+    // next pick.
+    const selectedAccount = selectedId ? allAccounts.find((a) => a.id === selectedId) : undefined;
+    useEffect(() => {
+        if (!selectedId || !selectedAccount || periodSetFor.current === selectedId) return;
+        periodSetFor.current = selectedId;
+        setFrom(defaultLedgerFrom(selectedAccount.reconciledThrough));
+        setTo(toIsoDate(new Date()));
+    }, [selectedId, selectedAccount]);
 
     // The open ledger's statement for the dates in the boxes. Asked for from
     // the selection and the dates themselves, so a reply for a ledger or a range
@@ -573,6 +588,14 @@ export function AccountLedgerExplorer({
                                                 Charge Interest
                                             </Button>
                                         )}
+                                        {groupNames?.some((n) => /bank/i.test(n)) && (
+                                            <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" asChild>
+                                                <Link href={`/office/accountancy/reports/bank-reconciliation?account=${detail.account.id}`}>
+                                                    <CheckCircle2 size={12} className="mr-1" />
+                                                    Reconcile
+                                                </Link>
+                                            </Button>
+                                        )}
                                         <Button
                                             size="sm"
                                             variant="outline"
@@ -659,6 +682,7 @@ export function AccountLedgerExplorer({
                                             from={from}
                                             to={to}
                                             normalBalance={detail.account.normalBalance}
+                                            settledThrough={detail.account.reconciledThrough}
                                             renderVouchers={(dayRows) => (
                                                 <table className="w-full text-sm">
                                                     <tbody className="divide-y divide-border">
@@ -799,4 +823,16 @@ function StatBox({
             {sub && <p className="text-[10px] text-muted-foreground mt-0.5 font-mono">{sub}</p>}
         </div>
     );
+}
+
+/** Earlier of the 1st of last month and the day after `reconciledThrough` (yyyy-mm-dd). */
+function defaultLedgerFrom(reconciledThrough: string | null | undefined): string {
+    const now = new Date();
+    const lastMonth = toIsoDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    if (!reconciledThrough) return lastMonth;
+    const d = new Date(`${reconciledThrough.slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(+d)) return lastMonth;
+    d.setUTCDate(d.getUTCDate() + 1);
+    const afterRec = d.toISOString().slice(0, 10);
+    return afterRec < lastMonth ? afterRec : lastMonth;
 }

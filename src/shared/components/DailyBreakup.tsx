@@ -53,13 +53,15 @@ function daysBetween(from: string, to: string): string[] {
     return out;
 }
 
-export function DailyBreakupTable<T>({ entries, opening, from, to, normalBalance, renderVouchers }: {
+export function DailyBreakupTable<T>({ entries, opening, from, to, normalBalance, settledThrough, renderVouchers }: {
     entries:       DailyEntry<T>[];
     /** Balance brought forward, signed onto the account's normal side. */
     opening:       number;
     from:          string;
     to:            string;
     normalBalance: NormalBalance | null;
+    /** Days up to this yyyy-mm-dd (inclusive) are marked reconciled, as in the voucher list. */
+    settledThrough?: string | null;
     /** A day's own vouchers, drawn when the day is opened. */
     renderVouchers: (rows: T[]) => ReactNode;
 }) {
@@ -121,10 +123,14 @@ export function DailyBreakupTable<T>({ entries, opening, from, to, normalBalance
                 {days.map((day) => {
                     const has = day.list.length > 0;
                     const open = has && openDays.has(day.date);
+                    const settled = !!settledThrough && day.date <= settledThrough.slice(0, 10);
                     return (
                         <Fragment key={day.date}>
                             <tr
-                                className={cn("text-xs", has ? "cursor-pointer hover:bg-muted/40" : "text-muted-foreground")}
+                                className={cn(
+                                    "text-xs", has ? "cursor-pointer hover:bg-muted/40" : "text-muted-foreground",
+                                    settled && "border-l-4 border-l-red-400 bg-red-50/50 dark:bg-red-900/15",
+                                )}
                                 onClick={has ? () => toggle(day.date) : undefined}
                             >
                                 <td className="px-4 py-1.5 whitespace-nowrap">
@@ -133,7 +139,7 @@ export function DailyBreakupTable<T>({ entries, opening, from, to, normalBalance
                                             size={12}
                                             className={cn("shrink-0 transition-transform", !has && "invisible", open && "rotate-90")}
                                         />
-                                        <span className={cn(has && "font-medium")}>{formatDate(day.date)}</span>
+                                        <span className={cn(has && "font-medium", settled && "text-red-700 dark:text-red-300 font-semibold")}>{formatDate(day.date)}</span>
                                         {has && (
                                             <span className="text-muted-foreground">
                                                 · {day.list.length} {day.list.length === 1 ? "voucher" : "vouchers"}
