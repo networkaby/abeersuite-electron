@@ -4787,6 +4787,7 @@ CREATE TABLE IF NOT EXISTS "TicketStatus" (
     "etaText" TEXT,
     "waTemplate" TEXT,
     "emailTemplate" TEXT,
+    "workflowRoles" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "resolveTimeHours" INTEGER,
     "autoMoveAfterDays" INTEGER,
     "autoMoveToId" TEXT,
@@ -4815,6 +4816,8 @@ ALTER TABLE "TicketStatus" ADD COLUMN IF NOT EXISTS "waTemplate" TEXT;
 ALTER TABLE "TicketStatus" ALTER COLUMN "waTemplate" DROP NOT NULL;
 ALTER TABLE "TicketStatus" ADD COLUMN IF NOT EXISTS "emailTemplate" TEXT;
 ALTER TABLE "TicketStatus" ALTER COLUMN "emailTemplate" DROP NOT NULL;
+ALTER TABLE "TicketStatus" ADD COLUMN IF NOT EXISTS "workflowRoles" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "TicketStatus" ALTER COLUMN "workflowRoles" DROP NOT NULL;
 ALTER TABLE "TicketStatus" ADD COLUMN IF NOT EXISTS "resolveTimeHours" INTEGER;
 ALTER TABLE "TicketStatus" ALTER COLUMN "resolveTimeHours" DROP NOT NULL;
 ALTER TABLE "TicketStatus" ADD COLUMN IF NOT EXISTS "autoMoveAfterDays" INTEGER;

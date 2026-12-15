@@ -46,6 +46,11 @@ model TicketStatus {
   // email template kind. Null = nothing. Once per (template, ticket).
   waTemplate        String?
   emailTemplate     String?
+  // Workflow roles (owner, 2026-12-15): which repair buttons / counts this status
+  // drives — shipToService, atServiceCentre, readyToBill, repairReceived,
+  // repairReady (names in shared/lib/constants/workflow.ts). Ticked on Settings →
+  // Workflow → Statuses. A role ticked on NO status is shown at every status.
+  workflowRoles     String[]           @default([])
   // Resolve-time SLA (hours). A ticket sitting in this status longer than this
   // many hours is "needs attention" — surfaced (overdue-first) in the Work Inbox.
   // null = no SLA on this status. Measured from Ticket.statusEnteredAt.

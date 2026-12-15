@@ -41,6 +41,7 @@ import {
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
 import { useValueChange } from "@/shared/hooks/useValueChange";
 import { MessageTemplatePicker } from "@/modules/settings/components/MessageTemplatePicker";
+import { WORKFLOW_ROLES, type WorkflowStatusRole } from "@/shared/lib/constants/workflow";
 
 interface Pipeline {
     id: string;
@@ -77,6 +78,7 @@ interface TicketStatus {
     etaText: string | null;
     waTemplate: string | null;
     emailTemplate: string | null;
+    workflowRoles: string[];
     resolveTimeHours: number | null;
     resolveGroupId?: string | null;
     autoMoveAfterDays: number | null;
@@ -100,6 +102,7 @@ interface StatusForm {
     etaText: string;
     waTemplate: string;
     emailTemplate: string;
+    workflowRoles: WorkflowStatusRole[];
     // Resolve time entered as days + hours (UI convenience) — combined into total
     // hours only when saving. resolveTimeHoursPart is the 0–23 remainder.
     resolveTimeDays: string;
@@ -146,7 +149,7 @@ function formatResolveTime(totalHours: number): string {
 
 const EMPTY_FORM: StatusForm = {
     label: "", color: "bg-gray-100 text-gray-600", order: 0, isTerminal: false, isEntryPoint: false,
-    workId: "", warrantyScope: "any", actionLabel: "", leavePrompt: "", announceOnEntry: false, etaText: "", waTemplate: "", emailTemplate: "",
+    workId: "", warrantyScope: "any", actionLabel: "", leavePrompt: "", announceOnEntry: false, etaText: "", waTemplate: "", emailTemplate: "", workflowRoles: [],
     resolveTimeDays: "", resolveTimeHoursPart: "", resolveGroupId: "", overdueRoleIds: [], overdueRolesDirty: false, autoMoveAfterDays: "", autoMoveToId: "",
 };
 
@@ -246,6 +249,7 @@ export default function StatusesPage() {
             etaText: status.etaText ?? "",
             waTemplate: status.waTemplate ?? "",
             emailTemplate: status.emailTemplate ?? "",
+            workflowRoles: WORKFLOW_ROLES.map((r) => r.id).filter((id) => status.workflowRoles?.includes(id)),
             resolveTimeDays: status.resolveTimeHours != null ? String(Math.floor(status.resolveTimeHours / 24)) : "",
             resolveTimeHoursPart: status.resolveTimeHours != null ? String(status.resolveTimeHours % 24) : "",
             resolveGroupId: status.resolveGroupId ?? "",
@@ -290,6 +294,7 @@ export default function StatusesPage() {
                 etaText: editForm.etaText.trim() || null,
                 waTemplate: editForm.waTemplate || null,
                 emailTemplate: editForm.emailTemplate || null,
+                workflowRoles: editForm.workflowRoles,
                 resolveTimeHours,
                 resolveGroupId: editForm.resolveGroupId || null,
                 // None ticked → [] → everyone sees them. Otherwise admin roles ride along.
@@ -584,6 +589,10 @@ export default function StatusesPage() {
                                                         <SettingLine label="Announce" value={status.announceOnEntry ? `Yes${status.etaText ? ` · ${status.etaText}` : ""}` : "No"} />
                                                         <SettingLine label="WhatsApp" value={status.waTemplate} />
                                                         <SettingLine label="Email" value={status.emailTemplate} />
+                                                        <SettingLine
+                                                            label="Buttons"
+                                                            value={WORKFLOW_ROLES.filter((r) => status.workflowRoles?.includes(r.id)).map((r) => r.label).join(" · ") || null}
+                                                        />
                                                     </SettingBox>
                                                 </div>
                                             </TableCell>
@@ -983,6 +992,33 @@ export default function StatusesPage() {
                             </div>
                             <p className="text-xs text-muted-foreground">
                                 Sent when a ticket <em>enters</em> this status, once per ticket.
+                            </p>
+                        </div>
+                        {/* ── Workflow roles: repair buttons / counts at this status ── */}
+                        <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Buttons at this status</p>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {WORKFLOW_ROLES.map((role) => (
+                                    <label key={role.id} className="flex cursor-pointer items-start gap-2" title={role.hint}>
+                                        <Checkbox
+                                            className="mt-0.5"
+                                            checked={editForm.workflowRoles.includes(role.id)}
+                                            onCheckedChange={(checked) => setEditForm((prev) => ({
+                                                ...prev,
+                                                workflowRoles: checked === true
+                                                    ? WORKFLOW_ROLES.map((r) => r.id).filter((id) => id === role.id || prev.workflowRoles.includes(id))
+                                                    : prev.workflowRoles.filter((id) => id !== role.id),
+                                            }))}
+                                        />
+                                        <span className="text-sm leading-5">
+                                            {role.label}
+                                            <span className="block text-xs text-muted-foreground">{role.hint}</span>
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                A button ticked on no status shows at every status.
                             </p>
                         </div>
                         </div>

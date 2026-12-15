@@ -7,7 +7,7 @@ import { Wrench, Inbox, Package, Truck, Zap } from "lucide-react";
 import { timeAgo } from "@/shared/lib/format/timeAgo";
 import { getRepairPipeline } from "@/modules/repairing/lib/repairPipeline";
 import { selectPrimaryPhone } from "@/shared/lib/prisma/fragments";
-import { WORKFLOW_STATUS } from "@/shared/lib/constants/workflow";
+import { getWorkflowRoleMap } from "@/modules/repairing/lib/workflowRoles.server";
 import { PRIORITY_META } from "@/shared/lib/constants/badges";
 import { PathBreadcrumb } from "@/shared/components/PathBreadcrumb";
 import LiveRefresh from "@/shared/components/LiveRefresh";
@@ -29,15 +29,17 @@ export default async function RepairingDashboardPage({
     const pipeline = await getRepairPipeline(prisma);
     const pipelineId = pipeline?.id ?? "P1";
     const base = { pipelineId };
+    // Statuses ticked "At Service Centre" on Settings → Workflow → Statuses (none = none out).
+    const atCentreIds = (await getWorkflowRoleMap()).atServiceCentre;
 
     // The Active-Tickets filter: a specific status chip wins; otherwise the "In hand"
     // / "At Service Centre" stat cards filter by the shipping-slip group (in vs out).
     const activeStatusWhere = statusFilter
         ? { status: statusFilter }
         : view === "at-service"
-            ? { status: { in: WORKFLOW_STATUS.atServiceCentre } }
+            ? { status: { in: atCentreIds } }
             : view === "in-hand"
-                ? { status: { notIn: WORKFLOW_STATUS.atServiceCentre } }
+                ? { status: { notIn: atCentreIds } }
                 : {};
 
     const [statuses, total, open, atServiceCentre, activeTickets] = await Promise.all([
@@ -51,7 +53,7 @@ export default async function RepairingDashboardPage({
         // "At service centre" = device currently out, by the new shipping-slip
         // concept: the ticket sits at a "sent to service" status (workflow
         // constant), not the retired repair.escalated flag which nothing sets.
-        prisma.ticket.count({ where: { ...base, status: { in: WORKFLOW_STATUS.atServiceCentre }, ticketStatus: { isTerminal: false } } }),
+        prisma.ticket.count({ where: { ...base, status: { in: atCentreIds }, ticketStatus: { isTerminal: false } } }),
         prisma.ticket.findMany({
             where: { ...base, ticketStatus: { isTerminal: false }, ...activeStatusWhere },
             orderBy: { updatedAt: "desc" },
@@ -96,7 +98,7 @@ export default async function RepairingDashboardPage({
     const centreCounts = new Map<string, number>();
     if (atServiceView) {
         for (const t of activeTickets) {
-            const loc = ticketLocation(t.status, t.context);
+            const loc = ticketLocation(t.status, t.context, atCentreIds);
             if (loc.atCentre) centreCounts.set(loc.label, (centreCounts.get(loc.label) ?? 0) + 1);
         }
     }
@@ -105,7 +107,7 @@ export default async function RepairingDashboardPage({
     );
     // A chosen centre narrows the grid in JS (same JSON-context reason as above).
     const filteredTickets = atServiceView && centre
-        ? activeTickets.filter((t) => ticketLocation(t.status, t.context).label === centre)
+        ? activeTickets.filter((t) => ticketLocation(t.status, t.context, atCentreIds).label === centre)
         : activeTickets;
     // Most urgent first — a stuck urgent ticket outranks a fresh one.
     const shownTickets = [...filteredTickets].sort(
@@ -240,7 +242,7 @@ export default async function RepairingDashboardPage({
                         {shownTickets.map((t) => {
                             const device = t.repair?.device ?? null;
                             const party = device?.account?.person ?? device?.account?.company ?? null;
-                            const loc = ticketLocation(t.status, t.context);
+                            const loc = ticketLocation(t.status, t.context, atCentreIds);
                             const LocIcon = loc.atCentre ? Truck : Package;
                             const score = urgencyScore(t.priority, t.createdAt);
                             // One urgency tier drives the whole card: chip colour,
@@ -313,8 +315,8 @@ export default async function RepairingDashboardPage({
 // the latest shipping-slip party (the service centre it was sent to). Mirrors the
 // device-location page's grouping so the dashboard cards agree with it.
 type SlipParty = { partyName?: string | null };
-function ticketLocation(status: string, context: unknown): { label: string; atCentre: boolean } {
-    if (!WORKFLOW_STATUS.atServiceCentre.includes(status)) return { label: "In hand · at the shop", atCentre: false };
+function ticketLocation(status: string, context: unknown, atCentreIds: string[]): { label: string; atCentre: boolean } {
+    if (!atCentreIds.includes(status)) return { label: "In hand · at the shop", atCentre: false };
     const ctx = (context && typeof context === "object" && !Array.isArray(context) ? context : {}) as {
         shippingSlips?: SlipParty[]; shippingSlip?: SlipParty;
     };

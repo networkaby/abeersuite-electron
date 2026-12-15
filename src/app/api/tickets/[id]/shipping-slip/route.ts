@@ -6,6 +6,7 @@ import { requireAuth } from "@/shared/lib/auth/permissions";
 import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { buildActorSnapshot, type ActorSnapshot } from "@/shared/lib/auth/actorSnapshot";
 import { statusHasWorkflowRole } from "@/shared/lib/constants/workflow";
+import { getWorkflowRoleMap } from "@/modules/repairing/lib/workflowRoles.server";
 
 // Simplified "send device to a service centre" slip. Rather than a new table,
 // the slip is stored as a snapshot on the existing Ticket.context JSON bag under
@@ -156,7 +157,7 @@ export async function PUT(
         if (last.locked) {
             return NextResponse.json({ error: "This slip was already sent and can no longer be edited" }, { status: 409 });
         }
-        if (!statusHasWorkflowRole("shipToService", ticket.status)) {
+        if (!statusHasWorkflowRole(await getWorkflowRoleMap(), "shipToService", ticket.status)) {
             return NextResponse.json({ error: "The slip can only be edited while the ticket is at the send stage" }, { status: 409 });
         }
 

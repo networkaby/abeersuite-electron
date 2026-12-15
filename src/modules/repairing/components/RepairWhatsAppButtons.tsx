@@ -5,9 +5,9 @@ import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { sendOnWhatsApp, useWaSendStates } from "@/shared/hooks";
 import { WA_TEMPLATE_LABEL, waSendHint } from "@/shared/lib/whatsapp/billTemplates";
-import { statusHasWorkflowRole, type WorkflowStatusRole } from "@/shared/lib/constants/workflow";
+import type { WorkflowStatusRole } from "@/shared/lib/constants/workflow";
 
-/** Each message, and the workflow stage it belongs to (constants/workflow.ts). */
+/** Each message, and the workflow role that shows it (ticked on Settings → Workflow → Statuses). */
 const REPAIR_KINDS = [
     { kind: "REPAIR_RECEIVED", role: "repairReceived" },
     { kind: "REPAIR_READY", role: "repairReady" },
@@ -19,13 +19,13 @@ const REPAIR_KINDS = [
  * (Settings → WhatsApp Templates), and shown only on its own stage. Each goes once per ticket; the workflow's
  * stage actions send the same messages by themselves when Auto send is on.
  */
-export default function RepairWhatsAppButtons({ ticketId, status, className }: { ticketId: number; status: string; className?: string }) {
+export default function RepairWhatsAppButtons({ ticketId, roles, className }: { ticketId: number; roles: WorkflowStatusRole[]; className?: string }) {
     const states = useWaSendStates();
     const [busy, setBusy] = useState(false);
 
     return (
         <>
-            {REPAIR_KINDS.filter((k) => statusHasWorkflowRole(k.role, status)).map(({ kind }) => {
+            {REPAIR_KINDS.filter((k) => roles.includes(k.role)).map(({ kind }) => {
                 const hint = waSendHint(states[kind]);
                 const ready = states[kind] === "ready";
                 return (

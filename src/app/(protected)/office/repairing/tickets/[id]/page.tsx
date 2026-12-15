@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useDeleteWithConfirm } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
-import { statusHasWorkflowRole } from "@/shared/lib/constants/workflow";
+import type { WorkflowStatusRole } from "@/shared/lib/constants/workflow";
 import { timeAgo } from "@/shared/lib/format/timeAgo";
 import { ticketLabel } from "@/shared/lib/format/ticketLabel";
 import { badgeColor } from "@/shared/lib/format/entityColor";
@@ -72,6 +72,8 @@ interface Ticket {
     purchaseDate?: string | null;
     createdAt: string;
     updatedAt: string;
+    /** Repair buttons on at this status — from the server (Settings → Workflow → Statuses). */
+    workflowRoles: WorkflowStatusRole[];
     ticketStatus: {
         label: string;
         color: string;
@@ -330,7 +332,7 @@ export default function TicketDetailPage() {
     // The latest slip is editable while we're still at the send stage and it
     // hasn't been committed (locked) by a send yet.
     const slipEditable =
-        !!latestSlip && !latestSlip.locked && statusHasWorkflowRole("shipToService", ticket.status);
+        !!latestSlip && !latestSlip.locked && ticket.workflowRoles.includes("shipToService");
 
     // Ongoing draft bill saved on the ticket (context bag).
     const savedBill =
@@ -458,7 +460,7 @@ export default function TicketDetailPage() {
                         <BillDetailsPanel
                             ticketId={ticket.id}
                             customerAccountId={ticket.device.account?.id ?? null}
-                            canGenerateBill={statusHasWorkflowRole("readyToBill", ticket.status)}
+                            canGenerateBill={ticket.workflowRoles.includes("readyToBill")}
                             initial={billDraft}
                         />
 
@@ -791,7 +793,7 @@ export default function TicketDetailPage() {
                             nextStatuses={ticket.ticketStatus.fromTransitions.map((t) => t.to)}
                             backTarget={backTarget}
                             forwardBlockedReason={
-                                statusHasWorkflowRole("shipToService", ticket.status) && shippingSlips.length === 0
+                                ticket.workflowRoles.includes("shipToService") && shippingSlips.length === 0
                                     ? "Create a service slip before moving forward"
                                     : null
                             }
@@ -816,7 +818,7 @@ export default function TicketDetailPage() {
                                 <NotebookPen size={15} /> Add Note
                             </Button>
 
-                            <RepairWhatsAppButtons ticketId={ticket.id} status={ticket.status} className={actionBtnBase} />
+                            <RepairWhatsAppButtons ticketId={ticket.id} roles={ticket.workflowRoles} className={actionBtnBase} />
 
                             {canTransfer && !ticket.ticketStatus.isTerminal && (
                                 <Button onClick={() => setShowTransferModal(true)} variant="outline" className={actionBtnBase} disabled={workInProgress}>
@@ -868,7 +870,7 @@ export default function TicketDetailPage() {
                                 )
                             )}
 
-                            {statusHasWorkflowRole("shipToService", ticket.status) && !ticket.ticketStatus.isTerminal && (
+                            {ticket.workflowRoles.includes("shipToService") && !ticket.ticketStatus.isTerminal && (
                                 <Button onClick={() => setShowShippingSlip(true)} variant="outline" className={actionBtnBase}>
                                     <Truck size={15} /> {slipEditable ? "Edit Service Slip" : "Create Service Slip"}
                                 </Button>

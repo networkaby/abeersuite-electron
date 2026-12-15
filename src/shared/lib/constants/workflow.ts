@@ -1,75 +1,51 @@
 /**
- * Workflow semantic map — status IDs grouped by the ROLE they play in a flow,
- * pinned HERE (a constant) instead of a DB column.
+ * Workflow roles — what a repair status DOES beyond its own name: which buttons
+ * show at it and which counts include it.
  *
- * Why a constant, not the DB: while the workflow is still being shaped in
- * Settings → Workflow, a few features need to know "which status means X".
- * Rather than add a flag column per behaviour (and migrate the prod DB every
- * time), we map the OPAQUE status IDs here. Once the workflow config is LOCKED,
- * this file is the single place that pins those mappings — relieving the DB.
+ * The mapping (which status carries which role) lives on the status itself,
+ * `TicketStatus.workflowRoles`, ticked on Settings → Workflow → Statuses
+ * (owner, 2026-12-15 — was a constant here until then). This file keeps only the
+ * list of roles and their names; the server reads the mapping through
+ * `getWorkflowRoleMap()` (modules/repairing/lib/workflowRoles.server.ts).
  *
- * Rules:
- *  • Key by status **ID** (e.g. "S62"), never by label — IDs survive renames,
- *    labels don't. (That's exactly what broke the old label-matched gate.)
- *  • An EMPTY set means "not configured yet" → the reader falls back to
- *    always-on, so a feature never silently disappears while the flow is in flux.
- *  • Add more roles here as other features need status awareness (e.g. a
- *    "ready to bill" or "device returned" set) — one home for the whole map.
+ * A role ticked on NO status is treated as "not set up" and is on at every
+ * status, so a button never silently disappears.
  */
 
-export const WORKFLOW_STATUS = {
-    /**
-     * Repair pipeline (P1) statuses where the "Create Shipping Slip" action is
-     * offered — the decision-to-send point and while already out (a device may
-     * loop through several centres). Live labels:
-     *   S62 "Escalated - Need Help" · S65 "Sent To Service"
-     */
-    shipToService: ["S62"] as string[],
+export const WORKFLOW_ROLES = [
+    { id: "shipToService", label: "Create Shipping Slip", hint: "Offer the service-centre shipping slip at this status" },
+    { id: "atServiceCentre", label: "At Service Centre", hint: "Device is out at a service centre — counted on the Repairs dashboard and Device Location" },
+    { id: "readyToBill", label: "Generate Bill", hint: "Show the Generate Bill button (opens POS)" },
+    { id: "repairReceived", label: "WhatsApp: Repair received", hint: "Show the manual “Repair received” WhatsApp button" },
+    { id: "repairReady", label: "WhatsApp: Repair ready", hint: "Show the manual “Repair ready” WhatsApp button" },
+] as const;
 
-    /**
-     * Repair pipeline (P1) statuses meaning the device is CURRENTLY out at an
-     * external service centre (sent, awaiting return) → counted on the Repairs
-     * dashboard "At Service Centre" card + the device-audit grouping. Narrower
-     * than `shipToService`; this is "physically gone right now". Live label:
-     *   S65 "Sent To Service"  (S5 "Received Back" = already back, so excluded)
-     */
-    atServiceCentre: ["S65"] as string[],
+export type WorkflowStatusRole = (typeof WORKFLOW_ROLES)[number]["id"];
 
-    /**
-     * Repair pipeline (P1) statuses where the job is far enough along to raise
-     * the customer's bill → the "Generate Bill" button (opens POS preloaded) is
-     * shown. The Bill Details worksheet itself is always editable; only the
-     * final bill action is gated here. Seed labels for reference:
-     *   S3 "Repairing" · S5 "Received Back" · S6 "Ready"
-     */
-    readyToBill: ["S6"] as string[],
+/** role → the status ids that carry it. */
+export type WorkflowRoleMap = Record<WorkflowStatusRole, string[]>;
 
-    /**
-     * Repair pipeline (P1) statuses where the manual "WhatsApp: Repair received"
-     * button is offered — the intake stage only. Seed label: S1 "Received".
-     */
-    repairReceived: ["S1"] as string[],
+const ROLE_IDS = new Set<string>(WORKFLOW_ROLES.map((r) => r.id));
 
-    /**
-     * Repair pipeline (P1) statuses where the manual "WhatsApp: Repair ready"
-     * button is offered — the device is done and waiting for the customer.
-     * Seed label: S6 "Ready".
-     */
-    repairReady: ["S6"] as string[],
-} as const;
-
-export type WorkflowStatusRole = keyof typeof WORKFLOW_STATUS;
+export function isWorkflowRole(v: string): v is WorkflowStatusRole {
+    return ROLE_IDS.has(v);
+}
 
 /**
- * True when `statusId` carries the given workflow role. An empty mapping is
- * treated as "not locked yet" and returns true, so the feature stays visible
- * until the workflow is pinned.
+ * True when `statusId` carries the role. A role ticked on no status returns
+ * true, so the feature stays visible until it is set up.
  */
 export function statusHasWorkflowRole(
+    map: WorkflowRoleMap,
     role: WorkflowStatusRole,
     statusId: string | null | undefined,
 ): boolean {
-    const ids = WORKFLOW_STATUS[role];
-    if (ids.length === 0) return true; // unlocked → always on
+    const ids = map[role];
+    if (ids.length === 0) return true;
     return statusId != null && ids.includes(statusId);
+}
+
+/** Every role on at this status — what the ticket page receives. */
+export function workflowRolesAt(map: WorkflowRoleMap, statusId: string | null | undefined): WorkflowStatusRole[] {
+    return WORKFLOW_ROLES.map((r) => r.id).filter((role) => statusHasWorkflowRole(map, role, statusId));
 }

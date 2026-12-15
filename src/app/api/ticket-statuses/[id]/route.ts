@@ -5,6 +5,8 @@ import { z } from "zod";
 import { validateRequest } from "@/shared/lib/api";
 import { handleApiError } from "@/shared/lib/api";
 import { canGrantWorkRoles, setOverdueRoles } from "@/modules/repairing/lib/workRoleGrants";
+import { WORKFLOW_ROLES } from "@/shared/lib/constants/workflow";
+import { refreshWorkflowRoles } from "@/modules/repairing/lib/workflowRoles.server";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -29,6 +31,8 @@ const ticketStatusPatchSchema = z.object({
     autoMoveToId: z.string().trim().optional().nullable(),
     // Roles that see this status' overdue notices in the Work Inbox. [] = everyone.
     overdueRoleIds: z.array(z.string().trim().min(1)).optional(),
+    // Which repair buttons / counts this status drives (constants/workflow.ts).
+    workflowRoles: z.array(z.enum(WORKFLOW_ROLES.map((r) => r.id) as [string, ...string[]])).optional(),
 });
 
 export async function PATCH(req: Request, { params }: Params) {
@@ -89,8 +93,10 @@ export async function PATCH(req: Request, { params }: Params) {
                 resolveGroupId: "resolveGroupId" in body ? (body.resolveGroupId ?? null) : undefined,
                 autoMoveAfterDays: "autoMoveAfterDays" in body ? (body.autoMoveAfterDays ?? null) : undefined,
                 autoMoveToId: "autoMoveToId" in body ? (body.autoMoveToId || null) : undefined,
+                workflowRoles: body.workflowRoles ? [...new Set(body.workflowRoles)] : undefined,
             },
         });
+        if (body.workflowRoles) refreshWorkflowRoles();
         if (body.overdueRoleIds) await setOverdueRoles(id, status.label, body.overdueRoleIds);
         return NextResponse.json(status);
     } catch (e) {
@@ -114,6 +120,7 @@ export async function DELETE(_: Request, { params }: Params) {
 
         // Transitions cascade automatically via ON DELETE CASCADE
         await prisma.ticketStatus.delete({ where: { id } });
+        refreshWorkflowRoles();
         return NextResponse.json({ success: true });
     } catch (e) {
         return handleApiError(e, "Failed to delete status");

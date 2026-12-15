@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Priority } from "@/generated/prisma/enums";
 import { Prisma } from "@/generated/prisma/client";
-import { statusHasWorkflowRole } from "@/shared/lib/constants/workflow";
+import { statusHasWorkflowRole, workflowRolesAt } from "@/shared/lib/constants/workflow";
+import { getWorkflowRoleMap } from "@/modules/repairing/lib/workflowRoles.server";
 import { requireAuth, requirePermission } from "@/shared/lib/auth/permissions";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { passesWorkGate } from "@/modules/repairing/lib/workGate";
@@ -124,9 +125,10 @@ export async function GET(
             : null;
 
         const centre = serviceCentreName(ticket.context);
-        const [logs, media] = await Promise.all([
+        const [logs, media, roleMap] = await Promise.all([
             ticketLogAvatars(ticket.logs, acct?.person?.id ?? null),
             ticketLogMedia(ticket.id, ticket.logs),
+            getWorkflowRoleMap(),
         ]);
         return NextResponse.json({
             ...ticket,
@@ -135,6 +137,8 @@ export async function GET(
             device,
             serviceCenter: centre ? { name: centre } : null,
             children,
+            // Repair buttons on at this status (Settings → Workflow → Statuses).
+            workflowRoles: workflowRolesAt(roleMap, ticket.status),
         });
     } catch (e) {
         return handleApiError(e, "Failed to fetch ticket");
@@ -221,7 +225,7 @@ export async function PUT(
         // the ticket enters an `atServiceCentre` status (S65 "Sent To Service").
         // A locked slip can no longer be edited; a later re-escalation to S62
         // starts a fresh slip. Skipped on undo/back (that's not a real send).
-        if (body.status && !("restoreWorkerId" in body) && statusHasWorkflowRole("atServiceCentre", body.status)) {
+        if (body.status && !("restoreWorkerId" in body) && statusHasWorkflowRole(await getWorkflowRoleMap(), "atServiceCentre", body.status)) {
             const ctx: Record<string, unknown> = { ...ticketContext(scopedTicket.context) };
             if (body.escalatedTo !== undefined) ctx.escalatedTo = body.escalatedTo;
             const list = Array.isArray(ctx.shippingSlips) ? [...(ctx.shippingSlips as Record<string, unknown>[])] : [];

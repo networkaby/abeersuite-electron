@@ -3,7 +3,7 @@ import { GatedLink } from "@/shared/components/GatedLink";
 import { Truck, Package } from "lucide-react";
 import { timeAgo } from "@/shared/lib/format/timeAgo";
 import { getRepairPipeline } from "@/modules/repairing/lib/repairPipeline";
-import { WORKFLOW_STATUS } from "@/shared/lib/constants/workflow";
+import { getWorkflowRoleMap } from "@/modules/repairing/lib/workflowRoles.server";
 import { PathBreadcrumb } from "@/shared/components/PathBreadcrumb";
 import LiveRefresh from "@/shared/components/LiveRefresh";
 import { serviceCentreName } from "@/modules/repairing/lib/serviceCentre";
@@ -14,6 +14,7 @@ import { serviceCentreName } from "@/modules/repairing/lib/serviceCentre";
 export default async function DeviceLocationPage() {
     const pipeline = await getRepairPipeline(prisma);
     const pipelineId = pipeline?.id ?? "P1";
+    const atCentreIds = (await getWorkflowRoleMap()).atServiceCentre;
 
     const tickets = await prisma.ticket.findMany({
         where: { pipelineId, ticketStatus: { isTerminal: false } },
@@ -53,7 +54,7 @@ export default async function DeviceLocationPage() {
             problem: dev?.problem ?? "",
         };
 
-        if (WORKFLOW_STATUS.atServiceCentre.includes(t.status)) {
+        if (atCentreIds.includes(t.status)) {
             const ctx = (t.context && typeof t.context === "object" && !Array.isArray(t.context) ? t.context : {}) as {
                 shippingSlips?: Slip[]; shippingSlip?: Slip;
             };
