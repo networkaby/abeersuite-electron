@@ -158,7 +158,7 @@ export default function ImageAdjustDialog({
                                     })
                                 }
                                 onClick={pickFocal}
-                                className="max-h-96 w-full cursor-crosshair object-contain"
+                                className="max-h-64 w-full cursor-crosshair object-contain"
                             />
                             {marker ? (
                                 <span
@@ -184,6 +184,38 @@ export default function ImageAdjustDialog({
                                 Clear focus point
                             </Button>
                         ) : null}
+
+                        <div className="space-y-1.5">
+                            <Label>How it will look</Label>
+                            <div className="grid grid-cols-[4fr_3fr] gap-3">
+                                <figure className="min-w-0 space-y-1">
+                                    <button type="button" onClick={() => setZoom("card")} title="Click to see it big" className="block w-full cursor-zoom-in">
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            src={preview("card")}
+                                            alt=""
+                                            className="aspect-4/3 w-full rounded-md border object-cover"
+                                        />
+                                    </button>
+                                    <figcaption className="text-center text-[11px] text-muted-foreground">
+                                        Listing card
+                                    </figcaption>
+                                </figure>
+                                <figure className="min-w-0 space-y-1">
+                                    <button type="button" onClick={() => setZoom("square")} title="Click to see it big" className="block w-full cursor-zoom-in">
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            src={preview("square")}
+                                            alt=""
+                                            className="aspect-square w-full rounded-md border object-cover"
+                                        />
+                                    </button>
+                                    <figcaption className="text-center text-[11px] text-muted-foreground">
+                                        Product page
+                                    </figcaption>
+                                </figure>
+                            </div>
+                        </div>
                     </div>
 
                     <div className="space-y-3">
@@ -287,23 +319,15 @@ export default function ImageAdjustDialog({
                             </div>
                         </div>
 
-                        <div className="space-y-2 rounded-md border p-3">
-                            <div className="flex items-center justify-between">
-                                <Label>Straighten</Label>
-                                <span className="text-sm font-medium tabular-nums">
-                                    {tilt > 0 ? "+" : ""}
-                                    {tilt.toFixed(1)}°
-                                </span>
-                            </div>
-                            <Slider
-                                min={-STRAIGHTEN_LIMIT}
-                                max={STRAIGHTEN_LIMIT}
-                                step={STRAIGHTEN_STEP}
-                                value={[tilt]}
-                                onValueChange={([v]) => setTilt(v)}
-                                aria-label="Straighten angle"
-                            />
-                            <div className="flex flex-wrap gap-1.5">
+                        <div className="space-y-2 rounded-md border px-3 py-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <Label className="mr-auto" title="Fine turn for a tilted photo, after Rotate. Corners are filled white.">
+                                    Straighten{" "}
+                                    <span className="font-medium tabular-nums">
+                                        {tilt > 0 ? "+" : ""}
+                                        {tilt.toFixed(1)}°
+                                    </span>
+                                </Label>
                                 {[-1, -0.5, 0.5, 1].map((d) => (
                                     <Button key={d} type="button" variant="outline" size="xs" onClick={() => setTilt(tilt + d)}>
                                         {d > 0 ? "+" : "−"}
@@ -314,13 +338,20 @@ export default function ImageAdjustDialog({
                                     0°
                                 </Button>
                             </div>
-                            <p className="text-xs text-muted-foreground">
-                                Fine turn for a tilted photo, after Rotate. The corners it leaves are filled white.
-                            </p>
+                            <Slider
+                                min={-STRAIGHTEN_LIMIT}
+                                max={STRAIGHTEN_LIMIT}
+                                step={STRAIGHTEN_STEP}
+                                value={[tilt]}
+                                onValueChange={([v]) => setTilt(v)}
+                                aria-label="Straighten angle"
+                            />
+                            <p className="text-xs text-muted-foreground">Corners left by the turn are filled white.</p>
                         </div>
 
                         <div className="space-y-1.5">
                             <Label>Fix the look (free)</Label>
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
                             {IMAGE_FIX_KEYS.map((f) => (
                                 <div key={f} className="flex items-center gap-2 text-sm">
                                     <Checkbox
@@ -336,39 +367,9 @@ export default function ImageAdjustDialog({
                                     <label htmlFor={`fix-${f}`}>{IMAGE_FIXES[f]}</label>
                                 </div>
                             ))}
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label>How it will look</Label>
-                            <div className="flex gap-3">
-                                <figure className="space-y-1">
-                                    <button type="button" onClick={() => setZoom("card")} title="Click to see it big" className="block cursor-zoom-in">
-                                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                                        <img
-                                            src={preview("card")}
-                                            alt=""
-                                            className="aspect-4/3 w-52 rounded-md border object-cover"
-                                        />
-                                    </button>
-                                    <figcaption className="text-center text-[11px] text-muted-foreground">
-                                        Listing card
-                                    </figcaption>
-                                </figure>
-                                <figure className="space-y-1">
-                                    <button type="button" onClick={() => setZoom("square")} title="Click to see it big" className="block cursor-zoom-in">
-                                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                                        <img
-                                            src={preview("square")}
-                                            alt=""
-                                            className="aspect-square w-40 rounded-md border object-cover"
-                                        />
-                                    </button>
-                                    <figcaption className="text-center text-[11px] text-muted-foreground">
-                                        Product page
-                                    </figcaption>
-                                </figure>
                             </div>
                         </div>
+
                     </div>
                 </div>
 
