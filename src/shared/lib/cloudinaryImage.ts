@@ -65,6 +65,15 @@ export const IMAGE_FIX_KEYS = Object.keys(IMAGE_FIXES) as ImageFix[];
 export const IMAGE_ROTATIONS = [0, 90, 180, 270] as const;
 export type ImageRotation = (typeof IMAGE_ROTATIONS)[number];
 
+/** Fine straighten for a tilted photo, after the quarter turn; corners are filled white. */
+export const STRAIGHTEN_LIMIT = 45;
+export const STRAIGHTEN_STEP = 0.5;
+/** Clamp to ±45° and round to the 0.5° step; 0 means none. */
+export const clampStraighten = (deg: number) =>
+    Number.isFinite(deg)
+        ? Math.round(Math.max(-STRAIGHTEN_LIMIT, Math.min(STRAIGHTEN_LIMIT, deg)) / STRAIGHTEN_STEP) * STRAIGHTEN_STEP || 0
+        : 0;
+
 /** Pad's gap colour: matched to the photo's edge, or plain white (marketplace look). */
 export const PAD_BACKGROUNDS = { auto: "Matching background", white: "Plain white" } as const;
 export type PadBackground = keyof typeof PAD_BACKGROUNDS;
@@ -78,6 +87,8 @@ export type ImageAdjust = {
     fixes?: ImageFix[];
     /** Clockwise quarter turn; 0 / unset = as uploaded. */
     rotate?: ImageRotation;
+    /** Fine clockwise tilt in degrees (±45, 0.5 steps), after `rotate`; 0 / unset = none. */
+    straighten?: number;
     /** Pad only: the gap colour (unset = auto). */
     padBg?: PadBackground;
 };
@@ -94,7 +105,14 @@ export const IMAGE_FRAMES = {
 } as const;
 export type ImageFrame = keyof typeof IMAGE_FRAMES;
 
-type SplitUrl = { head: string; transform: string | null; fixes: ImageFix[]; rotate: ImageRotation; tail: string };
+type SplitUrl = {
+    head: string;
+    transform: string | null;
+    fixes: ImageFix[];
+    rotate: ImageRotation;
+    straighten: number;
+    tail: string;
+};
 
 /**
  * Split a Cloudinary URL into `<…/image/upload/>`, its leading transformation
@@ -110,6 +128,7 @@ function split(src: string): SplitUrl | null {
     let transform: string | null = null;
     const fixes: ImageFix[] = [];
     let rotate: ImageRotation = 0;
+    let straighten = 0;
     for (;;) {
         const slash = rest.indexOf("/");
         const first = slash === -1 ? "" : rest.slice(0, slash);
@@ -117,24 +136,33 @@ function split(src: string): SplitUrl | null {
         if (!first || !/^[a-z]{1,3}_/.test(first)) break;
         const fix = first.startsWith("e_") ? first.slice(2) : "";
         const turn = /^a_(90|180|270)$/.exec(first);
+        const tilt = /^a_(-?\d+(?:\.\d+)?),b_white$/.exec(first);
         if (fix in IMAGE_FIXES) fixes.push(fix as ImageFix);
         else if (turn) rotate = Number(turn[1]) as ImageRotation;
+        else if (tilt) straighten = clampStraighten(Number(tilt[1]));
         else transform = first;
         rest = rest.slice(slash + 1);
     }
-    return { head, transform, fixes, rotate, tail: rest };
+    return { head, transform, fixes, rotate, straighten, tail: rest };
 }
 
-/** The rotation and fix effects as chained components, in Cloudinary's order. */
-const fixSegments = (a: Pick<ImageAdjust, "fixes" | "rotate">) =>
-    (a.rotate ? `a_${a.rotate}/` : "") + IMAGE_FIX_KEYS.filter((f) => a.fixes?.includes(f)).map((f) => `e_${f}/`).join("");
+/** The rotation, straighten and fix effects as chained components, in Cloudinary's order. */
+const fixSegments = (a: Pick<ImageAdjust, "fixes" | "rotate" | "straighten">) =>
+    (a.rotate ? `a_${a.rotate}/` : "") +
+    (clampStraighten(a.straighten ?? 0) ? `a_${clampStraighten(a.straighten ?? 0)},b_white/` : "") +
+    IMAGE_FIX_KEYS.filter((f) => a.fixes?.includes(f)).map((f) => `e_${f}/`).join("");
 
 /** Read the adjustment baked into a URL; DEFAULT_ADJUST when there is none. */
 export function readAdjust(src: string): ImageAdjust {
     const parts = split(src);
     if (!parts?.transform) {
-        return parts?.fixes.length || parts?.rotate
-            ? { ...DEFAULT_ADJUST, fixes: parts.fixes, ...(parts.rotate ? { rotate: parts.rotate } : {}) }
+        return parts?.fixes.length || parts?.rotate || parts?.straighten
+            ? {
+                  ...DEFAULT_ADJUST,
+                  fixes: parts.fixes,
+                  ...(parts.rotate ? { rotate: parts.rotate } : {}),
+                  ...(parts.straighten ? { straighten: parts.straighten } : {}),
+              }
             : DEFAULT_ADJUST;
     }
 
@@ -157,6 +185,7 @@ export function readAdjust(src: string): ImageAdjust {
         focal: gravity === "xy_center" && Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null,
         fixes: parts.fixes,
         ...(parts.rotate ? { rotate: parts.rotate } : {}),
+        ...(parts.straighten ? { straighten: parts.straighten } : {}),
         ...(params.get("b") === "white" ? { padBg: "white" as const } : {}),
     };
 }

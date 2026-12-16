@@ -319,6 +319,7 @@ function describeLook(url: string): string {
         a.crop[0].toUpperCase() + a.crop.slice(1),
         ...(a.crop === "pad" && a.padBg === "white" ? [PAD_BACKGROUNDS.white] : []),
         ...(a.rotate ? [`Rotate ${a.rotate}°`] : []),
+        ...(a.straighten ? [`Straighten ${a.straighten > 0 ? "+" : ""}${a.straighten}°`] : []),
         ...(a.fixes ?? []).map((f) => IMAGE_FIXES[f]),
     ].join(" · ");
 }

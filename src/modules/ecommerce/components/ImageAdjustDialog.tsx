@@ -12,6 +12,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Crosshair, RotateCcw, SquarePen } from "lucide-react";
 import PhotoEditorDialog from "@/modules/ecommerce/components/PhotoEditorDialog";
@@ -23,6 +24,9 @@ import {
     IMAGE_FIX_KEYS,
     IMAGE_ROTATIONS,
     PAD_BACKGROUNDS,
+    STRAIGHTEN_LIMIT,
+    STRAIGHTEN_STEP,
+    clampStraighten,
     buildUrl,
     readAdjust,
     withAdjust,
@@ -91,7 +95,12 @@ export default function ImageAdjustDialog({
     const [editing, setEditing] = useState(false);
     // The original as turned: a focus point is picked on the picture the crop really sees
     // (rotation comes first). c_limit at 10000 px never resizes, so pixels stay original.
-    const turned = adjust.rotate ? buildUrl(withAdjust(original, { ...DEFAULT_ADJUST, rotate: adjust.rotate }), { width: 10000 }) : original;
+    const turned =
+        adjust.rotate || adjust.straighten
+            ? buildUrl(withAdjust(original, { ...DEFAULT_ADJUST, rotate: adjust.rotate, straighten: adjust.straighten }), { width: 10000 })
+            : original;
+    const tilt = adjust.straighten ?? 0;
+    const setTilt = (deg: number) => setAdjust((a) => ({ ...a, straighten: clampStraighten(deg) }));
 
     const preview = (frame: "card" | "square", width = 480) =>
         buildUrl(withAdjust(original, adjust), { width, frame });
@@ -276,6 +285,38 @@ export default function ImageAdjustDialog({
                                     </SelectContent>
                                 </Select>
                             </div>
+                        </div>
+
+                        <div className="space-y-2 rounded-md border p-3">
+                            <div className="flex items-center justify-between">
+                                <Label>Straighten</Label>
+                                <span className="text-sm font-medium tabular-nums">
+                                    {tilt > 0 ? "+" : ""}
+                                    {tilt.toFixed(1)}°
+                                </span>
+                            </div>
+                            <Slider
+                                min={-STRAIGHTEN_LIMIT}
+                                max={STRAIGHTEN_LIMIT}
+                                step={STRAIGHTEN_STEP}
+                                value={[tilt]}
+                                onValueChange={([v]) => setTilt(v)}
+                                aria-label="Straighten angle"
+                            />
+                            <div className="flex flex-wrap gap-1.5">
+                                {[-1, -0.5, 0.5, 1].map((d) => (
+                                    <Button key={d} type="button" variant="outline" size="xs" onClick={() => setTilt(tilt + d)}>
+                                        {d > 0 ? "+" : "−"}
+                                        {Math.abs(d)}°
+                                    </Button>
+                                ))}
+                                <Button type="button" variant="outline" size="xs" disabled={!tilt} onClick={() => setTilt(0)}>
+                                    0°
+                                </Button>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                Fine turn for a tilted photo, after Rotate. The corners it leaves are filled white.
+                            </p>
                         </div>
 
                         <div className="space-y-1.5">
