@@ -212,6 +212,16 @@ export function withAdjust(src: string, adjust: ImageAdjust): string {
     return `${parts.head}${fixSegments(adjust)}${adjustParams(adjust).join(",")}/${parts.tail}`;
 }
 
+/**
+ * Keep the rotation and fix effects, drop the crop/pad — the source for tools
+ * that make a NEW image (Clean up, Edit photo), so a turned photo stays turned.
+ */
+export function withoutCrop(src: string): string {
+    const parts = split(src);
+    if (!parts || !isCloudinaryUrl(src)) return src;
+    return `${parts.head}${fixSegments(parts)}${parts.tail}`;
+}
+
 /** Strip any stored adjustment — used to preview the untouched original. */
 export function withoutAdjust(src: string): string {
     const parts = split(src);

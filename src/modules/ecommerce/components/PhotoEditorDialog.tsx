@@ -5,7 +5,7 @@ import { useState } from "react";
 import { StyleSheetManager } from "styled-components";
 import { toast } from "sonner";
 import { uploadImageToCloudinary } from "@/shared/lib/uploadToCloudinary";
-import { withoutAdjust } from "@/shared/lib/cloudinaryImage";
+import { withoutCrop } from "@/shared/lib/cloudinaryImage";
 import { isAiSkipped, setAiSkipped } from "@/shared/lib/shop/photoMark";
 
 // Konva touches `window` on import, so the editor only ever loads in the browser.
@@ -111,7 +111,7 @@ export default function PhotoEditorDialog({
             <div className="min-h-0 flex-1">
                 <StyleSheetManager shouldForwardProp={forwardToDom}>
                 <FilerobotImageEditor
-                    source={withoutAdjust(url)}
+                    source={withoutCrop(url)}
                     tabsIds={["Adjust", "Finetune", "Filters", "Annotate", "Resize"]}
                     defaultTabId="Adjust"
                     defaultToolId="Crop"

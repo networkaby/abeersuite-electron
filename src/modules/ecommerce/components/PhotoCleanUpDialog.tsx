@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { cutoutPhoto } from "@/shared/lib/photoCutout";
 import { uploadImageToCloudinary } from "@/shared/lib/uploadToCloudinary";
-import { withoutAdjust } from "@/shared/lib/cloudinaryImage";
+import { withoutCrop } from "@/shared/lib/cloudinaryImage";
 import { isAiSkipped, setAiSkipped } from "@/shared/lib/shop/photoMark";
 
 /**
@@ -35,7 +35,7 @@ export default function PhotoCleanUpDialog({
     /** Saved product: the new photo gets its readable name + meta (photoNaming.ts). */
     productId?: number;
 }) {
-    const original = withoutAdjust(url);
+    const original = withoutCrop(url);
     // Boxes / packs / cards: keep white panels from being cut through (agent's --solid).
     const [solid, setSolid] = useState(true);
     const [transparent, setTransparent] = useState(true);
