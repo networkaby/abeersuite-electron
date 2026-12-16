@@ -134,7 +134,7 @@ export default function ImageAdjustDialog({
         {/* The Radix dialog steps aside while the editor is up: its focus trap and
             transformed content would otherwise fight the editor's own full-screen modal. */}
         <Dialog open={open && !editing} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-5xl">
+            <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-5xl">
                 <DialogHeader>
                     <DialogTitle>Adjust image</DialogTitle>
                     <DialogDescription>
@@ -143,7 +143,7 @@ export default function ImageAdjustDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="grid gap-5 sm:grid-cols-2">
+                <div className="-mx-1 grid min-h-0 flex-1 gap-5 overflow-y-auto px-1 sm:grid-cols-2">
                     <div className="space-y-2">
                         <Label>Original — click to set focus</Label>
                         <div className="relative overflow-hidden rounded-md border bg-muted/40">
@@ -158,7 +158,7 @@ export default function ImageAdjustDialog({
                                     })
                                 }
                                 onClick={pickFocal}
-                                className="max-h-64 w-full cursor-crosshair object-contain"
+                                className="max-h-52 w-full cursor-crosshair object-contain"
                             />
                             {marker ? (
                                 <span
@@ -187,7 +187,7 @@ export default function ImageAdjustDialog({
 
                         <div className="space-y-1.5">
                             <Label>How it will look</Label>
-                            <div className="grid grid-cols-[4fr_3fr] gap-3">
+                            <div className="grid max-w-md grid-cols-[4fr_3fr] gap-3">
                                 <figure className="min-w-0 space-y-1">
                                     <button type="button" onClick={() => setZoom("card")} title="Click to see it big" className="block w-full cursor-zoom-in">
                                         {/* eslint-disable-next-line @next/next/no-img-element */}
