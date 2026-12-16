@@ -14,7 +14,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Crosshair, RotateCcw, SquarePen } from "lucide-react";
+import { Crosshair, RotateCcw, RotateCw, SquarePen } from "lucide-react";
 import PhotoEditorDialog from "@/modules/ecommerce/components/PhotoEditorDialog";
 import {
     CROP_MODES,
@@ -22,7 +22,6 @@ import {
     GRAVITY_MODES,
     IMAGE_FIXES,
     IMAGE_FIX_KEYS,
-    IMAGE_ROTATIONS,
     PAD_BACKGROUNDS,
     STRAIGHTEN_LIMIT,
     STRAIGHTEN_STEP,
@@ -101,6 +100,12 @@ export default function ImageAdjustDialog({
             : original;
     const tilt = adjust.straighten ?? 0;
     const setTilt = (deg: number) => setAdjust((a) => ({ ...a, straighten: clampStraighten(deg) }));
+    const turnQuarter = (deg: 90 | -90) =>
+        setAdjust((a) => ({ ...a, rotate: (((((a.rotate ?? 0) + deg) % 360) + 360) % 360) as ImageRotation }));
+    // One angle for people: the quarter turn shown as −90…180, plus the fine tilt.
+    const quarter = adjust.rotate === 270 ? -90 : (adjust.rotate ?? 0);
+    const total = quarter + tilt;
+    const angleLabel = `${total > 0 ? "+" : ""}${total.toFixed(1).replace(/\.0$/, "")}°`;
 
     const preview = (frame: "card" | "square", width = 480) =>
         buildUrl(withAdjust(original, adjust), { width, frame });
@@ -250,54 +255,25 @@ export default function ImageAdjustDialog({
                             </Select>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label>Focus</Label>
-                            <Select
-                                // An untouched photo is pad + auto; pad sends no focus then, so it sits in the centre.
-                                value={gravityChoices(adjust.crop).includes(adjust.gravity) ? adjust.gravity : "center"}
-                                onValueChange={(v) =>
-                                    setAdjust((a) => ({ ...a, gravity: v as GravityMode, focal: null }))
-                                }
-                                disabled={!!adjust.focal || adjust.crop === "fit"}
-                            >
-                                <SelectTrigger className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {gravityChoices(adjust.crop).map((g) => (
-                                        <SelectItem key={g} value={g}>
-                                            {GRAVITY_LABEL[g]}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            {adjust.crop === "fit" ? (
-                                <p className="text-xs text-muted-foreground">
-                                    Fit never cuts the picture, so there is nothing to focus on.
-                                </p>
-                            ) : adjust.focal ? (
-                                <p className="text-xs text-muted-foreground">
-                                    Using your manual focus point — clear it to go back to automatic.
-                                </p>
-                            ) : adjust.crop === "pad" ? (
-                                <p className="text-xs text-muted-foreground">
-                                    Pad only positions the picture inside the frame. Choose Fill or Thumb for
-                                    automatic subject focus.
-                                </p>
-                            ) : null}
-                        </div>
-
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label>Rotate</Label>
+                                <Label>Focus</Label>
                                 <Select
-                                    value={String(adjust.rotate ?? 0)}
-                                    onValueChange={(v) => setAdjust((a) => ({ ...a, rotate: Number(v) as ImageRotation }))}
+                                    // An untouched photo is pad + auto; pad sends no focus then, so it sits in the centre.
+                                    value={gravityChoices(adjust.crop).includes(adjust.gravity) ? adjust.gravity : "center"}
+                                    onValueChange={(v) =>
+                                        setAdjust((a) => ({ ...a, gravity: v as GravityMode, focal: null }))
+                                    }
+                                    disabled={!!adjust.focal || adjust.crop === "fit"}
                                 >
-                                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                                    <SelectTrigger className="w-full">
+                                        <SelectValue />
+                                    </SelectTrigger>
                                     <SelectContent>
-                                        {IMAGE_ROTATIONS.map((d) => (
-                                            <SelectItem key={d} value={String(d)}>{d ? `${d}° clockwise` : "As uploaded"}</SelectItem>
+                                        {gravityChoices(adjust.crop).map((g) => (
+                                            <SelectItem key={g} value={g}>
+                                                {GRAVITY_LABEL[g]}
+                                            </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
@@ -318,23 +294,50 @@ export default function ImageAdjustDialog({
                                 </Select>
                             </div>
                         </div>
+                        {adjust.crop === "fit" ? (
+                            <p className="text-xs text-muted-foreground">
+                                Fit never cuts the picture, so there is nothing to focus on.
+                            </p>
+                        ) : adjust.focal ? (
+                            <p className="text-xs text-muted-foreground">
+                                Using your manual focus point — clear it to go back to automatic.
+                            </p>
+                        ) : adjust.crop === "pad" ? (
+                            <p className="text-xs text-muted-foreground">
+                                Pad only positions the picture; Fill or Thumb focus on the subject.
+                            </p>
+                        ) : null}
 
                         <div className="space-y-2 rounded-md border px-3 py-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                                <Label className="mr-auto" title="Fine turn for a tilted photo, after Rotate. Corners are filled white.">
-                                    Straighten{" "}
-                                    <span className="font-medium tabular-nums">
-                                        {tilt > 0 ? "+" : ""}
-                                        {tilt.toFixed(1)}°
-                                    </span>
+                                <Label
+                                    className="mr-auto"
+                                    title="Quarter turns for a sideways photo, fine turn for a tilted one. Corners are filled white."
+                                >
+                                    Rotate <span className="font-medium tabular-nums">{angleLabel}</span>
                                 </Label>
+                                <Button type="button" variant="outline" size="xs" title="Turn 90° left" onClick={() => turnQuarter(-90)}>
+                                    <RotateCcw className="size-3" />
+                                    90°
+                                </Button>
                                 {[-1, -0.5, 0.5, 1].map((d) => (
                                     <Button key={d} type="button" variant="outline" size="xs" onClick={() => setTilt(tilt + d)}>
                                         {d > 0 ? "+" : "−"}
                                         {Math.abs(d)}°
                                     </Button>
                                 ))}
-                                <Button type="button" variant="outline" size="xs" disabled={!tilt} onClick={() => setTilt(0)}>
+                                <Button type="button" variant="outline" size="xs" title="Turn 90° right" onClick={() => turnQuarter(90)}>
+                                    <RotateCw className="size-3" />
+                                    90°
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    title="Back to as uploaded"
+                                    disabled={!tilt && !adjust.rotate}
+                                    onClick={() => setAdjust((a) => ({ ...a, rotate: 0, straighten: 0 }))}
+                                >
                                     0°
                                 </Button>
                             </div>
@@ -344,9 +347,8 @@ export default function ImageAdjustDialog({
                                 step={STRAIGHTEN_STEP}
                                 value={[tilt]}
                                 onValueChange={([v]) => setTilt(v)}
-                                aria-label="Straighten angle"
+                                aria-label="Fine rotate angle"
                             />
-                            <p className="text-xs text-muted-foreground">Corners left by the turn are filled white.</p>
                         </div>
 
                         <div className="space-y-1.5">
