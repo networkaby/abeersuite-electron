@@ -7,6 +7,7 @@
 // the "/" list shows.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import axios from "axios";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from "lucide-react";
@@ -228,7 +229,7 @@ export function QuickRepliesManager() {
                     <Textarea
                         value={draftBody}
                         onChange={(e) => setDraftBody(e.target.value)}
-                        placeholder="Hi {name}, our shop is open 10 AM to 9 PM, Monday to Saturday."
+                        placeholder={`Hi {name}, our shop is open ${COMPANY_DETAILS.hours}.`}
                         rows={2}
                         maxLength={QUICK_REPLY_BODY_MAX}
                         className="min-h-9 text-sm"

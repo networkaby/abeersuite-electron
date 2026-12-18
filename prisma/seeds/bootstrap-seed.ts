@@ -618,7 +618,7 @@ const DELIVERY_METHODS = [
         isActive: true,
         sortOrder: 4,
         configJson: {
-            "note": "Collect Within 3 Working Days , 10AM to 8PM, Saturday to Thursday, Friday Close.",
+            "note": `Collect within 3 working days, ${COMPANY_DETAILS.hours}.`,
             "include": {
                 "states": [],
                 "pincodePrefixes": [

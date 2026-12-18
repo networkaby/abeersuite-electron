@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { GatedLink } from "@/shared/components/GatedLink";
 import axios from "axios";
+import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { toast } from "sonner";
 import { Pencil, Truck, PackageCheck, MapPin, SlidersHorizontal, ChevronDown, Store, Gift } from "lucide-react";
@@ -382,7 +383,7 @@ export default function CouriersSettingsPage() {
                                 <textarea
                                     className="border-input bg-background flex min-h-[80px] w-full rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                     value={form.pickupNote}
-                                    placeholder="e.g. Collect from Network Service, G.S. Road, 11am–8pm (Mon–Sat)"
+                                    placeholder={`e.g. Collect from Network Service, G.S. Road, ${COMPANY_DETAILS.hours}`}
                                     onChange={(e) => setForm((f) => ({ ...f, pickupNote: e.target.value }))}
                                 />
                                 <p className="text-muted-foreground text-[11px]">

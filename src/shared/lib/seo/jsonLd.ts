@@ -85,6 +85,13 @@ export function buildSiteLd() {
                 address: postalAddress,
                 priceRange: "₹₹",
                 currenciesAccepted: COMPANY_DETAILS.currencyCode,
+                // Same hours the legal pages and Google Business Profile show (Friday closed).
+                openingHoursSpecification: {
+                    "@type": "OpeningHoursSpecification",
+                    dayOfWeek: COMPANY_DETAILS.openingHours.days,
+                    opens: COMPANY_DETAILS.openingHours.opens,
+                    closes: COMPANY_DETAILS.openingHours.closes,
+                },
             },
         ],
     };
