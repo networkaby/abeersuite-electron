@@ -78,7 +78,7 @@ export type AdSpotDef = {
 };
 
 export const AD_SPOT_DEFS: AdSpotDef[] = [
-    { spot: "catalogTop", label: "Catalog top", page: "Catalog", sizes: ["billboard"], hint: "Under the page banner, above the filters and grid. Desktop and tablet." },
+    { spot: "catalogTop", label: "Catalog top", page: "Catalog", sizes: ["billboard"], hint: "Under the page banner, above the filters and grid; on the Shop page, between the product rows. Desktop and tablet." },
     { spot: "catalogMobileTop", label: "Catalog top (phone)", page: "Catalog", sizes: ["mobile"], hint: "Same place on a phone — the billboard is too wide there." },
     { spot: "gridFill", label: "Grid gap", page: "Catalog", sizes: ["wide", "tile"], hint: "Empty boxes at the end of the catalog's last row. Two empty boxes take one wide ad, else two tiles." },
     { spot: "catalogBetween", label: "Between rows", page: "Catalog", sizes: ["billboard"], hint: "A strip after every 36 products in the catalog grid." },
@@ -474,6 +474,18 @@ export class AdPicker {
             if (ad) return ad;
         }
         return this.opts.showPlaceholders ? this.placeholder(sizes[0], spot) : null;
+    }
+
+    /**
+     * The strip at the top of a list: a billboard, and a mobile banner in the
+     * same place on a phone. Only one of the two is ever on screen, so when no
+     * other ad is free for the phone the billboard's own ad takes it too.
+     */
+    pickTopStrip(): { top: ResolvedAd | null; mobileTop: ResolvedAd | null } {
+        const top = this.pick("catalogTop");
+        const spare = this.pickSize("mobile");
+        const mobileTop = spare ?? new AdPicker(this.live, this.opts).pick("catalogMobileTop");
+        return { top, mobileTop };
     }
 
     /**

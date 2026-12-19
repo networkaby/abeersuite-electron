@@ -517,8 +517,7 @@ function ShopCatalogInner({
             seed: adContext.adSeed,
             showPlaceholders: adContext.adPreview,
         });
-        const top = picker.pick("catalogTop");
-        const mobileTop = picker.pick("catalogMobileTop");
+        const { top, mobileTop } = picker.pickTopStrip();
         // Only the last row can have empty boxes; ads fill them. A strip sits
         // after every CATALOG_BETWEEN_EVERY blocks.
         const between = new Map<number, ResolvedAd>();

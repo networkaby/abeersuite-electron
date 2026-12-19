@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
-import { loadStorefrontProducts, pickDeals, pickFeatured } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProducts } from "@/shared/lib/shop/storefrontProducts";
+import { buildHubRails, BUDGET_PAISE } from "@/shared/lib/shop/hubRails";
+import { loadBestSellers } from "@/shared/lib/shop/salesSignals";
+import { groupHref } from "@/shared/lib/shop/groupTree";
+import { AdPicker } from "@/shared/lib/shop/ads";
+import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { dailyPick, loadBrowseTiles, type BrowseKind, type BrowseTile } from "@/shared/lib/shop/browseTiles";
 import { HOME_BRAND_LIMIT, HOME_TILE_LIMIT } from "@/shared/lib/shop/homeLayout";
 import { businessTodayIso } from "@/shared/lib/format/formatDate";
@@ -11,12 +16,14 @@ import CategoryShowcase from "@/modules/external/store/CategoryShowcase";
 import BrandStripView from "@/modules/external/store/BrandStripView";
 import ProductRail from "@/modules/external/shop/ProductRail";
 import ShopCatalogClient from "@/modules/external/shop/ShopCatalogClient";
+import { BuyAgainRail, RecentlyViewedRail } from "@/modules/external/shop/PersonalRails";
+import AdUnit from "@/modules/external/shop/ads/AdUnit";
 import { loadShopAdContext } from "@/shared/lib/shop/adContext";
 
 /**
  * /shop is a browse hub, not a dump of every product:
  *
- *   /shop                      hub — today's categories, collections, brands, deals
+ *   /shop                      hub — today's categories, collections, brands and product rows
  *   /shop?view=categories      every category   (also collections / brands)
  *   /shop?q=…                  search results
  *   /shop?view=all             the full filterable grid ("Browse everything")
@@ -137,6 +144,26 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     const categories = dailyPick(tiles.categories, HOME_TILE_LIMIT, todayIso, "shop-categories");
     const collections = dailyPick(tiles.collections, HOME_TILE_LIMIT, todayIso, "shop-collections");
     const brands = dailyPick(tiles.brands.filter((b) => b.imageUrl), HOME_BRAND_LIMIT, todayIso, "shop-brands", 0);
+    // More best sellers than the row holds: those already among the deals drop out.
+    const rails = buildHubRails(products, await loadBestSellers(products, 24), todayIso);
+    const onPage = [rails.deals, rails.bestSellers, rails.picks, rails.budget, ...rails.categories.map((c) => c.items)].flat();
+    const { top: strip, mobileTop: phoneStrip } = new AdPicker(adContext.ads, {
+        todayIso: adContext.todayIso,
+        products,
+        onPageProductIds: onPage.map((p) => p.id),
+        seed: adContext.adSeed,
+        showPlaceholders: adContext.adPreview,
+    }).pickTopStrip();
+    const categoryRail = (c: (typeof rails.categories)[number]) => (
+        <ProductRail
+            key={c.name}
+            eyebrow="Shop by category"
+            title={c.name}
+            products={c.items}
+            seeAllHref={tiles.categories.find((t) => t.name === c.name)?.href ?? groupHref({ name: c.name, slug: null })}
+            seeAllLabel={`See all ${c.name}`}
+        />
+    );
 
     return (
         <>
@@ -164,18 +191,40 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
             <ProductRail
                 eyebrow="Today's deals"
                 title="Save big — limited stock"
-                products={pickDeals(products)}
+                products={rails.deals}
                 accent="emerald"
                 seeAllHref="/shop?view=all"
                 seeAllLabel="Browse everything"
             />
             <ProductRail
+                eyebrow="Best sellers"
+                title="What customers are buying"
+                products={rails.bestSellers}
+                seeAllHref={null}
+            />
+            <BuyAgainRail />
+            {rails.categories.slice(0, 2).map(categoryRail)}
+            {strip || phoneStrip ? (
+                <div className="mx-auto max-w-6xl border-b border-border/60 px-3 py-8 sm:px-4">
+                    {strip ? <AdUnit ad={strip} className="hidden sm:flex" /> : null}
+                    {phoneStrip ? <AdUnit ad={phoneStrip} className="sm:hidden" /> : null}
+                </div>
+            ) : null}
+            <ProductRail
                 eyebrow="Picked for you"
                 title="Worth a look today"
-                products={dailyPick(pickFeatured(products, 32), 8, todayIso, "shop-picks", 0)}
+                products={rails.picks}
                 seeAllHref="/shop?view=all"
                 seeAllLabel="Browse everything"
             />
+            <ProductRail
+                eyebrow="Easy on the pocket"
+                title={`Under ${formatRupeesFromPaise(BUDGET_PAISE).replace(/\.00$/, "")}`}
+                products={rails.budget}
+                seeAllHref={null}
+            />
+            {rails.categories.slice(2).map(categoryRail)}
+            <RecentlyViewedRail className="border-b border-border/60" />
             <BrandStripView
                 brands={brands.map(toBrand)}
                 moreHref={tiles.brands.length > brands.length ? "/shop?view=brands" : undefined}

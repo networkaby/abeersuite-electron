@@ -1,0 +1,54 @@
+import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import { dailyPick } from "@/shared/lib/shop/browseTiles";
+import { pickDeals, pickFeatured, storefrontCategories } from "@/shared/lib/shop/storefrontProducts";
+
+/** Cards in a shop-wide row (deals, best sellers…) and in one category's row. */
+const RAIL_SIZE = 8;
+const CATEGORY_RAIL_SIZE = 12;
+/** How many of the biggest categories get a row of their own. */
+const CATEGORY_RAILS = 4;
+/** A row with fewer cards than this looks emptier than no row. */
+const RAIL_MIN = 4;
+/** The "Under ₹500" row. */
+export const BUDGET_PAISE = 500_00;
+
+export type HubRails = {
+    deals: ShopProductPublic[];
+    bestSellers: ShopProductPublic[];
+    picks: ShopProductPublic[];
+    budget: ShopProductPublic[];
+    categories: { name: string; items: ShopProductPublic[] }[];
+};
+
+/**
+ * The product rows of the /shop hub. Rows are filled in order and a product
+ * already in one row is left out of the next, so the page never repeats itself.
+ * Seeded by the date: one stable page a day for every visitor and Google.
+ */
+export function buildHubRails(products: ShopProductPublic[], bestSellers: ShopProductPublic[], todayIso: string): HubRails {
+    const taken = new Set<number>();
+    const free = (list: ShopProductPublic[]) => list.filter((p) => p.orderable && !taken.has(p.id));
+    const row = (list: ShopProductPublic[]) => {
+        if (list.length < RAIL_MIN) return [];
+        for (const p of list) taken.add(p.id);
+        return list;
+    };
+
+    const deals = pickDeals(products, RAIL_SIZE);
+    for (const p of deals) taken.add(p.id);
+    const sellers = row(free(bestSellers).slice(0, RAIL_SIZE));
+    const picks = row(dailyPick(pickFeatured(free(products), 32), RAIL_SIZE, todayIso, "shop-picks", 0));
+    const budget = row(
+        dailyPick(free(products).filter((p) => p.pricePaise <= BUDGET_PAISE), RAIL_SIZE, todayIso, "shop-budget", 0)
+    );
+
+    const categories: HubRails["categories"] = [];
+    for (const c of storefrontCategories(products)) {
+        if (categories.length >= CATEGORY_RAILS) break;
+        const items = row(
+            dailyPick(free(products).filter((p) => p.category === c.name), CATEGORY_RAIL_SIZE, todayIso, `shop-cat-${c.name}`, 0)
+        );
+        if (items.length > 0) categories.push({ name: c.name, items });
+    }
+    return { deals, bestSellers: sellers, picks, budget, categories };
+}
