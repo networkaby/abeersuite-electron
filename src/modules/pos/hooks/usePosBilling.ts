@@ -655,12 +655,12 @@ export function usePosBilling(opts: {
     const effRedemptionRupees = couponBlockedLoyalty ? 0 : redemptionRupees;
     const effRedeemPts = couponBlockedLoyalty ? 0 : redeemPts;
 
-    // Combined customer-facing discount (tier + loyalty redemption + coupon).
-    // What an order locks and the customer display reads: those are the voucher's own
-    // discounts. `shownDiscount` below is the staff figure on screen.
-    const totalDiscount = effDiscountAmount + effRedemptionRupees + couponRupees;
-    // Everything off this bill: also the on-top free-item coupon and the Discount box.
-    const shownDiscount = totalDiscount + onTopRupees + billDiscount;
+    // Combined customer-facing discount (tier + loyalty redemption + coupon + the
+    // on-top free-item coupon). What an order locks and the customer display reads:
+    // those are the voucher's own discounts, so they must add up to `total`.
+    const totalDiscount = effDiscountAmount + effRedemptionRupees + couponRupees + onTopRupees;
+    // The staff figure on screen: also the Discount box, which is in the prices.
+    const shownDiscount = totalDiscount + billDiscount;
 
     // Loyalty redemption + coupon + on-top all ride chargesNet as negative
     // charges, exactly as the server folds them into calcVoucherTotals.
@@ -1984,7 +1984,7 @@ export function usePosBilling(opts: {
         upiCaption: upiPart ? `Part ${upiPart.index} of ${upiPart.count} · Pay ₹${upiPart.amount.toFixed(2)} via UPI` : null,
         cashNet, splitsSum, payableTotal, collected,
         cart: billCart, lineRows: billLineRows, snapshot, subtotal: billSubtotal, discountAmount, total, totalDiscount,
-        effDiscountAmount: billTierDiscount, effRedemptionRupees, couponRupees, posExtraCharges, posTierLabel,
+        effDiscountAmount: billTierDiscount, effRedemptionRupees, couponRupees: couponRupees + onTopRupees, posExtraCharges, posTierLabel,
         hoverPreview: hoverPreviewAtGroupPrice,
     });
 

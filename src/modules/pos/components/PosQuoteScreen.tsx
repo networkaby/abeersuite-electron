@@ -220,7 +220,7 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                         unitPrice: l.unitPrice,
                         description: l.description || null,
                     })),
-                    // Order locks the full bill discount (tier + loyalty + coupon) + shipping
+                    // Order locks the full bill discount (tier + loyalty + coupons) + shipping
                     // + round-off; an estimate is a tag-price quote → tier discount only.
                     discountAmt: mode === "order" ? b.totalDiscount : b.discountAmount,
                     discountPct: b.discountAmount > 0 ? b.discountPct : 0,
@@ -300,13 +300,16 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                 ? {
                     ...party,
                     discountAmt: b.totalDiscount,
-                    discountPct: b.discountAmount > 0 ? b.discountPct : 0,
+                    // The server works the level discount out from this %, so it is 0
+                    // when the coupon has dropped that discount.
+                    discountPct: b.effDiscountAmount > 0 ? b.discountPct : 0,
                     shippingAmt: b.shippingAmt,
                     roundOff: b.roundOff,
                     services,
                     notes: `POS Order — tier ${b.discountPct}%`
                         + (b.effRedeemPts > 0 ? `, loyalty ${b.effRedeemPts}pts ₹${b.effRedemptionRupees.toFixed(2)}` : "")
                         + (b.appliedCoupon ? `, coupon ${b.appliedCoupon.code ?? b.appliedCoupon.name} ₹${b.couponRupees.toFixed(2)}` : "")
+                        + (b.onTopRupees > 0 ? `, on-top coupon ₹${b.onTopRupees.toFixed(2)}` : "")
                         + (advance > 0 ? ` | Advance ${formatInr(advance)}` : ""),
                     lines,
                     bundleSnapshotJson: b.bundleSnapshotDocForSubmit,
