@@ -3,13 +3,12 @@ import AdUnit from "@/modules/external/shop/ads/AdUnit";
 import { BuyAgainRail, RecentlyViewedRail } from "@/modules/external/shop/PersonalRails";
 import { AdPicker, type ShopAdContext } from "@/shared/lib/shop/ads";
 import type { BrowseTile } from "@/shared/lib/shop/browseTiles";
-import { groupHref } from "@/shared/lib/shop/groupTree";
 import { BUDGET_PAISE, buildMoreRows } from "@/shared/lib/shop/hubRails";
 import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 
 /**
- * Best sellers, the biggest categories, an ad strip and low-price picks — the
+ * Best sellers, a row per collection, an ad strip and low-price picks — the
  * rows that keep the home page and /shop from looking empty. Products in
  * `shown` (rows the page already draws) are never repeated.
  */
@@ -18,7 +17,7 @@ export default function MoreProductRows({
     bestSellers,
     shown,
     todayIso,
-    categoryTiles,
+    collectionTiles,
     adContext,
     buyAgain = true,
     recentlyViewed = true,
@@ -28,7 +27,7 @@ export default function MoreProductRows({
     bestSellers: ShopProductPublic[];
     shown: Iterable<number>;
     todayIso: string;
-    categoryTiles: BrowseTile[];
+    collectionTiles: BrowseTile[];
     /** Absent = no ad strip (the page has its own ad spots). */
     adContext?: ShopAdContext;
     /** Off when the page already has that row as its own section. */
@@ -36,8 +35,8 @@ export default function MoreProductRows({
     recentlyViewed?: boolean;
 }) {
     const shownIds = [...shown];
-    const rows = buildMoreRows(products, bestSellers, todayIso, shownIds);
-    const onPage = [rows.bestSellers, rows.budget, ...rows.categories.map((c) => c.items)].flat().map((p) => p.id);
+    const rows = buildMoreRows(products, bestSellers, todayIso, shownIds, collectionTiles);
+    const onPage = [rows.bestSellers, rows.budget, ...rows.collections.map((c) => c.items)].flat().map((p) => p.id);
     const strip = adContext
         ? new AdPicker(adContext.ads, {
               todayIso: adContext.todayIso,
@@ -47,13 +46,13 @@ export default function MoreProductRows({
               showPlaceholders: adContext.adPreview,
           }).pickTopStrip()
         : null;
-    const categoryRail = (c: (typeof rows.categories)[number]) => (
+    const collectionRail = (c: (typeof rows.collections)[number]) => (
         <ProductRail
             key={c.name}
-            eyebrow="Shop by category"
+            eyebrow="Shop by collection"
             title={c.name}
             products={c.items}
-            seeAllHref={categoryTiles.find((t) => t.name === c.name)?.href ?? groupHref({ name: c.name, slug: null })}
+            seeAllHref={c.href}
             seeAllLabel={`See all ${c.name}`}
         />
     );
@@ -67,7 +66,7 @@ export default function MoreProductRows({
                 seeAllHref={null}
             />
             {buyAgain ? <BuyAgainRail /> : null}
-            {rows.categories.slice(0, 2).map(categoryRail)}
+            {rows.collections.slice(0, 2).map(collectionRail)}
             {strip?.top || strip?.mobileTop ? (
                 <div className="mx-auto max-w-6xl border-b border-border/60 px-3 py-8 sm:px-4">
                     {strip.top ? <AdUnit ad={strip.top} className="hidden sm:flex" /> : null}
@@ -80,7 +79,7 @@ export default function MoreProductRows({
                 products={rows.budget}
                 seeAllHref={null}
             />
-            {rows.categories.slice(2).map(categoryRail)}
+            {rows.collections.slice(2).map(collectionRail)}
             {recentlyViewed ? <RecentlyViewedRail className="border-b border-border/60" /> : null}
         </>
     );

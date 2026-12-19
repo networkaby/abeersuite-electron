@@ -186,7 +186,7 @@ export default function SectionPreview({ inst, data }: { inst: HomeSectionInstan
                 />
             );
         case "moreProducts":
-            return <NotWired label={def.label} note="Best sellers, your biggest categories, Under ₹500 and an ad strip, filled by itself. See it on View storefront." />;
+            return <NotWired label={def.label} note="Best sellers, a row for each collection, Under ₹500 and an ad strip, filled by itself. See it on View storefront." />;
         case "recentPurchases":
         case "recentlyViewed":
             return <NotWired label={def.label} note="Different for every visitor — it fills in on the storefront, and hides when there is nothing to show." />;

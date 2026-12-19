@@ -101,7 +101,7 @@ export const HOME_SECTION_TYPE_DEFS: HomeSectionTypeDef[] = [
     { type: "collectionShowcase", label: "Collection tiles", kind: "heading", hint: "Browse by collection (Gaming, Office…) — a daily handful with a link to all.", implemented: true },
     { type: "promoBanner", label: "Promo banner", kind: "banner", hint: "One image + copy banner.", implemented: true },
     { type: "productRail", label: "Product rail", kind: "productRail", hint: "A horizontal row of products picked by a rule.", implemented: true },
-    { type: "moreProducts", label: "More product rows", kind: "heading", hint: "Best sellers, your 4 biggest categories, Under ₹500 and an ad strip, filled by itself. Switch it off to hide it; a deleted one comes back.", implemented: true },
+    { type: "moreProducts", label: "More product rows", kind: "heading", hint: "Best sellers, a row for each collection, Under ₹500 and an ad strip, filled by itself. Switch it off to hide it; a deleted one comes back.", implemented: true },
     { type: "dealOfTheDay", label: "Deal of the day", kind: "heading", hint: "Single featured discount — product comes from your live catalogue.", implemented: true },
     { type: "brandStrip", label: "Brand strip", kind: "heading", hint: "Manufacturer logos — managed on Ecommerce → Masters.", implemented: true },
     { type: "fullCatalog", label: "Full catalogue", kind: "heading", hint: "Complete browsable product grid with filters.", implemented: true },

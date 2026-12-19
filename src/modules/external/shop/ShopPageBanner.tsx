@@ -18,7 +18,7 @@ type CollectionPill = { name: string; count: number; href?: string };
 
 export default function ShopPageBanner({
     productCount,
-    categoryCount,
+    collectionCount,
     collectionPills,
     activeQuery,
     heading = "All products",
@@ -26,7 +26,7 @@ export default function ShopPageBanner({
     /** "Shop" on the browse hub; "All products" over the full grid. */
     heading?: string;
     productCount: number;
-    categoryCount: number;
+    collectionCount: number;
     /** Collections (office Category), biggest first. */
     collectionPills: CollectionPill[];
     activeQuery?: string;
@@ -86,7 +86,7 @@ export default function ShopPageBanner({
                             </span>{" "}
                             across{" "}
                             <span className="text-foreground font-medium tabular-nums">
-                                {categoryCount} categor{categoryCount === 1 ? "y" : "ies"}
+                                {collectionCount} collection{collectionCount === 1 ? "" : "s"}
                             </span>
                             {activeQuery ? (
                                 <>

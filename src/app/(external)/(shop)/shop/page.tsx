@@ -19,7 +19,7 @@ import { loadShopAdContext } from "@/shared/lib/shop/adContext";
 /**
  * /shop is a browse hub, not a dump of every product:
  *
- *   /shop                      hub — today's categories, collections, brands and product rows
+ *   /shop                      hub — today's collections, brands and product rows
  *   /shop?view=categories      every category   (also collections / brands)
  *   /shop?q=…                  search results
  *   /shop?view=all             the full filterable grid ("Browse everything")
@@ -118,7 +118,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
             <>
                 <ShopPageBanner
                     productCount={products.length}
-                    categoryCount={tiles.categories.length}
+                    collectionCount={tiles.collections.length}
                     collectionPills={tiles.collections.slice(0, HOME_TILE_LIMIT)}
                     activeQuery={query || undefined}
                 />
@@ -137,7 +137,6 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     // The hub. Today's handful of each, rotated by date (stable all day, so it
     // caches and Google sees one page); everything stays reachable via "More".
     const todayIso = businessTodayIso();
-    const categories = dailyPick(tiles.categories, HOME_TILE_LIMIT, todayIso, "shop-categories");
     const collections = dailyPick(tiles.collections, HOME_TILE_LIMIT, todayIso, "shop-collections");
     const brands = dailyPick(tiles.brands.filter((b) => b.imageUrl), HOME_BRAND_LIMIT, todayIso, "shop-brands", 0);
     const bestSellers = await loadBestSellers(products, BEST_SELLERS_POOL);
@@ -147,17 +146,11 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
         <>
             <ShopPageBanner
                 productCount={products.length}
-                categoryCount={tiles.categories.length}
+                collectionCount={tiles.collections.length}
                 collectionPills={tiles.collections.slice(0, HOME_TILE_LIMIT)}
                 heading="Shop"
             />
             <TrustStrip />
-            <CategoryShowcase
-                categories={categories.map(toEntry)}
-                title="Shop by category"
-                moreHref={tiles.categories.length > categories.length ? "/shop?view=categories" : undefined}
-                moreLabel="More categories"
-            />
             <CategoryShowcase
                 categories={collections.map(toEntry)}
                 eyebrow="Collections"
@@ -186,7 +179,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                 bestSellers={bestSellers}
                 shown={[...deals, ...picks].map((p) => p.id)}
                 todayIso={todayIso}
-                categoryTiles={tiles.categories}
+                collectionTiles={tiles.collections}
                 adContext={adContext}
             />
             <BrandStripView

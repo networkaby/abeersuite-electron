@@ -152,7 +152,7 @@ function renderSection(inst: HomeSectionInstance, data: PageData, todayIso: stri
                     bestSellers={rail("bestSellers") ? [] : data.bestSellers}
                     shown={shown.map((p) => p.id)}
                     todayIso={todayIso}
-                    categoryTiles={data.tiles.categories}
+                    collectionTiles={data.tiles.collections}
                     // The full catalogue has its own ad spots; one ad must not show twice.
                     adContext={has("fullCatalog") ? undefined : data.adContext}
                     buyAgain={!has("recentPurchases")}

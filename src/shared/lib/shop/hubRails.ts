@@ -1,12 +1,12 @@
 import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
-import { dailyPick } from "@/shared/lib/shop/browseTiles";
-import { pickDeals, pickFeatured, storefrontCategories } from "@/shared/lib/shop/storefrontProducts";
+import { dailyPick, type BrowseTile } from "@/shared/lib/shop/browseTiles";
+import { pickDeals, pickFeatured } from "@/shared/lib/shop/storefrontProducts";
 
-/** Cards in a shop-wide row (deals, best sellers…) and in one category's row. */
+/** Cards in a shop-wide row (deals, best sellers…) and in one collection's row. */
 const RAIL_SIZE = 8;
-const CATEGORY_RAIL_SIZE = 12;
-/** How many of the biggest categories get a row of their own. */
-const CATEGORY_RAILS = 4;
+const COLLECTION_RAIL_SIZE = 12;
+/** How many of the biggest collections get a row of their own. */
+const COLLECTION_RAILS = 10;
 /** A row with fewer cards than this looks emptier than no row. */
 const RAIL_MIN = 4;
 /** The "Under ₹500" row. */
@@ -15,7 +15,7 @@ export const BUDGET_PAISE = 500_00;
 export type MoreRows = {
     bestSellers: ShopProductPublic[];
     budget: ShopProductPublic[];
-    categories: { name: string; items: ShopProductPublic[] }[];
+    collections: { name: string; href: string; items: ShopProductPublic[] }[];
 };
 
 /** The two rows /shop draws itself: today's deals, then picks that are not among them. */
@@ -36,7 +36,9 @@ export function buildMoreRows(
     products: ShopProductPublic[],
     bestSellers: ShopProductPublic[],
     todayIso: string,
-    shown: Iterable<number>
+    shown: Iterable<number>,
+    /** Collection tiles, biggest first. */
+    collections: BrowseTile[]
 ): MoreRows {
     const taken = new Set(shown);
     const free = (list: ShopProductPublic[]) => list.filter((p) => p.orderable && !taken.has(p.id));
@@ -50,13 +52,20 @@ export function buildMoreRows(
     const budget = row(
         dailyPick(free(products).filter((p) => p.pricePaise <= BUDGET_PAISE), RAIL_SIZE, todayIso, "shop-budget", 0)
     );
-    const categories: MoreRows["categories"] = [];
-    for (const c of storefrontCategories(products)) {
-        if (categories.length >= CATEGORY_RAILS) break;
-        const items = row(
-            dailyPick(free(products).filter((p) => p.category === c.name), CATEGORY_RAIL_SIZE, todayIso, `shop-cat-${c.name}`, 0)
-        );
-        if (items.length > 0) categories.push({ name: c.name, items });
+    // Collections overlap (a mouse sits in Office and in Home), so the smallest
+    // picks first — else the big ones take its few products — and the rows are
+    // then shown in the order given.
+    const rows = new Map<string, ShopProductPublic[]>();
+    for (const t of collections.slice(0, COLLECTION_RAILS).reverse()) {
+        const items = free(products).filter((p) => p.collections.includes(t.name));
+        rows.set(t.name, row(dailyPick(items, COLLECTION_RAIL_SIZE, todayIso, `shop-col-${t.name}`, 0)));
     }
-    return { bestSellers: sellers, budget, categories };
+    return {
+        bestSellers: sellers,
+        budget,
+        collections: collections.flatMap((t) => {
+            const items = rows.get(t.name) ?? [];
+            return items.length > 0 ? [{ name: t.name, href: t.href, items }] : [];
+        }),
+    };
 }

@@ -140,3 +140,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Product photo naming + meta](project_product_photo_naming.md) — brand-name-sku-xxxx + Cloudinary alt/caption/credit for saved products since 2026-12-15; old photos not renamed.
 - [DB switch: lock, compare, copy by hand](project_db_switch_lock_then_copy.md) — Lock stays even when not matching; Copy into standby now, then Check match; no auto copy (2026-12-16).
 - [Coupon offer auto-reply rules](project_coupon_offer_auto_reply.md) — English words only, only the offers (no menu), silent after a bill; Coupon template needs Meta approval (2026-12-19).
+- [Shop leads with collections](project_shop_collections_not_categories.md) — rows and tiles by collection, not category; Full catalogue stays off home, add rows instead (2026-12-20).
