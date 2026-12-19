@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchableSelect } from "@/shared/components/SearchableSelect";
+import { treeSelectOptions } from "@/shared/lib/tree";
 import { CouponHelpDialog } from "./CouponHelpDialog";
 import { extractApiError } from "@/shared/lib/api";
 import { parseDecimalInput, parseDigitsInput, toDateInput } from "@/shared/lib/format";
@@ -23,7 +24,7 @@ export interface ProductOpt { id: number; sku: string; name: string }
 export interface RuleMasters {
     categories: NamedOpt[];
     products: ProductOpt[];
-    groups: NamedOpt[];
+    groups: (NamedOpt & { parentId: number | null })[];
     brands: NamedOpt[];
 }
 
@@ -670,7 +671,7 @@ function RuleEditor({ rules, setRules, masters, prodOpts }: {
         // No collection picker: collections are shop-only (a product may sit in
         // several), so item rules key on product / group / brand. A saved
         // collection rule still shows as its chip.
-        { field: "groupId", placeholder: "+ group", width: "w-44", options: groups.map((g) => ({ value: g.id, label: g.name })) },
+        { field: "groupId", placeholder: "+ group", width: "w-44", options: treeSelectOptions(groups) },
         { field: "brandId", placeholder: "+ brand", width: "w-40", options: brands.map((b) => ({ value: b.id, label: b.name })) },
     ];
 
@@ -700,7 +701,7 @@ function RuleEditor({ rules, setRules, masters, prodOpts }: {
                 </Button>
             </div>
             <p className="text-[10px] text-muted-foreground">
-                Fields set on one rule must ALL match — brand + group = that brand&rsquo;s items in that group. Separate rules match independently.
+                Fields set on one rule must ALL match — brand + group = that brand&rsquo;s items in that group. A group also covers its sub-groups. Separate rules match independently.
             </p>
             {rules.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">

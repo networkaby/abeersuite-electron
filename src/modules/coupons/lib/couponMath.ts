@@ -18,7 +18,8 @@ export interface CouponRuleLite {
     kind: "INCLUDE" | "EXCLUDE";
     productId: number | null;
     categoryId: number | null;
-    groupId: number | null;
+    /// The picked group plus every sub-group under it (expanded on load, applyCoupon.ts).
+    groupIds: number[] | null;
     brandId: number | null;
 }
 
@@ -111,8 +112,9 @@ const lineGoods = (l: CartLineLite): number => l.qty * l.unitPrice;
 /// Does a cart line match an include/exclude rule? EVERY taxonomy field set on the
 /// rule must match the line (AND) — so product + category + group + brand narrow
 /// each other, e.g. brand Samsung AND category Phones = Samsung phones only. A rule
-/// with nothing set matches nothing. Matches are direct: the category / group trees
-/// are NOT walked, so a rule on a parent does not catch its children (note for later).
+/// with nothing set matches nothing. A group rule carries its whole
+/// subtree, so a parent group catches its sub-groups. Category (collection) matches
+/// are direct: that tree is NOT walked.
 function lineMatchesRule(line: CartLineLite, rule: CouponRuleLite): boolean {
     let anySet = false;
     if (rule.productId != null) {
@@ -123,8 +125,8 @@ function lineMatchesRule(line: CartLineLite, rule: CouponRuleLite): boolean {
         if (line.categoryId !== rule.categoryId) return false;
         anySet = true;
     }
-    if (rule.groupId != null) {
-        if (line.groupId !== rule.groupId) return false;
+    if (rule.groupIds != null) {
+        if (line.groupId == null || !rule.groupIds.includes(line.groupId)) return false;
         anySet = true;
     }
     if (rule.brandId != null) {

@@ -8,6 +8,7 @@
 import { randomUUID } from "crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { round2 } from "@/shared/lib/format/moneyInr";
+import { childrenMap, subtreeIds } from "@/shared/lib/tree";
 import {
     checkCouponEligibility,
     checkFreeGrantEligibility,
@@ -28,7 +29,7 @@ const num = (d: Prisma.Decimal | number | null): number | null => (d == null ? n
 
 /// Narrow a Prisma Coupon row (+ rules) to the pure-engine CouponContext.
 type CouponRow = Prisma.CouponGetPayload<{ include: { rules: true } }>;
-function toContext(row: CouponRow): CouponContext {
+function toContext(row: CouponRow, groupKids: Map<number, number[]>): CouponContext {
     return {
         id: row.id,
         code: row.code,
@@ -60,9 +61,19 @@ function toContext(row: CouponRow): CouponContext {
         isPrivate: row.isPrivate,
         rules: row.rules.map((r) => ({
             kind: r.kind === "EXCLUDE" ? "EXCLUDE" : "INCLUDE",
-            productId: r.productId, categoryId: r.categoryId, groupId: r.groupId, brandId: r.brandId,
+            productId: r.productId, categoryId: r.categoryId, brandId: r.brandId,
+            groupIds: r.groupId == null ? null : subtreeIds(groupKids, r.groupId),
         })),
     };
+}
+
+/// Rows → contexts, with each group rule widened to its sub-groups. The group
+/// tree (inactive ones too — their products still sell) is read only when a rule
+/// names a group.
+async function toContexts(tx: Tx, rows: CouponRow[]): Promise<CouponContext[]> {
+    const needsTree = rows.some((row) => row.rules.some((r) => r.groupId != null));
+    const groupKids = childrenMap(needsTree ? await tx.invProductGroup.findMany({ select: { id: true, parentId: true } }) : []);
+    return rows.map((row) => toContext(row, groupKids));
 }
 
 const channelFilter = (channel: CouponChannel) => ({ channels: { in: [channel, "BOTH"] as CouponChannel[] } });
@@ -73,7 +84,7 @@ export async function resolveCouponByCode(tx: Tx, code: string, channel: CouponC
         where: { code: { equals: code.trim(), mode: "insensitive" }, isActive: true, ...channelFilter(channel) },
         include: { rules: true },
     });
-    return row ? toContext(row) : null;
+    return row ? (await toContexts(tx, [row]))[0] : null;
 }
 
 /// All live AUTO coupons for this channel (Phase 2 auto-apply candidates).
@@ -83,7 +94,7 @@ export async function loadAutoCoupons(tx: Tx, channel: CouponChannel): Promise<C
         include: { rules: true },
         orderBy: { createdAt: "asc" },
     });
-    return rows.map(toContext);
+    return toContexts(tx, rows);
 }
 
 /// Every offer currently valid for the POS "Offers" panel: active, in-window
@@ -107,7 +118,7 @@ export async function loadPosOffers(tx: Tx, now: Date): Promise<CouponContext[]>
         include: { rules: true },
         orderBy: { createdAt: "desc" },
     });
-    return rows.map(toContext);
+    return toContexts(tx, rows);
 }
 
 /// Usage-limit + per-customer-limit gate (reads the redemption log; excludes reversed rows).
@@ -175,7 +186,7 @@ export async function selectCouponForCartById(
 ): Promise<CouponSelection> {
     const row = await tx.coupon.findUnique({ where: { id: args.couponId }, include: { rules: true } });
     if (!row || !row.isActive) return { kind: "error", reason: "Coupon not found or inactive" };
-    const c = toContext(row);
+    const [c] = await toContexts(tx, [row]);
     if (![args.channel, "BOTH"].includes(c.channels)) return { kind: "error", reason: "Coupon is not usable here" };
     // Independent FREE_ITEM / BOGO — the on-top slot (rules 1-2), never the
     // money slot.

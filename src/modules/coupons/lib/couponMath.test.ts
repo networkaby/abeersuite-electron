@@ -1,6 +1,7 @@
 // Unit tests: coupon maths. Run with `pnpm test:unit`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { childrenMap, subtreeIds } from "@/shared/lib/tree";
 import { computeCouponDiscount, finalizeCouponAmount, applyGlobalDiscountGuard, couponExclusionMask, linesMatchedByRules, type CouponContext, type EvalInput, type CartLineLite } from "./couponMath";
 
 const NOW = new Date("2026-11-24T06:00:00Z");
@@ -30,16 +31,28 @@ test("FLAT: never more than the eligible items", () => {
 
 test("INCLUDE / EXCLUDE rules pick the eligible lines", () => {
     const lines = [line({ productId: 1, brandId: 5 }), line({ productId: 2, brandId: 6 })];
-    const onlyBrand5 = coupon({ rules: [{ kind: "INCLUDE", productId: null, categoryId: null, groupId: null, brandId: 5 }] });
+    const onlyBrand5 = coupon({ rules: [{ kind: "INCLUDE", productId: null, categoryId: null, groupIds: null, brandId: 5 }] });
     assert.equal(ok(computeCouponDiscount(onlyBrand5, input(lines))), 100);
     assert.deepEqual(linesMatchedByRules(onlyBrand5, lines), [true, false]);
-    const notBrand5 = coupon({ rules: [{ kind: "EXCLUDE", productId: null, categoryId: null, groupId: null, brandId: 5 }] });
+    const notBrand5 = coupon({ rules: [{ kind: "EXCLUDE", productId: null, categoryId: null, groupIds: null, brandId: 5 }] });
     assert.equal(ok(computeCouponDiscount(notBrand5, input(lines))), 100);
+});
+
+test("a group rule covers its sub-groups, for INCLUDE and EXCLUDE", () => {
+    // 1 Keyboard > 2 Wireless > 3 Mini; 4 Mouse
+    const kids = childrenMap([{ id: 1, parentId: null }, { id: 2, parentId: 1 }, { id: 3, parentId: 2 }, { id: 4, parentId: null }]);
+    const lines = [1, 2, 3, 4, null].map((groupId) => line({ groupId }));
+    const rule = (kind: "INCLUDE" | "EXCLUDE", groupId: number) =>
+        coupon({ rules: [{ kind, productId: null, categoryId: null, groupIds: subtreeIds(kids, groupId), brandId: null }] });
+    assert.deepEqual(linesMatchedByRules(rule("INCLUDE", 1), lines), [true, true, true, false, false]);
+    assert.deepEqual(linesMatchedByRules(rule("EXCLUDE", 1), lines), [false, false, false, true, true]);
+    // A child rule never reaches up to its parent.
+    assert.deepEqual(linesMatchedByRules(rule("INCLUDE", 2), lines), [false, true, true, false, false]);
 });
 
 test("exclusivity: stackable keeps other discounts; LINE drops them on its own lines; BILL on all", () => {
     const lines = [line({ productId: 1, brandId: 5 }), line({ productId: 2, brandId: 6 })];
-    const rules = [{ kind: "INCLUDE" as const, productId: null, categoryId: null, groupId: null, brandId: 5 }];
+    const rules = [{ kind: "INCLUDE" as const, productId: null, categoryId: null, groupIds: null, brandId: 5 }];
     assert.deepEqual(couponExclusionMask(coupon({ rules, stackable: true }), lines), [false, false]);
     assert.deepEqual(couponExclusionMask(coupon({ rules, stackable: false, stackScope: "LINE" }), lines), [true, false]);
     assert.deepEqual(couponExclusionMask(coupon({ rules, stackable: false, stackScope: "BILL" }), lines), [true, true]);

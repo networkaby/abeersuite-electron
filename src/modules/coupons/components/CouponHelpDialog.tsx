@@ -28,7 +28,7 @@ const SECTIONS: { title: string; points: string[] }[] = [
         title: "Item rules",
         points: [
             "Leave empty and the coupon works on the whole bill.",
-            "Add product / group / brand / category rules to limit it, e.g. only Samsung phones. Exclude rules keep items out.",
+            "Add product / group / brand / category rules to limit it, e.g. only Samsung phones. A group also covers its sub-groups. Exclude rules keep items out.",
         ],
     },
     {

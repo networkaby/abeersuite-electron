@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { Plus, Trash2, Layers, X } from "lucide-react";
@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/shared/components/SearchableSelect";
+import { treeSelectOptions } from "@/shared/lib/tree";
 import { extractApiError } from "@/shared/lib/api";
 import { parseDecimalInput } from "@/shared/lib/format";
 
@@ -37,14 +39,14 @@ export function LoyaltyEarnRules({
     products,
 }: {
     categories: Opt[];
-    groups: Opt[];
+    groups: (Opt & { parentId: number | null })[];
     products: Opt[];
 }) {
     const [rules, setRules] = useState<EarnRule[]>([]);
     const [loading, setLoading] = useState(true);
     const [showAdd, setShowAdd] = useState(false);
     const [scope, setScope] = useState<Scope>("GROUP");
-    const [targetId, setTargetId] = useState<string>("");
+    const [targetId, setTargetId] = useState<number | null>(null);
     const [multiplier, setMultiplier] = useState("1");
     const [redeemCap, setRedeemCap] = useState(""); // blank = inherit global cap
     const [adding, setAdding] = useState(false);
@@ -58,13 +60,16 @@ export function LoyaltyEarnRules({
     }
     useEffect(load, []);
 
-    const targetOptions = scope === "CATEGORY" ? categories : scope === "GROUP" ? groups : products;
+    const targetOptions = useMemo(() => scope === "GROUP"
+        ? treeSelectOptions(groups)
+        : (scope === "CATEGORY" ? categories : products).map((o) => ({ value: o.id, label: o.sku ? `${o.sku} — ${o.name}` : o.name })),
+    [scope, groups, categories, products]);
 
     async function add() {
-        if (!targetId) return toast.error("Pick a target");
+        if (targetId == null) return toast.error("Pick a target");
         setAdding(true);
         try {
-            const id = Number(targetId);
+            const id = targetId;
             const body = {
                 scope,
                 categoryId: scope === "CATEGORY" ? id : null,
@@ -75,7 +80,7 @@ export function LoyaltyEarnRules({
             };
             await axios.post("/api/loyalty/earn-rules", body);
             toast.success("Rule added");
-            setTargetId("");
+            setTargetId(null);
             setMultiplier("1");
             setRedeemCap("");
             setShowAdd(false);
@@ -118,7 +123,8 @@ export function LoyaltyEarnRules({
     };
 
     return (
-        <Card>
+        // overflow-visible: the Target picker drops past the card edge.
+        <Card className="overflow-visible">
             <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
                 <div className="space-y-1.5">
                     <CardTitle className="flex items-center gap-2 text-base">
@@ -151,7 +157,7 @@ export function LoyaltyEarnRules({
                         <div className="grid gap-2 sm:grid-cols-2">
                             <div className="space-y-1">
                                 <Label className="text-[11px] text-muted-foreground">Scope</Label>
-                                <Select value={scope} onValueChange={(v) => { setScope(v as Scope); setTargetId(""); }}>
+                                <Select value={scope} onValueChange={(v) => { setScope(v as Scope); setTargetId(null); }}>
                                     <SelectTrigger className="h-9 w-full"><SelectValue /></SelectTrigger>
                                     <SelectContent>
                                         {/* Collections are shop-only (a product may sit in several) — rules key on Group. */}
@@ -162,14 +168,13 @@ export function LoyaltyEarnRules({
                             </div>
                             <div className="space-y-1">
                                 <Label className="text-[11px] text-muted-foreground">Target</Label>
-                                <Select value={targetId} onValueChange={setTargetId}>
-                                    <SelectTrigger className="h-9 w-full"><SelectValue placeholder="Select…" /></SelectTrigger>
-                                    <SelectContent>
-                                        {targetOptions.map((o) => (
-                                            <SelectItem key={o.id} value={String(o.id)}>{o.sku ? `${o.sku} — ${o.name}` : o.name}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <SearchableSelect<number>
+                                    value={targetId}
+                                    options={targetOptions}
+                                    onChange={setTargetId}
+                                    placeholder="Select…"
+                                    triggerClassName="h-9 w-full"
+                                />
                             </div>
                         </div>
                         <div className="flex flex-wrap items-end justify-between gap-3">
