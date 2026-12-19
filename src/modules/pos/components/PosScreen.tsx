@@ -45,6 +45,22 @@ type EditMeta = { charges: { accountId: number; description?: string; amount: nu
 // re-takes the payment, so the register and the receipt name the real method.
 const PAYMENTS_TAG = /\| Payments: [^|]*/;
 
+type SavedCharge = { description: string | null; amount: string | number; serviceId: number | null; serviceName?: string | null; note?: string | null; quantity?: string | number | null; rate?: string | number | null; taxRate?: string | number | null };
+
+/** Saved service rows back as the cart lines they were rung as (same shape as
+ *  addServiceToCart), so the bill opens with them and saves them again. */
+const serviceCartLines = (charges: SavedCharge[]): CartLine[] =>
+    charges.filter((c) => c.serviceId != null).map((c) => ({
+        productId: -(c.serviceId as number),
+        sku: "SVC",
+        name: c.serviceName ?? c.description ?? "Service",
+        kind: "service" as const,
+        qty: Number(c.quantity ?? 1),
+        unitPrice: Number(c.rate ?? c.amount),
+        description: c.note ?? "",
+        taxRate: Number(c.taxRate ?? 0),
+    }));
+
 // The sale route's answer when this bill's key is already on a saved voucher —
 // an earlier Save committed and its reply was lost. Only what identifies it.
 type AlreadySavedReply = { alreadySaved: true; voucherId: number; voucherRef: string };
@@ -119,7 +135,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     shippingAmt: string | number | null; roundOff: string | number | null;
                     lines: { productId: number; description: string | null; note: string | null; quantity: string | number; rate: string | number; taxRate: string | number; discountAmt: string | number; bundleDiscountAmt?: string | number | null; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null; amount: string | number; mrpPaise: number | null; savedSalePricePaise: number | null; product: { sku: string; name: string } }[];
                     bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
-                    charges: { accountId: number; description: string | null; amount: string | number; taxAmount?: string | number | null; serviceId: number | null; serviceName?: string | null; note?: string | null; quantity?: string | number | null; rate?: string | number | null; taxRate?: string | number | null }[];
+                    charges: (SavedCharge & { accountId: number; taxAmount?: string | number | null })[];
                     tenders: { accountId: number; amount: number; method: string | null; reference: string | null }[];
                     description: string;
                     posCounter: { tillAccountId: number; paymentAccounts: ActiveShift["counter"]["paymentAccounts"] } | null;
@@ -210,21 +226,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     kitGroupId: l.kitGroupId ?? null,
                     bundleId: l.bundleId ?? null,
                     bundleName: l.bundleName ?? null,
-                })).concat(
-                    // A saved service row goes back into the cart as the service
-                    // line it was rung as (same shape as addServiceToCart), so a
-                    // service bill opens with its lines and re-saves them.
-                    data.charges.filter((c) => c.serviceId != null).map((c) => ({
-                        productId: -(c.serviceId as number),
-                        sku: "SVC",
-                        name: c.serviceName ?? c.description ?? "Service",
-                        kind: "service" as const,
-                        qty: Number(c.quantity ?? 1),
-                        unitPrice: Number(c.rate ?? c.amount),
-                        description: c.note ?? "",
-                        taxRate: Number(c.taxRate ?? 0),
-                    })),
-                ));
+                })).concat(serviceCartLines(data.charges)));
             } catch (e: unknown) {
                 if (cancelled) return;
                 toast.error(extractApiError(e, "Could not load the sale to edit"));
@@ -252,6 +254,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     type: string | null;
                     reference: string;
                     shippingAmt: string | number | null;
+                    charges?: SavedCharge[];
                     bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
                     lines: { productId: number; description: string | null; note: string | null; quantity: string | number; rate: string | number; taxRate: string | number; mrpPaise: number | null; savedSalePricePaise: number | null; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null; product: { sku: string; name: string } }[];
                     redemptionHolds?: { rewardType: "LOYALTY" | "COUPON" | "GIFT_CARD"; rewardRef: string | null; points: number | null; amount: number }[];
@@ -265,7 +268,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     for (const k of data.bundleSnapshotJson.kits) snapMap[k.kitGroupId] = k;
                     b.setBundleSnapshots(snapMap);
                 }
-                b.setCart(data.lines.map((l, idx) => ({
+                b.setCart(data.lines.map((l, idx): CartLine => ({
                     lineKey: l.kitGroupId ? `kit:${l.kitGroupId}:${l.productId}:${idx}` : `item:${l.productId}:${idx}`,
                     productId: l.productId,
                     sku: l.product.sku,
@@ -279,7 +282,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     kitGroupId: l.kitGroupId ?? null,
                     bundleId: l.bundleId ?? null,
                     bundleName: l.bundleName ?? null,
-                })));
+                })).concat(serviceCartLines(data.charges ?? [])));
                 // The freight the customer was quoted.
                 const shippingAmt = Number(data.shippingAmt ?? 0);
                 if (shippingAmt > 0) b.setShippingAmtStr(String(shippingAmt));
