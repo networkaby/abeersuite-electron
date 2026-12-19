@@ -12,7 +12,6 @@ import {
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
-import { TableScrollArea } from "@/shared/components/TableScrollArea";
 import { SearchableSelect } from "@/shared/components/SearchableSelect";
 import { formatRupeesFromPaise, parseRupeesToPaise } from "@/shared/lib/format";
 import { useValueChange } from "@/shared/hooks/useValueChange";
@@ -346,11 +345,11 @@ export function AllocateVoucherDialog({
                                 </div>
                             ) : null}
 
-                            {/* flex-col: the dialog has only a max height, so the viewport must shrink as a
-                                flex child; its own height:100% resolves to auto and clips the last rows. */}
-                            <TableScrollArea className="flex max-h-[60vh] flex-col">
+                            {/* One scroll frame for both axes: the Table's own overflow-x wrapper would
+                                otherwise capture the sticky header and let it scroll away. */}
+                            <div className="max-h-[60vh] min-h-0 overflow-auto rounded-sm border border-border bg-card [&>[data-slot=table-container]]:overflow-x-visible">
                                 <Table>
-                                    <TableHeader className="bg-muted/40 sticky top-0 z-10">
+                                    <TableHeader className="sticky top-0 z-10 bg-muted [&_th]:bg-muted [&_th]:shadow-[inset_0_-1px_0_var(--border)]">
                                         <TableRow>
                                             <TableHead className="text-xs">Product</TableHead>
                                             <TableHead className="text-right text-xs">Qty</TableHead>
@@ -401,7 +400,7 @@ export function AllocateVoucherDialog({
                                         )}
                                     </TableBody>
                                 </Table>
-                            </TableScrollArea>
+                            </div>
                         </>
                     ) : null}
                 </div>
