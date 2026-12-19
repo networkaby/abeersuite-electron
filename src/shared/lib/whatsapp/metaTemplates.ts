@@ -11,7 +11,6 @@ import {
     hasImageHeader,
     sampleValuesFor,
     toMetaBody,
-    hasCopyCodeButton,
     isAutoReplyKind,
     type WaFieldValues,
     type WaTemplateDraft,
@@ -148,8 +147,6 @@ async function components(kind: WaAnyKind, draft: WaTemplateDraft) {
         ...(order.length ? { example: { body_text: [order.map((k) => samples[k])] } } : {}),
     });
     const buttons: unknown[] = [];
-    // First, so it is index 0 when sending (its kind has no View button).
-    if (hasCopyCodeButton(kind)) buttons.push({ type: "COPY_CODE", example: samples.code });
     if (draft.viewButton?.trim()) {
         buttons.push({
             type: "URL",
@@ -210,8 +207,6 @@ export async function sendBillTemplate(args: {
     values: WaFieldValues;
     /** Last part of the View button URL: a voucher id, or t<ticketId>. */
     linkCode: string;
-    /** The code behind the Copy code button, for a kind with one (hasCopyCodeButton). */
-    copyCode?: string;
     /** Public https link to the photo, for a template with a photo header. */
     headerImage?: string;
     /** Send from this number (a test at another account); default the bills number. */
@@ -228,9 +223,6 @@ export async function sendBillTemplate(args: {
     // Only the View button carries a variable; the app button's URL is fixed.
     if (args.approved.viewButton?.trim()) {
         comps.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: args.linkCode }] });
-    }
-    if (args.copyCode) {
-        comps.push({ type: "button", sub_type: "copy_code", index: "0", parameters: [{ type: "coupon_code", coupon_code: args.copyCode }] });
     }
     return sendFrom(args.fromNumberId, {
         messaging_product: "whatsapp",

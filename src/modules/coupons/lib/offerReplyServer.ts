@@ -8,7 +8,8 @@ import { TIER_SPEND_VOUCHER_TYPES } from "@/shared/lib/pricing/tierSpend";
 import { getWaTemplateDraft } from "@/shared/lib/whatsapp/waTemplateStore";
 import { WA_CALL_BUTTON, fillBody } from "@/shared/lib/whatsapp/billTemplates";
 import { loadCustomerCoupons } from "./customerCoupons";
-import { buildOfferReply } from "./offerReply";
+import { couponListCardUrl } from "./couponCard";
+import { buildOfferCaption, buildOfferReply } from "./offerReply";
 
 /** The template kind (wording + switch) and the Message.billKind of an offer reply. */
 export const OFFER_REPLY_KIND = "COUPON_OFFERS" as const;
@@ -23,7 +24,7 @@ export async function isNewCustomer(accountId: number): Promise<boolean> {
 /** The offer reply for one customer: every coupon that may apply to them. A
  *  number we do not know counts as a new customer. A party whose group gets no
  *  coupons is told there are none, as at the counter. */
-export async function offerReplyText(d: { customerName: string | null; accountId: number | null }): Promise<string> {
+export async function offerReply(d: { customerName: string | null; accountId: number | null }): Promise<{ text: string; photo: { link: string; plainText: string } | null }> {
     await loadCurrencySymbol();
     const [draft, all, isNew, party] = await Promise.all([
         getWaTemplateDraft(OFFER_REPLY_KIND),
@@ -36,12 +37,15 @@ export async function offerReplyText(d: { customerName: string | null; accountId
         : [];
     const customer = d.customerName?.trim() || "there";
     const shop = getOrganisation().brandName;
-    return buildOfferReply({
+    const reply = {
         // The saved line announces a list; with no coupon there is none to announce.
-        greeting: coupons.length ? fillBody(draft.body, { customer, shop }) : `Hi ${customer} 👋 Thank you for writing to ${shop}.`,
+        greeting: coupons.length ? fillBody(draft.body, { customer, shop }) : `Hi ${customer} 👋 No coupon is running right now.`,
         coupons,
         link: `${COMPANY_DETAILS.sites.shop}/portal/coupons`,
         // With +91 and no spaces WhatsApp makes it a tap-to-call link.
         phone: WA_CALL_BUTTON.phone,
-    });
+    };
+    const words = buildOfferReply(reply);
+    const link = await couponListCardUrl(coupons.map((c) => c.id));
+    return link ? { text: buildOfferCaption(reply), photo: { link, plainText: words } } : { text: words, photo: null };
 }

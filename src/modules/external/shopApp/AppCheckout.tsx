@@ -8,6 +8,7 @@ import { Check, CreditCard, HandCoins, Loader2, Truck } from "lucide-react";
 import MobileHeader from "@/modules/mobile/components/MobileHeader";
 import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
 import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
+import CheckoutCoupons from "@/modules/external/shop/CheckoutCoupons";
 import CheckoutAddressPicker from "@/modules/external/shop/CheckoutAddressPicker";
 import AddressForm from "@/shared/components/address/AddressForm";
 import { formatAddress } from "@/shared/lib/address/address";
@@ -255,39 +256,12 @@ function Row({ k, v, good }: { k: string; v: string; good?: boolean }) {
     );
 }
 
-/** Coupon code and loyalty points — the same preview as the website (the server re-checks both). */
+/** Coupons and loyalty points — the same preview as the website (the server re-checks both). */
 function CouponAndPoints({ c }: { c: ReturnType<typeof useShopCheckout> }) {
     const loyalty = c.tierPreview?.loyalty;
     return (
         <section className="space-y-3 rounded-xl border bg-background p-3">
-            <div className="flex gap-2">
-                <input
-                    value={c.couponDraft}
-                    onChange={(e) => c.setCouponDraft(e.target.value.toUpperCase())}
-                    placeholder="Coupon code"
-                    className="h-11 min-w-0 flex-1 rounded-lg border px-3 text-[15px] uppercase outline-none focus:border-primary"
-                />
-                {c.couponCode ? (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            c.setCouponCode("");
-                            c.setCouponDraft("");
-                        }}
-                        className="h-11 rounded-lg px-3 text-sm font-medium text-destructive"
-                    >
-                        Remove
-                    </button>
-                ) : (
-                    <button type="button" disabled={!c.couponDraft.trim()} onClick={() => c.setCouponCode(c.couponDraft.trim())} className="h-11 rounded-lg px-3 text-sm font-semibold text-primary disabled:opacity-50">
-                        Apply
-                    </button>
-                )}
-            </div>
-            {c.couponCode && c.tierPreview?.couponError && <p className="text-xs text-destructive">{c.tierPreview.couponError}</p>}
-            {c.couponDiscount > 0 && c.tierPreview?.coupon?.droppedTier && (
-                <p className="text-xs text-muted-foreground">This coupon doesn&apos;t combine with the level discount — the better deal applies.</p>
-            )}
+            <CheckoutCoupons c={c} />
             {loyalty && loyalty.balance > 0 && (
                 <label className="flex items-center justify-between gap-3 text-sm">
                     <span>

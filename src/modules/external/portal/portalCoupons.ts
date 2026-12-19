@@ -10,6 +10,8 @@ export type PortalCoupon = {
     title: string;
     /** What it gives, in words: "10% off up to ₹500", "₹200 off", "Free Mouse". */
     benefit: string;
+    /** What it works on: "Only on Printers", "On all items". */
+    items: string;
     description: string | null;
     minBill: number | null;
     endsAt: string | null;
@@ -28,7 +30,7 @@ export type PortalCoupon = {
  */
 export async function loadPortalCoupons(accountId: number): Promise<PortalCoupon[]> {
     return (await loadCustomerCoupons(accountId)).flatMap((c) => c.channels === "POS" ? [] : [{
-        id: c.id, code: c.code, auto: c.auto, title: c.name, benefit: c.benefit, description: c.description,
+        id: c.id, code: c.code, auto: c.auto, title: c.name, benefit: c.benefit, items: c.items, description: c.description,
         minBill: c.minBill, endsAt: c.endsAt, mine: c.mine, usesLeft: c.usesLeft,
         forWhom: c.eligibility === "NEW" ? "New customers only" : c.eligibility === "RETURNING" ? "Returning customers only" : null,
     }]);

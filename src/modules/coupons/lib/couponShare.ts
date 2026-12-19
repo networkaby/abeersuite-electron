@@ -93,23 +93,44 @@ export interface CouponTermFields {
     stackable: boolean;
     stackScope: "BILL" | "LINE";
     independent: boolean;
+}
+
+export interface CouponItemFields extends CouponValueFields {
     rules: { kind: string; product?: { name: string } | null; brand?: { name: string } | null; group?: { name: string } | null; category?: { name: string } | null }[];
 }
 
-/// The conditions the card does not show, on one line (WhatsApp refuses a line
-/// break inside a template field). `capPct` = the shop's limit on a bill's discount.
-export function couponTerms(c: CouponTermFields, capPct: number | null): string {
+/// What the coupon works on, from its own item rules: "Only on Printers, CCTV
+/// Cameras", "All items except Laptops". A gift follows the bill, not the rules.
+export function couponItemsText(c: CouponItemFields): string {
+    if (c.type === "FREE_ITEM" && isFree(c)) return "On any purchase";
+    if (c.type === "BOGO" && isFree(c)) return c.buyProduct ? `When you buy ${c.buyProduct.name}` : "When you buy any item";
     const names = (kind: string) => {
         const all = [...new Set(c.rules.filter((r) => r.kind === kind)
             .map((r) => r.product?.name ?? [r.brand?.name, r.group?.name, r.category?.name].filter(Boolean).join(" ")).filter(Boolean))];
         return all.length > 3 ? `${all.slice(0, 3).join(", ")} and more` : all.join(", ");
     };
     const only = names("INCLUDE"), not = names("EXCLUDE");
+    if (only) return `Only on ${only}${not ? `, except ${not}` : ""}`;
+    if (c.type === "FREE_ITEM" && c.freeProduct) return `Only on ${c.freeProduct.name}`;
+    return not ? `All items except ${not}` : "On all items";
+}
+
+/// How to use one coupon, as one line. A private code is not in the checkout list.
+export function couponHowTo(c: { channels: "POS" | "SHOP" | "BOTH"; applyMode: "CODE" | "AUTO"; isPrivate: boolean; ownerAccountId: number | null }): string {
+    const online = c.applyMode === "AUTO" ? "it applies by itself at checkout"
+        : c.isPrivate && c.ownerAccountId == null ? "enter the code at checkout" : "tap Apply at checkout";
+    return [
+        c.channels !== "SHOP" && "At our counter, show this message before billing",
+        c.channels !== "POS" && `On our website or app, ${online}`,
+    ].filter(Boolean).join(". ");
+}
+
+/// The conditions the card does not show, on one line (WhatsApp refuses a line
+/// break inside a template field). `capPct` = the shop's limit on a bill's discount.
+export function couponTerms(c: CouponTermFields, capPct: number | null): string {
     // A free gift on top of the bill leaves the other discounts alone.
     const onTop = c.independent && (c.type === "FREE_ITEM" || c.type === "BOGO");
     return [
-        only && `Only on ${only}`,
-        not && `Not on ${not}`,
         c.ownerAccountId != null && "Only for you",
         c.eligibility === "NEW" && "For new customers only",
         c.eligibility === "RETURNING" && "For returning customers only",

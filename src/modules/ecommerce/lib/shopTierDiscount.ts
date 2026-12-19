@@ -3,7 +3,7 @@ import { resolveTierForAccount } from "@/shared/lib/pricing";
 import { resolveEffectiveCostMap } from "@/modules/pricing-strategy/lib/resolveCost";
 import { resolveProductTax } from "@/modules/inventory/lib/gstResolver";
 import {
-    selectCouponSlots,
+    couponProblems, selectCouponSlots,
     finalizeCouponAmount,
     couponExclusionMask,
     type CartLineLite,
@@ -106,6 +106,8 @@ export type ShopCartBenefits = {
     } | null;
     /** Rejection reason when an EXPLICIT code failed (auto-apply fails silently). */
     couponError: string | null;
+    /** For `offerIds`: why each does not fit this cart, null = it applies. */
+    offerProblems?: Map<number, string | null>;
     /** Loyalty context + the validated redemption (null when the programme or
      *  its redeem gate is off). Points burn at invoice post, not here. */
     loyalty: {
@@ -133,7 +135,7 @@ export async function computeShopCartBenefits(
     accountId: number,
     lines: ShopTierLine[],
     currentSaleValuePaise: number,
-    opts: { couponCode?: string | null; autoApply?: boolean; redeemPoints?: number } = {},
+    opts: { couponCode?: string | null; autoApply?: boolean; redeemPoints?: number; offerIds?: number[] } = {},
 ): Promise<ShopCartBenefits> {
     // Customer Quality: no-discount flag — flagged customer bills at barcode
     // price on the shop too. Every benefit comes back empty (tier 0, no coupon,
@@ -241,6 +243,7 @@ export async function computeShopCartBenefits(
     let onTop: ShopCartBenefits["onTop"] = null;
     let moneyGrant: ShopCartBenefits["moneyGrant"] = null;
     let couponError: string | null = null;
+    let offerProblems: ShopCartBenefits["offerProblems"];
     let selected: CouponSelection = { kind: "none" };
     /** The customer typed the money coupon (not just an on-top code). */
     let moneyTyped = false;
@@ -296,6 +299,7 @@ export async function computeShopCartBenefits(
                 isNewCustomer: tierCtx.isNewCustomer,
                 now: new Date(),
             };
+            if (opts.offerIds?.length) offerProblems = await couponProblems(db, { ids: opts.offerIds, input, freeOnly: noExpenseLedger });
             // No expense ledger → no money coupon; a free on-top grant needs none. (A
             // partial's ₹ does — the orders route checks it when freezing the charge.)
             const slots = await selectCouponSlots(db, {
@@ -463,7 +467,7 @@ export async function computeShopCartBenefits(
         tierPct, tierLabel,
         discountInclPaise: Math.round(inclEffect),
         lineDiscPaise,
-        coupon, freeGrant, onTop, moneyGrant, couponError,
+        coupon, freeGrant, onTop, moneyGrant, couponError, offerProblems,
         loyalty,
     };
 }

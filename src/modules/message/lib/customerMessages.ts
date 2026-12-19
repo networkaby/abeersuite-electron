@@ -38,7 +38,7 @@ import { isWaRefused } from "@/shared/lib/whatsapp/waSendOutcome";
 import { isSupplierAccount, notifyDealCreated, notifyHelpCreated } from "@/shared/lib/whatsapp/notifyBill";
 import { otpWaNumber } from "@/shared/lib/whatsapp/waNumbers";
 import { isOfferRequest } from "@/modules/coupons/lib/offerReply";
-import { OFFER_REPLY_KIND, offerReplyText } from "@/modules/coupons/lib/offerReplyServer";
+import { OFFER_REPLY_KIND, offerReply } from "@/modules/coupons/lib/offerReplyServer";
 import { chatChannelLabel, isChatLogChannel } from "@/modules/message/lib/ticketChatRuns";
 
 /**
@@ -493,8 +493,8 @@ async function sendAutoText(args: {
     menu?: { body: string; options: WaMenuOption[] };
     /** Marks what the text was (Message.billKind), so a repeat can be held back. */
     billKind?: string;
-    /** Put an "Open in app" button under the text. */
-    appButton?: boolean;
+    /** A picture on top and an "Open in app" button under the text; plainText says it all in words. */
+    photo?: { link: string; plainText: string } | null;
 }): Promise<void> {
     if (!(await isBillSendConfigured()) || !args.text) return;
     const fromNumberId = args.businessNumberId || (await conversationNumberId()) || null;
@@ -509,7 +509,11 @@ async function sendAutoText(args: {
                 console.error("[messages] tap menu refused, sending typed menu", e);
             }
         }
-        if (!extId) extId = await (args.appButton ? sendTextWithAppButton : sendTextMessage)(args.phone, args.text, fromNumberId);
+        if (!extId) {
+            extId = args.photo
+                ? await sendTextWithAppButton(args.phone, args.text, fromNumberId, args.photo)
+                : await sendTextMessage(args.phone, args.text, fromNumberId);
+        }
         const at = new Date();
         await prisma.message.create({
             data: {
@@ -519,7 +523,7 @@ async function sendAutoText(args: {
                 address: args.phone,
                 businessNumberId: fromNumberId,
                 kind: "text",
-                body: args.text,
+                body: args.photo?.plainText ?? args.text,
                 externalId: extId,
                 billKind: args.billKind ?? null,
                 ticketId: args.ticketId,
@@ -579,8 +583,8 @@ async function sendOfferReply(args: {
     accountId: number | null;
 }): Promise<void> {
     try {
-        const text = await offerReplyText({ customerName: args.customerName, accountId: args.accountId });
-        await sendAutoText({ ...args, text, billKind: OFFER_REPLY_KIND, appButton: true });
+        const { text, photo } = await offerReply({ customerName: args.customerName, accountId: args.accountId });
+        await sendAutoText({ ...args, text, billKind: OFFER_REPLY_KIND, photo });
     } catch (e) {
         console.error("[messages] could not send the offer reply", e);
     }

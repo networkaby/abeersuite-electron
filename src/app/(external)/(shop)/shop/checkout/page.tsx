@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Lock, ShieldCheck, Loader2, Truck, CreditCard, HandCoins } from "lucide-react";
 import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
 import { useShopCheckout } from "@/modules/external/shop/useShopCheckout";
+import CheckoutCoupons from "@/modules/external/shop/CheckoutCoupons";
 import CheckoutAddressPicker from "@/modules/external/shop/CheckoutAddressPicker";
 import AddressForm from "@/shared/components/address/AddressForm";
 
@@ -43,10 +44,6 @@ export default function ShopCheckoutPage() {
         selected,
         shipping,
         tierPreview,
-        couponCode,
-        setCouponCode,
-        couponDraft,
-        setCouponDraft,
         redeemPts,
         setRedeemPts,
         redeemDraft,
@@ -366,42 +363,11 @@ export default function ShopCheckoutPage() {
                                 <span className="tabular-nums font-medium">−{formatRupeesFromPaise(tierPreview.onTop.discountPaise)}</span>
                             </div>
                         )}
-                        {/* Coupon code — logged-in only (benefits need an identified
-                            customer). Server validates; errors show inline. */}
+                        {/* Coupons and points — logged-in only (benefits need an
+                            identified customer). The server validates both. */}
                         {activeAccountId ? (
                             <div className="space-y-1">
-                                <div className="flex items-center gap-2">
-                                    <Input
-                                        value={couponDraft}
-                                        onChange={(e) => setCouponDraft(e.target.value.toUpperCase())}
-                                        placeholder="Coupon code"
-                                        className="h-8 text-xs"
-                                    />
-                                    {couponCode ? (
-                                        <Button
-                                            type="button" variant="outline" size="sm" className="h-8"
-                                            onClick={() => { setCouponCode(""); setCouponDraft(""); }}
-                                        >
-                                            Remove
-                                        </Button>
-                                    ) : (
-                                        <Button
-                                            type="button" variant="outline" size="sm" className="h-8"
-                                            disabled={!couponDraft.trim()}
-                                            onClick={() => setCouponCode(couponDraft.trim())}
-                                        >
-                                            Apply
-                                        </Button>
-                                    )}
-                                </div>
-                                {couponCode && tierPreview?.couponError ? (
-                                    <p className="text-xs text-destructive">{tierPreview.couponError}</p>
-                                ) : null}
-                                {couponDiscount > 0 && tierPreview?.coupon?.droppedTier ? (
-                                    <p className="text-[11px] text-muted-foreground">
-                                        This coupon doesn&apos;t combine with the level discount — the better deal applies.
-                                    </p>
-                                ) : null}
+                                <CheckoutCoupons c={checkout} />
                                 {/* Loyalty points — shown once the programme is live and the
                                     customer has a balance. Server clamps to the cart ceiling. */}
                                 {tierPreview?.loyalty && tierPreview.loyalty.balance > 0 ? (

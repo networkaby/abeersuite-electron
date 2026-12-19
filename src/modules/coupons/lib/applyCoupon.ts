@@ -11,6 +11,7 @@ import { round2 } from "@/shared/lib/format/moneyInr";
 import { childrenMap, subtreeIds } from "@/shared/lib/tree";
 import {
     autoCouponGain,
+    isFullyFreeItem,
     checkCouponEligibility,
     checkFreeGrantEligibility,
     computeCouponDiscount,
@@ -137,6 +138,32 @@ export async function checkCouponUsage(
         if (usedByCust >= c.perCustomerLimit) return { ok: false, reason: "You have already used this coupon" };
     }
     return { ok: true };
+}
+
+/// Why each of these coupons does not fit this cart; null = it applies. The same
+/// gates as applying it, for a list to choose from. Usage limits are left to the
+/// caller's list. One that is not for this customer at all is left out.
+export async function couponProblems(
+    tx: Tx, args: { ids: number[]; input: EvalInput; freeOnly?: boolean },
+): Promise<Map<number, string | null>> {
+    const { input } = args;
+    const all = await toContexts(tx, await tx.coupon.findMany({ where: { id: { in: args.ids } }, include: { rules: true } }));
+    const out = new Map<number, string | null>();
+    for (const c of all) {
+        if (c.eligibility !== "ANY" && (c.eligibility === "NEW") !== input.isNewCustomer) continue;
+        if (isFullyFreeItem(c)) {
+            if (args.freeOnly && !c.independent) continue;
+            const gate = checkFreeGrantEligibility(c, input);
+            out.set(c.id, !gate.ok ? gate.reason : freeGrantForCoupon(c, input.lines) ? null : "Add the item to buy first");
+        } else if (!args.freeOnly) {
+            const res = computeCouponDiscount(c, input);
+            // This minimum is checked on the price without GST; say so, or the
+            // total on screen looks enough.
+            const short = c.minBillValue != null && input.goodsValue < c.minBillValue;
+            out.set(c.id, res.ok ? null : short ? `${res.reason} (before GST)` : res.reason);
+        }
+    }
+    return out;
 }
 
 export type CouponSelection =

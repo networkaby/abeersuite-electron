@@ -1,7 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
-import { couponValueText } from "./couponShare";
+import { couponItemsText, couponValueText } from "./couponShare";
 
 /** One live coupon a customer can be told about — plain data, safe to cache. */
 export type CustomerCoupon = {
@@ -12,6 +12,8 @@ export type CustomerCoupon = {
     auto: boolean;
     name: string;
     benefit: string;
+    /** What it works on: "Only on Printers", "On all items". */
+    items: string;
     description: string | null;
     channels: "POS" | "SHOP" | "BOTH";
     minBill: number | null;
@@ -21,6 +23,8 @@ export type CustomerCoupon = {
     usesLeft: number | null;
     eligibility: "ANY" | "NEW" | "RETURNING";
 };
+
+const named = { select: { name: true } };
 
 async function compute(accountId: number | null): Promise<CustomerCoupon[]> {
     const now = new Date();
@@ -42,6 +46,7 @@ async function compute(accountId: number | null): Promise<CustomerCoupon[]> {
             buyQty: true, getQty: true, freeProduct: { select: { name: true } }, buyProduct: { select: { name: true } },
             minBillValue: true, endsAt: true, ownerAccountId: true, eligibility: true,
             totalUsageLimit: true, perCustomerLimit: true,
+            rules: { orderBy: { id: "asc" }, select: { kind: true, product: named, brand: named, group: named, category: named } },
         },
     });
     if (rows.length === 0) return [];
@@ -65,6 +70,7 @@ async function compute(accountId: number | null): Promise<CustomerCoupon[]> {
             auto: c.applyMode === "AUTO",
             name: c.name,
             benefit: couponValueText(c),
+            items: couponItemsText(c),
             description: c.description,
             channels: c.channels,
             minBill: c.minBillValue == null ? null : Number(c.minBillValue),
@@ -81,4 +87,4 @@ async function compute(accountId: number | null): Promise<CustomerCoupon[]> {
  * with uses left, POS and shop alike. Null = a number we do not know yet. Kept a
  * minute per customer. Read by My Coupons (portal, app) and the WhatsApp offer reply.
  */
-export const loadCustomerCoupons = unstable_cache(compute, ["customer:coupons"], { revalidate: 60 });
+export const loadCustomerCoupons = unstable_cache(compute, ["customer:coupons:v2"], { revalidate: 60 });

@@ -21,7 +21,6 @@ import {
     sampleValuesFor,
     checkBody,
     fillBody,
-    hasCopyCodeButton,
     isAutoReplyKind,
     isDueKind,
     hasImageHeader,
@@ -322,7 +321,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                         {hasImageHeader(kind) && (
                             <p className="text-xs text-muted-foreground">
                                 {kind === "COUPON"
-                                    ? "The coupon card goes on top as a photo: offer, code, minimum bill and last date. Write only what the card does not show."
+                                    ? "The coupon card goes on top as a photo: offer, items, code, minimum bill and last date. Write only what the card does not show."
                                     : "The bill's UPI QR goes on top as a photo, made fresh for each request."}
                             </p>
                         )}
@@ -437,9 +436,9 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                     <p className="text-sm font-medium">Preview</p>
                     <div className="rounded-lg bg-[#e5ddd5] p-3 dark:bg-[#0b141a]">
                         <div className="max-w-[300px] rounded-lg rounded-tl-none bg-white p-2.5 text-sm text-[#111b21] shadow-sm dark:bg-[#202c33] dark:text-[#e9edef]">
-                            {kind === "COUPON" && (
+                            {(kind === "COUPON" || kind === "COUPON_OFFERS") && (
                                 // eslint-disable-next-line @next/next/no-img-element -- drawn by our own route
-                                <img src="/portal/coupon-card/sample" alt="Sample coupon card" width={1200} height={628} className="mb-2 h-auto w-full rounded-md" />
+                                <img src={`/portal/coupon-card/${kind === "COUPON" ? "sample" : "sample-list"}`} alt="Sample coupon card" width={1200} height={628} className="mb-2 h-auto w-full rounded-md" />
                             )}
                             {hasImageHeader(kind) && kind !== "COUPON" && (
                                 <div className="mb-2 flex aspect-square items-center justify-center rounded-md bg-white">
@@ -458,17 +457,17 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                             )}
                             {kind === "COUPON_OFFERS" && (
                                 <p className="mt-2.5 whitespace-pre-wrap border-t border-dashed border-gray-200 pt-2 text-xs opacity-90 dark:border-gray-700">
-                                    {"1. 10% off up to ₹500\n🎟️ CODE: SAVE10\nMinimum bill ₹2,000 · Till 31 Dec 2026\nUse at: our shop counter, website or app\n\nAt our counter: show this message before billing.\nOn our website or app: add items to the cart and enter the code at checkout.\n\nNeed help? Call us at our shop number."}
+                                    {"At our counter: show this message before billing.\nOn our website or app: tap Apply at checkout.\n\nNeed help? Call us at our shop number."}
                                 </p>
                             )}
                             <p className="mt-1 text-right text-[10px] opacity-60">10:42</p>
                         </div>
-                        {[hasCopyCodeButton(kind) ? "Copy code" : null, viewBtn, appBtn, kind === "COUPON_OFFERS" ? "Open in app" : null].filter(Boolean).map((b) => (
+                        {[viewBtn, appBtn, kind === "COUPON_OFFERS" ? "Open in app" : null].filter(Boolean).map((b) => (
                             <div
                                 key={b}
                                 className="mt-1 max-w-[300px] rounded-lg bg-white py-2 text-center text-sm text-sky-600 shadow-sm dark:bg-[#202c33] dark:text-sky-400"
                             >
-                                {b === "Copy code" ? "⧉" : "↗"} {b}
+                                ↗ {b}
                             </div>
                         ))}
                         {!isAutoReplyKind(kind) && (

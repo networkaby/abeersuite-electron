@@ -41,6 +41,8 @@ export type BenefitPreview = {
     moneyGrant: { code: string; productName: string; freeQty: number } | null;
     onTop: { code: string; name: string; discountPaise: number } | null;
     couponError: string | null;
+    /** The customer's coupons; `problem` = why one does not fit this cart. */
+    offers: { id: number; code: string | null; title: string; benefit: string; items: string; mine: boolean; problem: string | null }[];
     loyalty: {
         balance: number; redeemValue: number; minRedeemPoints: number;
         maxRedeemablePts: number; redeemPoints: number; redeemPaise: number;
@@ -258,6 +260,7 @@ export function useShopCheckout({ onPlaced }: { onPlaced: (orderId: number) => v
                     lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
                     couponCode: couponCode || undefined,
                     redeemPoints: requestedRedeemPts || undefined,
+                    withOffers: true,
                 })
                 .then((r) => { if (!cancelled) setTierPreview(r.data); })
                 .catch(() => { if (!cancelled) setTierPreview(null); });

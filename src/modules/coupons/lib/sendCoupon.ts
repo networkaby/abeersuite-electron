@@ -8,13 +8,13 @@ import { WA_MARKETING_RATE_RUPEES } from "@/shared/lib/constants/campaigns";
 import { isMarketingOptedOut } from "@/shared/lib/consent/marketingOptOut";
 import { loadPartyPricing } from "@/modules/pricing-strategy/lib/groupPricingServer";
 import { recordBillMessage, replyWindowOpen } from "@/modules/message/lib/customerMessages";
-import { WA_APP_LINK, WA_COPY_CODE_MAX, fillBody, waSendHint, type WaFieldValues } from "@/shared/lib/whatsapp/billTemplates";
+import { WA_APP_LINK, fillBody, waSendHint, type WaFieldValues } from "@/shared/lib/whatsapp/billTemplates";
 import { getApprovedWaTemplate, getWaTemplateDraft, waSendState } from "@/shared/lib/whatsapp/waTemplateStore";
 import { isBillSendConfigured, sendTextWithAppButton } from "@/shared/lib/whatsapp/metaTemplates";
 import { isSupplierAccount, sendPushAndWhatsApp } from "@/shared/lib/whatsapp/notifyBill";
 import { sendWithFallback, type WaOutcome } from "@/shared/lib/whatsapp/waSendOutcome";
 import { couponCardUrl } from "./couponCard";
-import { couponLastDay, couponShareBlock, couponTerms, couponUseAt, couponValueText } from "./couponShare";
+import { couponLastDay, couponShareBlock, couponHowTo, couponItemsText, couponTerms, couponValueText } from "./couponShare";
 import { isNewCustomer } from "./offerReplyServer";
 import type { CouponSendPreview } from "./couponSendTypes";
 
@@ -86,9 +86,6 @@ async function prepare(couponId: number, accountId: number) {
         if (!configured) return "WhatsApp sending is not set up";
         // Switched off stops both ways; a missing approval stops only the paid one.
         if (sendState === "off" || (!free && sendState !== "ready")) return waSendHint(sendState);
-        // The paid template's Copy code button must carry a code, and a short one.
-        if (!free && !c.code) return "This coupon has no code — add one to send it, or send it within 24 hours of the customer's message";
-        if (!free && c.code!.length > WA_COPY_CODE_MAX) return `The code is longer than ${WA_COPY_CODE_MAX} characters — WhatsApp's Copy code button cannot carry it`;
         return null;
     };
 
@@ -100,7 +97,7 @@ async function prepare(couponId: number, accountId: number) {
         code: c.code ?? "Not needed, applies by itself",
         minBill: Number(c.minBillValue ?? 0) > 0 ? formatInrLoose(Number(c.minBillValue)) : "No minimum",
         validTill: c.endsAt ? couponLastDay(c.endsAt) : "No end date",
-        useAt: couponUseAt(c.channels),
+        howTo: couponHowTo(c),
         terms: couponTerms(c, caps.length ? Math.min(...caps) : null),
         billNo: "", amount: "", date: "", device: "", subject: "", prevBalance: "", balance: "", link: "",
     };
@@ -115,7 +112,7 @@ async function prepare(couponId: number, accountId: number) {
         sentAt: last?.occurredAt.toISOString() ?? null,
     };
     // The picture in words: for our own chat copy, and when the picture cannot go.
-    const inWords = `*Offer: ${values.offer}*\n🎟️ CODE: *${values.code}*\nMinimum bill: ${values.minBill}\nValid till: ${values.validTill}\n\n${preview.text}`;
+    const inWords = `*Offer: ${values.offer}*\n${couponItemsText(c)}\n🎟️ CODE: *${values.code}*\nMinimum bill: ${values.minBill}\nValid till: ${values.validTill}\n\n${preview.text}`;
     return { preview, values, card: couponCardUrl(c), inWords, fromNumberId: window?.fromNumberId ?? null };
 }
 

@@ -23,6 +23,7 @@ export default function PortalCouponList({ coupons }: { coupons: PortalCoupon[] 
                     </span>
                     <div className="min-w-0 flex-1 space-y-1 border-l border-dashed p-3">
                         <p className="text-[15px] font-semibold">{c.benefit}</p>
+                        <p className="w-fit rounded bg-amber-100 px-1.5 text-xs font-medium text-amber-900">{c.items}</p>
                         <p className="text-sm">{c.title}</p>
                         {c.description && <p className="text-xs text-muted-foreground">{c.description}</p>}
                         {c.code && <CopyCouponCode code={c.code} />}

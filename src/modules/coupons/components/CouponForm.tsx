@@ -312,7 +312,7 @@ export function CouponForm({ initial, masters, onSaved, onCancel, embedded, full
                     <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Diwali 20% off" className={fullPage ? "h-9" : "h-10"} />
                 </Field>
                 <Field label="Description (optional)">
-                    <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Shown to staff" className={fullPage ? "h-9" : "h-10"} />
+                    <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Shown to customers" className={fullPage ? "h-9" : "h-10"} />
                 </Field>
             </div>
         </Section>

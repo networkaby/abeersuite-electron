@@ -1,12 +1,12 @@
 // Unit tests: the WhatsApp offer reply and the coupon wording. Run with `pnpm test:unit`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildOfferReply, isOfferRequest } from "./offerReply";
-import { couponLastDay, couponShareBlock, couponValueText, couponTerms, couponCardTitle } from "./couponShare";
+import { buildOfferCaption, buildOfferReply, isOfferRequest } from "./offerReply";
+import { couponLastDay, couponShareBlock, couponValueText, couponTerms, couponCardTitle, couponHowTo, couponItemsText } from "./couponShare";
 import { WA_OFFER_REPLY_MAX_CHARS } from "@/shared/lib/constants/whatsapp";
 import { builtInCategory, checkBody, fieldsFor, toMetaBody, WA_TEMPLATE_DEFAULTS } from "@/shared/lib/whatsapp/billTemplates";
 
-const c = (o = {}) => ({ code: "SAVE10", auto: false, benefit: "10% off up to ₹500", channels: "BOTH" as const, minBill: 2000, endsAt: "2026-12-31T18:29:59.999Z", mine: false, ...o });
+const c = (o = {}) => ({ code: "SAVE10", auto: false, benefit: "10% off up to ₹500", items: "Only on Printers", channels: "BOTH" as const, minBill: 2000, endsAt: "2026-12-31T18:29:59.999Z", mine: false, ...o });
 
 test("offer words: whole words, any case, plurals", () => {
     for (const t of ["Any discount?", "offer", "OFFERS pls", "coupon code hai", "promo code", "best deal bhai", "sale offer"]) assert.ok(isOfferRequest(t), t);
@@ -15,8 +15,8 @@ test("offer words: whole words, any case, plurals", () => {
 
 test("reply lists code, terms, place and how to use", () => {
     const r = buildOfferReply({ greeting: "Hi Rahul", coupons: [c(), c({ code: null, channels: "SHOP", minBill: null, endsAt: null, mine: true })], link: "https://x/c", phone: "+911" });
-    assert.match(r, /🎟️ CODE: \*SAVE10\*\nMinimum bill ₹2,000 · Till 31 Dec 2026\nUse at: our shop counter, website or app/);
-    assert.match(r, /\*2\. .*\(just for you\)\nNo code needed, applies by itself\nUse at: our website or app/);
+    assert.match(r, /\*1\. 10% off up to ₹500\*\nOnly on Printers\n🎟️ CODE: \*SAVE10\*\nMinimum bill ₹2,000 · Till 31 Dec 2026\nUse at: our shop counter, website or app/);
+    assert.match(r, /\*2\. .*\(just for you\)\nOnly on Printers\nNo code needed, applies by itself\nUse at: our website or app/);
     assert.match(r, /At our counter/);
     assert.match(r, /https:\/\/x\/c\nNeed help\? Call us at \+911$/);
 });
@@ -31,7 +31,10 @@ test("three coupons fit a WhatsApp button message", () => {
 
 test("only counter coupons: no website steps; none: says so", () => {
     assert.doesNotMatch(buildOfferReply({ greeting: "Hi", coupons: [c({ channels: "POS" })], link: "l", phone: "+911" }), /website/);
-    assert.match(buildOfferReply({ greeting: "Hi", coupons: [], link: "l", phone: "+911" }), /No coupon is running/);
+    assert.match(buildOfferReply({ greeting: "Hi, no coupon", coupons: [], link: "l", phone: "+911" }), /^Hi, no coupon\n\nOur team will reply/);
+    const caption = buildOfferCaption({ greeting: "Hi", coupons: [c()], phone: "+911" });
+    assert.match(caption, /tap Apply at checkout/);
+    assert.doesNotMatch(caption, /SAVE10|10%/); // the picture says it
 });
 
 test("a long list stays inside WhatsApp's limit and counts the rest", () => {
@@ -62,16 +65,36 @@ test("free-item and buy-get wording names the item", () => {
 });
 
 test("T&C: only what the card does not show, on one line", () => {
-    const base = { type: "PERCENT", applyMode: "CODE", code: "A", eligibility: "ANY", ownerAccountId: null, perCustomerLimit: null, totalUsageLimit: null, stackable: true, stackScope: "BILL", independent: false, rules: [] } as const;
-    assert.equal(couponTerms({ ...base, rules: [] }, null), "No other condition");
+    const base = { type: "PERCENT", applyMode: "CODE", code: "A", eligibility: "ANY", ownerAccountId: null, perCustomerLimit: null, totalUsageLimit: null, stackable: true, stackScope: "BILL", independent: false } as const;
+    assert.equal(couponTerms(base, null), "No other condition");
     assert.equal(
-        couponTerms({ ...base, stackable: false, perCustomerLimit: 1, rules: [{ kind: "INCLUDE", brand: { name: "Samsung" }, category: { name: "Phones" } }, { kind: "EXCLUDE", product: { name: "Cover" } }] }, 5),
-        "Only on Samsung Phones · Not on Cover · One use per customer · Not with level discount or points · Total discount on a bill is up to 5%",
+        couponTerms({ ...base, stackable: false, perCustomerLimit: 1 }, 5),
+        "One use per customer · Not with level discount or points · Total discount on a bill is up to 5%",
     );
     // A free gift on top keeps the other discounts and is outside the cap.
-    assert.equal(couponTerms({ ...base, type: "FREE_ITEM", independent: true, stackable: false, rules: [] }, 5), "No other condition");
-    const many = ["A", "B", "C", "D"].map((name) => ({ kind: "INCLUDE", product: { name } }));
-    assert.equal(couponTerms({ ...base, rules: many }, null), "Only on A, B, C and more");
+    assert.equal(couponTerms({ ...base, type: "FREE_ITEM", independent: true, stackable: false }, 5), "No other condition");
+});
+
+test("items line comes from the coupon's own rules", () => {
+    const on = (name: string) => ({ kind: "INCLUDE", group: { name } }), off = (name: string) => ({ kind: "EXCLUDE", group: { name } });
+    const items = (rules: Parameters<typeof couponItemsText>[0]["rules"]) => couponItemsText({ type: "PERCENT", rules });
+    assert.equal(items([]), "On all items");
+    assert.equal(items([on("Printers"), on("CCTV Cameras")]), "Only on Printers, CCTV Cameras");
+    assert.equal(items([off("Laptops")]), "All items except Laptops");
+    assert.equal(items([on("CCTV"), off("Cables")]), "Only on CCTV, except Cables");
+    assert.equal(items([{ kind: "INCLUDE", brand: { name: "Canon" }, group: { name: "Printers" } }]), "Only on Canon Printers");
+    assert.equal(items(["A", "B", "C", "D"].map(on)), "Only on A, B, C and more");
+    // A free gift ignores the item rules: the whole bill counts.
+    assert.equal(couponItemsText({ type: "FREE_ITEM", freeProduct: { name: "Bag" }, rules: [on("Printers")] }), "On any purchase");
+    assert.equal(couponItemsText({ type: "BOGO", buyProduct: { name: "Cable" }, rules: [] }), "When you buy Cable");
+});
+
+test("how to use: a private code has to be typed", () => {
+    const base = { channels: "BOTH", applyMode: "CODE", isPrivate: false, ownerAccountId: null } as const;
+    assert.match(couponHowTo(base), /counter.*tap Apply/);
+    assert.match(couponHowTo({ ...base, isPrivate: true }), /enter the code/);
+    assert.match(couponHowTo({ ...base, isPrivate: true, ownerAccountId: 4 }), /tap Apply/);
+    assert.doesNotMatch(couponHowTo({ ...base, channels: "POS" }), /website/);
 });
 
 test("the card shows the offer big and the item under it", () => {

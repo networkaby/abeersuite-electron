@@ -7,6 +7,7 @@ import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
 import { barcodeTagPaise } from "@/shared/lib/pricing/barcodePrice";
 import { computeShopCartBenefits } from "@/modules/ecommerce/lib/shopTierDiscount";
+import { loadPortalCoupons } from "@/modules/external/portal/portalCoupons";
 import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 
 // POST /api/shop/tier-preview — the customer benefits a logged-in customer's
@@ -30,6 +31,8 @@ const previewSchema = z.object({
     couponCode: z.string().trim().max(40).optional(),
     // Loyalty points the customer wants to burn (validated/clamped server-side).
     redeemPoints: z.coerce.number().int().min(0).optional(),
+    // Checkout only: also list the customer's coupons and whether each fits this cart.
+    withOffers: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
@@ -74,10 +77,12 @@ export async function POST(req: Request) {
         }
         const goodsPaise = lines.reduce((s, l) => s + l.unitPricePaise * l.quantity, 0);
 
+        const listed = data.withOffers ? await loadPortalCoupons(data.accountId) : [];
         const benefits = await computeShopCartBenefits(prisma, data.accountId, lines, goodsPaise, {
             couponCode: data.couponCode,
             autoApply: true,
             redeemPoints: data.redeemPoints,
+            offerIds: listed.map((c) => c.id),
         });
         const couponPaise = benefits.coupon?.discountPaise ?? 0;
         const onTopPaise = benefits.onTop?.discountPaise ?? 0;
@@ -126,6 +131,10 @@ export async function POST(req: Request) {
             // Set only when the TYPED code was rejected (auto-apply fails silently)
             // — or when it conflicts with the chosen loyalty points.
             couponError: data.couponCode?.trim() ? benefits.couponError : null,
+            offers: listed.flatMap((c) => {
+                const problem = benefits.offerProblems?.get(c.id);
+                return problem === undefined ? [] : [{ id: c.id, code: c.code, title: c.title, benefit: c.benefit, items: c.items, mine: c.mine, problem }];
+            }),
             // Loyalty context (null = programme/redeem off) + the validated
             // redemption for the requested points.
             loyalty: benefits.loyalty,

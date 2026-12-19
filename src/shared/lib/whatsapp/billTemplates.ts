@@ -108,7 +108,7 @@ export const WA_TEMPLATE_WHEN: Record<WaTemplateKind, string> = {
     TICKET_AUTO_REPLY: "A customer with open tickets or deals sends an incoming WhatsApp message.",
     PAY_REQUEST: "WhatsApp button on the POS Share UPI QR dialog. Pay now opens the customer's UPI app with the amount filled in.",
     COUPON: "Share → Send on WhatsApp on Coupons, or the WhatsApp button on a POS offer. A marketing message — paid, unless the customer wrote to us in the last 24 hours.",
-    COUPON_OFFERS: "A customer writes discount, offer, coupon, promo or deal on WhatsApp. This line goes first, then every coupon they can use and how to use it. Once in 24 hours per customer.",
+    COUPON_OFFERS: "A customer writes discount, offer, coupon, promo or deal on WhatsApp. One picture shows the coupons they can use; this line and how to use them go under it. Once in 24 hours per customer.",
 };
 
 /** Kinds that only answer inside the 24-hour window: plain text, so no Meta
@@ -165,13 +165,6 @@ export function hasImageHeader(kind: WaAnyKind): boolean {
     return kind === "PAY_REQUEST" || kind === "COUPON";
 }
 
-/** The coupon template carries WhatsApp's one-tap "Copy code" button. */
-export function hasCopyCodeButton(kind: WaAnyKind): boolean {
-    return kind === "COUPON";
-}
-/** Longest code Meta lets a Copy code button carry. */
-export const WA_COPY_CODE_MAX = 15;
-
 /** Repair kinds announce a ticket, not a voucher — their refId is Ticket.id. */
 export function isRepairKind(kind: WaAnyKind): boolean {
     return kind === "REPAIR_RECEIVED" || kind === "REPAIR_READY";
@@ -207,12 +200,12 @@ export const WA_FIELDS = [
     { key: "code", label: "Coupon code", sample: "SAVE10" },
     { key: "minBill", label: "Minimum bill", sample: "₹2,000" },
     { key: "validTill", label: "Valid till", sample: "31 Dec 2026" },
-    { key: "useAt", label: "Where to use", sample: "our shop counter, website or app" },
+    { key: "howTo", label: "How to use", sample: "At our counter, show this message before billing. On our website or app, tap Apply at checkout" },
     { key: "terms", label: "Other conditions", sample: "One use per customer · Not with level discount or points" },
 ] as const;
 export type WaFieldKey = (typeof WA_FIELDS)[number]["key"];
 /** Only a coupon fills these; every other message leaves them out. */
-type CouponFieldKey = "offer" | "code" | "minBill" | "validTill" | "useAt" | "terms";
+type CouponFieldKey = "offer" | "code" | "minBill" | "validTill" | "howTo" | "terms";
 export type WaFieldValues = Record<Exclude<WaFieldKey, CouponFieldKey>, string> & Partial<Record<CouponFieldKey, string>>;
 
 const VOUCHER_ONLY = new Set<string>(["amount", "prevBalance", "balance"]);
@@ -223,7 +216,7 @@ const HELP_FIELDS = new Set<string>(["customer", "subject", "billNo", "shop", "l
 const AUTO_REPLY_FIELDS = new Set<string>(["customer", "shop"]);
 /** A UPI payment request: {billNo} is the bill / note the cashier typed, may be blank. */
 const PAY_FIELDS = new Set<string>(["customer", "amount", "billNo", "shop"]);
-const COUPON_ONLY = new Set<string>(["offer", "code", "minBill", "validTill", "useAt", "terms"]);
+const COUPON_ONLY = new Set<string>(["offer", "code", "minBill", "validTill", "howTo", "terms"]);
 const COUPON_FIELDS = new Set<string>(["customer", "shop", "app", ...COUPON_ONLY]);
 /** A custom template has no document behind it — only what every customer has. */
 const CUSTOM_FIELDS = new Set<string>(["customer", "shop", "app"]);
@@ -416,8 +409,8 @@ export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, WaTemplateDraft> = {
     COUPON: {
         body:
             "Dear {customer}, here is a coupon for you from {shop}.\n\n" +
-            // Offer, code, minimum bill and last date are on the picture; not said twice.
-            "Use it at {useAt}. Show this message at the counter, or enter the code at checkout.\n\n" +
+            // Offer, items, code, minimum bill and last date are on the picture; not said twice.
+            "How to use: {howTo}.\n\n" +
             "T&C: {terms}." +
             HELP_LINE,
         viewButton: null,
