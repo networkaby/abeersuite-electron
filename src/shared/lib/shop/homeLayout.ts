@@ -53,6 +53,7 @@ export const HOME_SECTION_TYPES = [
     "categoryShowcase",
     "collectionShowcase",
     "productRail",
+    "moreProducts",
     "dealOfTheDay",
     "brandStrip",
     "fullCatalog",
@@ -100,6 +101,7 @@ export const HOME_SECTION_TYPE_DEFS: HomeSectionTypeDef[] = [
     { type: "collectionShowcase", label: "Collection tiles", kind: "heading", hint: "Browse by collection (Gaming, Office…) — a daily handful with a link to all.", implemented: true },
     { type: "promoBanner", label: "Promo banner", kind: "banner", hint: "One image + copy banner.", implemented: true },
     { type: "productRail", label: "Product rail", kind: "productRail", hint: "A horizontal row of products picked by a rule.", implemented: true },
+    { type: "moreProducts", label: "More product rows", kind: "heading", hint: "Best sellers, your 4 biggest categories, Under ₹500 and an ad strip, filled by itself. Switch it off to hide it; a deleted one comes back.", implemented: true },
     { type: "dealOfTheDay", label: "Deal of the day", kind: "heading", hint: "Single featured discount — product comes from your live catalogue.", implemented: true },
     { type: "brandStrip", label: "Brand strip", kind: "heading", hint: "Manufacturer logos — managed on Ecommerce → Masters.", implemented: true },
     { type: "fullCatalog", label: "Full catalogue", kind: "heading", hint: "Complete browsable product grid with filters.", implemented: true },
@@ -298,6 +300,8 @@ function newId(): string {
  *  2-up / 3-up grids. */
 const seedSlides = (items: readonly (HeroSlide | PromoBanner)[]): BannerSlide[] => items.map((s) => ({ ...s }));
 
+const MORE_PRODUCTS_ID = "default-moreproducts";
+
 /**
  * Default instances — the org's home page the moment Customize Home is
  * opened for the first time. Unlike the heading-only types (which have a
@@ -324,6 +328,7 @@ export const DEFAULT_HOME_INSTANCES: HomeSectionInstance[] = [
     { id: "default-todaysdeals", type: "productRail", label: "Today's deals", sectionNo: 70, priority: 0, enabled: true, content: {
         railKind: "deals", eyebrow: "Today's deals", title: "Save big — limited stock", subtitle: "Biggest discounts right now, sorted by % off.", accent: "emerald",
     } },
+    { id: MORE_PRODUCTS_ID, type: "moreProducts", label: "More product rows", sectionNo: 75, priority: 0, enabled: true, content: {} },
     { id: "default-brands", type: "brandStrip", label: "Brand strip", sectionNo: 80, priority: 0, enabled: true, content: {} },
     { id: "default-catalog", type: "fullCatalog", label: "Full catalogue", sectionNo: 90, priority: 0, enabled: false, content: {} },
 ];
@@ -422,7 +427,21 @@ export function normalizeHomeLayout(raw: unknown): HomeSectionInstance[] {
     );
     if (!looksLikeInstances) return DEFAULT_HOME_INSTANCES.map((i) => ({ ...i }));
     const out = raw.map(normalizeInstance).filter((i): i is HomeSectionInstance => i !== null);
-    return out.length > 0 ? out : DEFAULT_HOME_INSTANCES.map((i) => ({ ...i }));
+    return out.length > 0 ? withMoreProducts(out) : DEFAULT_HOME_INSTANCES.map((i) => ({ ...i }));
+}
+
+/**
+ * A layout saved before "More product rows" existed gets the section, right
+ * after its last product row — else only a never-edited home page would fill up.
+ */
+function withMoreProducts(layout: HomeSectionInstance[]): HomeSectionInstance[] {
+    if (layout.some((i) => i.type === "moreProducts")) return layout;
+    const used = new Set(layout.map((i) => i.sectionNo));
+    const rails = layout.filter((i) => i.type === "productRail");
+    let sectionNo = Math.max(...(rails.length > 0 ? rails : layout).map((i) => i.sectionNo)) + 1;
+    while (used.has(sectionNo)) sectionNo++;
+    const section = DEFAULT_HOME_INSTANCES.find((i) => i.id === MORE_PRODUCTS_ID)!;
+    return [...layout, { ...section, sectionNo }];
 }
 
 export function newHomeInstance(type: HomeSectionType, sectionNo: number): HomeSectionInstance {

@@ -12,21 +12,33 @@ const RAIL_MIN = 4;
 /** The "Under ₹500" row. */
 export const BUDGET_PAISE = 500_00;
 
-export type HubRails = {
-    deals: ShopProductPublic[];
+export type MoreRows = {
     bestSellers: ShopProductPublic[];
-    picks: ShopProductPublic[];
     budget: ShopProductPublic[];
     categories: { name: string; items: ShopProductPublic[] }[];
 };
 
+/** The two rows /shop draws itself: today's deals, then picks that are not among them. */
+export function buildHubTopRows(products: ShopProductPublic[], todayIso: string) {
+    const deals = pickDeals(products, RAIL_SIZE);
+    const inDeals = new Set(deals.map((p) => p.id));
+    const rest = products.filter((p) => p.orderable && !inDeals.has(p.id));
+    return { deals, picks: dailyPick(pickFeatured(rest, 32), RAIL_SIZE, todayIso, "shop-picks", 0) };
+}
+
 /**
- * The product rows of the /shop hub. Rows are filled in order and a product
- * already in one row is left out of the next, so the page never repeats itself.
- * Seeded by the date: one stable page a day for every visitor and Google.
+ * The extra product rows shared by the home page and /shop. Rows are filled in
+ * order and a product already shown — in `shown` or an earlier row — is left
+ * out, so the page never repeats itself. Seeded by the date: one stable page a
+ * day for every visitor and Google.
  */
-export function buildHubRails(products: ShopProductPublic[], bestSellers: ShopProductPublic[], todayIso: string): HubRails {
-    const taken = new Set<number>();
+export function buildMoreRows(
+    products: ShopProductPublic[],
+    bestSellers: ShopProductPublic[],
+    todayIso: string,
+    shown: Iterable<number>
+): MoreRows {
+    const taken = new Set(shown);
     const free = (list: ShopProductPublic[]) => list.filter((p) => p.orderable && !taken.has(p.id));
     const row = (list: ShopProductPublic[]) => {
         if (list.length < RAIL_MIN) return [];
@@ -34,15 +46,11 @@ export function buildHubRails(products: ShopProductPublic[], bestSellers: ShopPr
         return list;
     };
 
-    const deals = pickDeals(products, RAIL_SIZE);
-    for (const p of deals) taken.add(p.id);
     const sellers = row(free(bestSellers).slice(0, RAIL_SIZE));
-    const picks = row(dailyPick(pickFeatured(free(products), 32), RAIL_SIZE, todayIso, "shop-picks", 0));
     const budget = row(
         dailyPick(free(products).filter((p) => p.pricePaise <= BUDGET_PAISE), RAIL_SIZE, todayIso, "shop-budget", 0)
     );
-
-    const categories: HubRails["categories"] = [];
+    const categories: MoreRows["categories"] = [];
     for (const c of storefrontCategories(products)) {
         if (categories.length >= CATEGORY_RAILS) break;
         const items = row(
@@ -50,5 +58,5 @@ export function buildHubRails(products: ShopProductPublic[], bestSellers: ShopPr
         );
         if (items.length > 0) categories.push({ name: c.name, items });
     }
-    return { deals, bestSellers: sellers, picks, budget, categories };
+    return { bestSellers: sellers, budget, categories };
 }

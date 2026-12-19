@@ -54,6 +54,8 @@ const HEADING_FIELDS: Partial<Record<HomeSectionType, ("eyebrow" | "title" | "su
     dealOfTheDay: ["eyebrow", "title"],
     brandStrip: ["eyebrow", "title"],
     fullCatalog: ["title"],
+    // Its rows name themselves.
+    moreProducts: [],
 };
 const HEADING_PLACEHOLDERS: Partial<Record<HomeSectionType, { eyebrow?: string; title?: string; subtitle?: string }>> = {
     categoryShowcase: {

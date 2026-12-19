@@ -12,6 +12,8 @@ const MIN_SHARED_BILLS = 2;
 const SALE_TYPES: string[] = [...CUSTOMER_SALE_VOUCHER_TYPES];
 /** Best sellers rank sales over this many days. */
 const BEST_SELLER_DAYS = 30;
+/** Ask for this many best sellers when those already on the page will be dropped. */
+export const BEST_SELLERS_POOL = 24;
 /** Buy again looks this far back in the customer's own bills. */
 const BUY_AGAIN_DAYS = 730;
 

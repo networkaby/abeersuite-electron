@@ -22,11 +22,12 @@ import TrustStrip from "@/modules/external/store/TrustStrip";
 import CategoryShowcase from "@/modules/external/store/CategoryShowcase";
 import PromoBanners from "@/modules/external/store/PromoBanners";
 import DealOfTheDay from "@/modules/external/store/DealOfTheDay";
+import MoreProductRows from "@/modules/external/shop/MoreProductRows";
 import ProductRail from "@/modules/external/shop/ProductRail";
 import BrandStrip from "@/modules/external/store/BrandStrip";
 import ShopCatalogClient from "@/modules/external/shop/ShopCatalogClient";
 import { BuyAgainRail, RecentlyViewedRail } from "@/modules/external/shop/PersonalRails";
-import { loadBestSellers } from "@/shared/lib/shop/salesSignals";
+import { BEST_SELLERS_POOL, loadBestSellers } from "@/shared/lib/shop/salesSignals";
 import JsonLd from "@/shared/components/JsonLd";
 import { buildSiteLd } from "@/shared/lib/seo/jsonLd";
 
@@ -58,6 +59,8 @@ type PageData = {
     initialCategory: string;
     /** The catalog section fills its row gaps from this, like /shop. */
     adContext: ShopAdContext;
+    /** The sections on the page today — "More product rows" skips what they already show. */
+    sections: HomeSectionInstance[];
 };
 
 /**
@@ -120,7 +123,7 @@ function renderSection(inst: HomeSectionInstance, data: PageData, todayIso: stri
                     : content.railKind === "featured"
                       ? data.featured
                       : content.railKind === "bestSellers"
-                        ? data.bestSellers
+                        ? data.bestSellers.slice(0, 8)
                         : null;
             if (!products) return null;
             return (
@@ -131,6 +134,29 @@ function renderSection(inst: HomeSectionInstance, data: PageData, todayIso: stri
                     subtitle={content.subtitle}
                     products={products}
                     accent={content.accent === "amber" ? "primary" : (content.accent ?? "primary")}
+                />
+            );
+        }
+        case "moreProducts": {
+            const has = (type: HomeSectionInstance["type"]) => data.sections.some((s) => s.type === type);
+            const rail = (kind: string) => data.sections.some((s) => s.type === "productRail" && s.content.railKind === kind);
+            const shown = [
+                ...(rail("deals") ? data.deals : []),
+                ...(rail("featured") ? data.featured : []),
+                ...(rail("bestSellers") ? data.bestSellers.slice(0, 8) : []),
+                ...(has("dealOfTheDay") && data.dealOfTheDay ? [data.dealOfTheDay] : []),
+            ];
+            return (
+                <MoreProductRows
+                    products={data.products}
+                    bestSellers={rail("bestSellers") ? [] : data.bestSellers}
+                    shown={shown.map((p) => p.id)}
+                    todayIso={todayIso}
+                    categoryTiles={data.tiles.categories}
+                    // The full catalogue has its own ad spots; one ad must not show twice.
+                    adContext={has("fullCatalog") ? undefined : data.adContext}
+                    buyAgain={!has("recentPurchases")}
+                    recentlyViewed={!has("recentlyViewed")}
                 />
             );
         }
@@ -179,12 +205,14 @@ export default async function StoreHomePage({
         loadHomeLayout(),
         loadShopAdContext(sp),
         loadBrowseTiles(),
-        loadStorefrontProductsCached().then((c) => loadBestSellers(c)),
+        loadStorefrontProductsCached().then((c) => loadBestSellers(c, BEST_SELLERS_POOL)),
     ]);
 
     const todayIso = businessTodayIso();
     const allCategories = [...new Set(products.map((p) => p.category))];
+    const winners = resolveHomeSections(instances, todayIso);
     const data: PageData = {
+        sections: winners,
         tiles,
         bestSellers,
         featured: dailyPick(pickFeatured(products, 24), 8, todayIso, "featured", 2),
@@ -196,8 +224,6 @@ export default async function StoreHomePage({
         initialCategory,
         adContext,
     };
-
-    const winners = resolveHomeSections(instances, todayIso);
 
     return (
         <>
