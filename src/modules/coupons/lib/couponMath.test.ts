@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { childrenMap, subtreeIds } from "@/shared/lib/tree";
-import { computeCouponDiscount, finalizeCouponAmount, applyGlobalDiscountGuard, couponExclusionMask, linesMatchedByRules, type CouponContext, type EvalInput, type CartLineLite } from "./couponMath";
+import { autoCouponGain, computeCouponDiscount, finalizeCouponAmount, applyGlobalDiscountGuard, couponExclusionMask, linesMatchedByRules, type BillBenefits, type CouponContext, type EvalInput, type CartLineLite } from "./couponMath";
 
 const NOW = new Date("2026-11-24T06:00:00Z");
 const coupon = (o: Partial<CouponContext>): CouponContext => ({
@@ -94,4 +94,37 @@ test("finalize: own cap, then the total guard, then the lowest-price wall", () =
 
 test("global guard: no guard -> unchanged", () => {
     assert.deepEqual(applyGlobalDiscountGuard({ couponRupees: 500, tierRupees: 0, loyaltyRupees: 0, billGoods: 1000, maxTotalDiscountPct: null }), { couponRupees: 500, clamped: false });
+});
+
+// 5% auto coupon on a ₹100 item costing ₹80 -> ₹5; the tier is a % of cost.
+const bill = (lineTierRupees: number[], o: Partial<BillBenefits> = {}): BillBenefits =>
+    ({ lineTierRupees, loyaltyRupees: 0, maxTotalDiscountPct: null, maxCouponDiscountPct: null, ...o });
+const exclusive = (o: Partial<CouponContext> = {}) => coupon({ applyMode: "AUTO", percentOff: 5, stackable: false, ...o });
+const one = input([line({ unitPrice: 100 })]);
+
+test("auto coupon: used only when it beats the tier it drops", () => {
+    assert.equal(autoCouponGain(exclusive(), one, 5, bill([0])), 5);
+    assert.equal(autoCouponGain(exclusive(), one, 5, bill([2.4])), 2.6);
+    assert.equal(autoCouponGain(exclusive(), one, 5, bill([5])), 0);
+    assert.ok(autoCouponGain(exclusive(), one, 5, bill([6.4])) < 0);
+});
+
+test("auto coupon: stackable drops nothing; item-only drops only its own items", () => {
+    assert.equal(autoCouponGain(exclusive({ stackable: true }), one, 5, bill([6.4])), 5);
+    const two = input([line({ productId: 1, unitPrice: 100 }), line({ productId: 2, unitPrice: 100 })]);
+    const rules = [{ kind: "INCLUDE" as const, productId: 1, categoryId: null, groupIds: null, brandId: null }];
+    assert.equal(autoCouponGain(exclusive({ stackScope: "LINE", rules }), two, 5, bill([3, 6])), 2);
+    assert.equal(autoCouponGain(exclusive({ rules }), two, 5, bill([3, 6])), -4);
+});
+
+test("auto coupon: compared after the caps and the lowest price", () => {
+    assert.equal(autoCouponGain(exclusive(), one, 5, bill([3], { maxCouponDiscountPct: 2 })), -1);
+    assert.equal(autoCouponGain(exclusive(), one, 5, bill([3], { floorRoomIncl: 3 })), 0);
+    assert.equal(autoCouponGain(exclusive({ stackable: true }), one, 5, bill([6], { maxTotalDiscountPct: 6 })), 0);
+});
+
+test("auto coupon: chosen points win over a whole-bill exclusive coupon; a free item is not capped", () => {
+    assert.equal(autoCouponGain(exclusive(), one, 5, bill([0], { loyaltyRupees: 1 })), 0);
+    assert.equal(autoCouponGain(exclusive({ stackable: true }), one, 5, bill([0], { loyaltyRupees: 1 })), 5);
+    assert.equal(autoCouponGain(exclusive(), one, 50, bill([6], { maxCouponDiscountPct: 2 }), true), 44);
 });

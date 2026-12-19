@@ -298,6 +298,14 @@ export async function computeShopCartBenefits(
             if (!noExpenseLedger) {
                 selected = await selectCouponForCart(db, {
                     code: opts.couponCode, autoApply: opts.autoApply, channel: "SHOP", input,
+                    bill: {
+                        lineTierRupees: lines.map((l, i) => ((rawLineDisc.get(i) ?? 0) / 100) * (1 + (taxRateById.get(l.productId) ?? 0) / 100)),
+                        // Points are worked out after this; an exclusive AUTO offer
+                        // gives way to them in the finalize step below.
+                        loyaltyRupees: 0,
+                        maxTotalDiscountPct: tierCtx.totalCapPct,
+                        maxCouponDiscountPct: tierCtx.couponCapPct,
+                    },
                 });
                 if (selected.kind === "error") couponError = selected.reason;
                 // A typed independent FREE_ITEM / BOGO code isn't a money ₹ —

@@ -439,6 +439,46 @@ export function finalizeCouponAmount(args: {
     return { couponRupees: r2(guard.couponRupees), clampedByGuard: guard.clamped || own < Math.min(selectedDiscount, ceiling) };
 }
 
+/// What the bill already gives the customer before an AUTO coupon is picked, plus
+/// the caps the coupon will meet.
+export interface BillBenefits {
+    /// Tier discount per cart line (₹ incl. GST), index-aligned with the lines.
+    lineTierRupees: number[];
+    /// ₹ of loyalty points the customer chose to use on this bill.
+    loyaltyRupees: number;
+    maxTotalDiscountPct: number | null;
+    maxCouponDiscountPct: number | null;
+    floorRoomIncl?: number;
+}
+
+/// How many more ₹ the customer gets with this coupon than without it: the coupon
+/// after its caps, minus the tier discount it would drop. An AUTO coupon is used
+/// only when this is above 0, so it can never reduce the customer's discount.
+/// `isGrant` = a free item worth `couponRupees`; the ₹ caps do not touch it.
+export function autoCouponGain(
+    c: CouponContext,
+    input: EvalInput,
+    couponRupees: number,
+    bill: BillBenefits,
+    isGrant = false,
+): number {
+    // Points the customer chose to use win over a whole-bill exclusive coupon.
+    if (bill.loyaltyRupees > 0 && !c.stackable && c.stackScope === "BILL") return 0;
+    const dropped = couponExclusionMask(c, input.lines);
+    let kept = 0, lost = 0;
+    bill.lineTierRupees.forEach((v, i) => { if (dropped[i]) lost += v; else kept += v; });
+    const value = isGrant ? couponRupees : finalizeCouponAmount({
+        selectedDiscount: couponRupees,
+        tierRupees: kept,
+        loyaltyRupees: bill.loyaltyRupees,
+        goodsValue: input.goodsValue,
+        maxTotalDiscountPct: bill.maxTotalDiscountPct,
+        maxCouponDiscountPct: bill.maxCouponDiscountPct,
+        floorRoomIncl: bill.floorRoomIncl,
+    }).couponRupees;
+    return r2(value - lost);
+}
+
 /// Global guard: clamp the COUPON portion so coupon + tier + loyalty never exceed
 /// maxTotalDiscountPct of the bill goods. null guard = no clamp.
 export function applyGlobalDiscountGuard(args: {

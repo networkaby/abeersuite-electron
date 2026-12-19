@@ -5,7 +5,7 @@ import { loadPartyPricing } from "@/modules/pricing-strategy/lib/groupPricingSer
 import { requirePermission } from "@/shared/lib/auth/permissions";
 import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
-import { selectCouponForCart, selectCouponForCartById, selectOnTopCouponByCode, selectAutoOnTopCoupon, finalizeCouponAmount, eligibleCostBase, eligibleSubtotal, type EvalInput, type CouponSelection } from "@/modules/coupons/lib";
+import { selectCouponForCart, selectCouponForCartById, selectOnTopCouponByCode, selectAutoOnTopCoupon, finalizeCouponAmount, eligibleCostBase, eligibleSubtotal, type BillBenefits, type EvalInput, type CouponSelection } from "@/modules/coupons/lib";
 import { round2 } from "@/shared/lib/format";
 import { resolveEffectiveCostMap } from "@/modules/pricing-strategy/lib/resolveCost";
 import { loadProtectedProductIds } from "@/modules/retention/lib/protection";
@@ -116,6 +116,20 @@ export async function POST(req: Request) {
             now: new Date(),
         };
 
+        const config = await prisma.couponConfig.findUnique({ where: { id: 1 } });
+        const maxTotalDiscountPct = config?.maxTotalDiscountPct != null ? Number(config.maxTotalDiscountPct) : null;
+        const maxCouponDiscountPct = config?.maxCouponDiscountPct != null ? Number(config.maxCouponDiscountPct) : null;
+        // The client sends the tier ₹ for the whole bill; share it over the lines by
+        // cost, the tier's own base (by value when no cost is known). Exact for a
+        // whole-bill coupon; /sale has the exact per-line figures.
+        const costShares = input.lines.map((l) => (l.protected || l.costIncl == null ? 0 : l.qty * l.costIncl));
+        const tierShares = costShares.some((s) => s > 0) ? costShares : input.lines.map((l) => l.qty * l.unitPrice);
+        const tierShareTotal = tierShares.reduce((s, v) => s + v, 0);
+        const bill: BillBenefits = {
+            lineTierRupees: tierShares.map((s) => (tierShareTotal > 0 ? (tierRupees * s) / tierShareTotal : 0)),
+            loyaltyRupees, maxTotalDiscountPct, maxCouponDiscountPct, floorRoomIncl: floorRoom,
+        };
+
         // ── Selection: the dedicated on-top slot (independent FREE_ITEM / BOGO),
         // or the money coupon ──
         // A typed code that turns out to be an independent FREE_ITEM / BOGO
@@ -150,7 +164,7 @@ export async function POST(req: Request) {
                 return NextResponse.json({ ok: false, reason: selected.reason });
             }
         } else {
-            selected = await selectCouponForCart(prisma, { code: data.code, autoApply: data.autoApply, channel: "POS", input, protectedProductIds });
+            selected = await selectCouponForCart(prisma, { code: data.code, autoApply: data.autoApply, channel: "POS", input, bill, protectedProductIds });
             if (selected.kind === "free-grant") {
                 freeSelected = selected;
             } else if (selected.kind === "on-top") {
@@ -268,12 +282,11 @@ export async function POST(req: Request) {
             }
         }
 
-        const config = await prisma.couponConfig.findUnique({ where: { id: 1 } });
         const fin = finalizeCouponAmount({
             selectedDiscount: selected.discountRupees,
             tierRupees: tierRupeesEff, loyaltyRupees: loyaltyRupeesEff, goodsValue,
-            maxTotalDiscountPct: config?.maxTotalDiscountPct != null ? Number(config.maxTotalDiscountPct) : null,
-            maxCouponDiscountPct: config?.maxCouponDiscountPct != null ? Number(config.maxCouponDiscountPct) : null,
+            maxTotalDiscountPct,
+            maxCouponDiscountPct,
             floorRoomIncl: floorRoom,
         });
 

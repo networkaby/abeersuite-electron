@@ -48,6 +48,7 @@ const SECTIONS: { title: string; points: string[] }[] = [
             "OFF — the coupon replaces tier discount + points. Then choose where:",
             "• Every item on the bill — e.g. 20% coupon used, so Gold 5% and points are gone for the full bill.",
             "• Only the items this coupon covers — e.g. coupon on Samsung phones: the phone loses Gold 5% + points, the cover and charger on the same bill still get them. Needs item rules; without them it means the whole bill.",
+            "OFF + Auto-apply — the bill uses the coupon only when it gives more ₹ than the tier discount it would replace. Customer using points on the bill: a whole-bill coupon is skipped. A typed code is always used.",
             "Independent (Free item / Buy X get Y only) — the free item comes on top of another coupon on the same bill.",
         ],
     },

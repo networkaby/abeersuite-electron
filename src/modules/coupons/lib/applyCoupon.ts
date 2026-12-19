@@ -10,6 +10,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { round2 } from "@/shared/lib/format/moneyInr";
 import { childrenMap, subtreeIds } from "@/shared/lib/tree";
 import {
+    autoCouponGain,
     checkCouponEligibility,
     checkFreeGrantEligibility,
     computeCouponDiscount,
@@ -18,6 +19,7 @@ import {
     isFreeGrantCoupon,
     isIndependentFreeItem,
     isMoneyGrantCoupon,
+    type BillBenefits,
     type CouponChannel,
     type CouponContext,
     type EvalInput,
@@ -309,11 +311,14 @@ async function selectOnTop(
 /// return `free-grant` / `on-top` for the on-top slot); a non-independent
 /// fully-free FREE_ITEM / BOGO that wins returns `money-grant` (grant-style
 /// posting with money semantics).
+/// `bill` = the tier discount / points already on the bill: an AUTO coupon is
+/// picked only when it leaves the customer better off (autoCouponGain). A typed
+/// code is someone's choice and is not compared.
 export async function selectCouponForCart(
     tx: Tx,
-    args: { code?: string | null; autoApply?: boolean; channel: CouponChannel; input: EvalInput; protectedProductIds?: Set<number> },
+    args: { code?: string | null; autoApply?: boolean; channel: CouponChannel; input: EvalInput; bill: BillBenefits; protectedProductIds?: Set<number> },
 ): Promise<CouponSelection> {
-    const { code, autoApply, channel, input, protectedProductIds } = args;
+    const { code, autoApply, channel, input, bill, protectedProductIds } = args;
 
     // Explicit code path — surface a precise rejection reason to the cashier.
     if (code && code.trim()) {
@@ -333,14 +338,15 @@ export async function selectCouponForCart(
         return { kind: "ok", coupon: c, discountRupees: res.discountRupees };
     }
 
-    // Auto-apply path — silently pick the best-value usable AUTO coupon.
+    // Auto-apply path — silently pick the usable AUTO coupon that adds the most ₹
+    // over what the bill already gives; none adds anything → no coupon.
     // Independent FREE_ITEM / BOGO coupons are skipped here entirely: they live
     // in the on-top slot (selectAutoOnTopCoupon), never competing for the money
     // slot. A non-independent fully-free FREE_ITEM / BOGO competes as a grant
     // (rule 3) — ranked by its item's worth.
     if (autoApply) {
         const candidates = await loadAutoCoupons(tx, channel);
-        let best: { coupon: CouponContext; discountRupees: number; grant?: { productId: number; freeQty: number } } | null = null;
+        let best: { coupon: CouponContext; discountRupees: number; gain: number; grant?: { productId: number; freeQty: number } } | null = null;
         for (const c of candidates) {
             if (isIndependentFreeItem(c)) continue;
             if (isMoneyGrantCoupon(c)) {
@@ -351,14 +357,16 @@ export async function selectCouponForCart(
                 if (!grant) continue;
                 if (protectedProductIds?.has(grant.productId)) continue;
                 const value = await grantValueRupees(tx, input, grant);
-                if (!best || value > best.discountRupees) best = { coupon: c, discountRupees: value, grant };
+                const gain = autoCouponGain(c, input, value, bill, true);
+                if (gain > (best?.gain ?? 0)) best = { coupon: c, discountRupees: value, gain, grant };
                 continue;
             }
             if (!checkCouponEligibility(c, input).ok) continue;
             if (!(await checkCouponUsage(tx, c, input.accountId)).ok) continue;
             const res = computeCouponDiscount(c, input);
             if (!res.ok) continue;
-            if (!best || res.discountRupees > best.discountRupees) best = { coupon: c, discountRupees: res.discountRupees };
+            const gain = autoCouponGain(c, input, res.discountRupees, bill);
+            if (gain > (best?.gain ?? 0)) best = { coupon: c, discountRupees: res.discountRupees, gain };
         }
         if (!best) return { kind: "none" };
         if (best.grant) return { kind: "money-grant", coupon: best.coupon, grant: best.grant };

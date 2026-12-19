@@ -427,6 +427,13 @@ export async function POST(req: Request) {
             })
             : await selectCouponForCart(prisma, {
                 code: body.couponCode, autoApply: body.autoApply, channel: "POS", input: await buildCouponInput(), protectedProductIds,
+                bill: {
+                    lineTierRupees: body.lines.map((l, i) => lineDiscountIncl([l], [lineTierDiscExclRaw[i]])),
+                    loyaltyRupees: loyaltyEnabled ? body.redeemPoints * loyaltyRates.redeemValue : 0,
+                    maxTotalDiscountPct: couponConfig.maxTotalDiscountPct != null ? Number(couponConfig.maxTotalDiscountPct) : null,
+                    maxCouponDiscountPct: couponConfig.maxCouponDiscountPct != null ? Number(couponConfig.maxCouponDiscountPct) : null,
+                    floorRoomIncl: floorRoom,
+                },
             });
         if (selected.kind === "error") {
             return NextResponse.json({ error: selected.reason, code: "COUPON_REJECTED" }, { status: 422 });
