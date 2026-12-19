@@ -5,8 +5,7 @@ import { loadPartyPricing } from "@/modules/pricing-strategy/lib/groupPricingSer
 import { requirePermission } from "@/shared/lib/auth/permissions";
 import { validateRequest, handleApiError } from "@/shared/lib/api";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
-import { selectCouponForCart, selectCouponForCartById, selectOnTopCouponByCode, selectAutoOnTopCoupon, finalizeCouponAmount, eligibleCostBase, eligibleSubtotal, type BillBenefits, type EvalInput, type CouponSelection } from "@/modules/coupons/lib";
-import { round2 } from "@/shared/lib/format";
+import { selectCouponForCart, selectCouponForCartById, selectOnTopCouponByCode, selectAutoOnTopCoupon, finalizeCouponAmount, couponInterplay, type BillBenefits, type EvalInput, type CouponSelection } from "@/modules/coupons/lib";
 import { resolveEffectiveCostMap } from "@/modules/pricing-strategy/lib/resolveCost";
 import { loadProtectedProductIds } from "@/modules/retention/lib/protection";
 import { floorExclFromPaise, floorRoomIncl } from "@/modules/pricing-strategy/lib/priceFloor";
@@ -27,6 +26,8 @@ const lineSchema = z.object({
     taxRate:    z.number().min(0).max(100).optional(),
     // Same safety-wall flag /sale receives (priceFloor.ts).
     applyFloor: z.boolean().optional(),
+    // The line's own tier discount, ₹ incl. GST.
+    tierRupees: z.number().min(0).optional(),
 });
 
 const bodySchema = z.object({
@@ -119,14 +120,13 @@ export async function POST(req: Request) {
         const config = await prisma.couponConfig.findUnique({ where: { id: 1 } });
         const maxTotalDiscountPct = config?.maxTotalDiscountPct != null ? Number(config.maxTotalDiscountPct) : null;
         const maxCouponDiscountPct = config?.maxCouponDiscountPct != null ? Number(config.maxCouponDiscountPct) : null;
-        // The client sends the tier ₹ for the whole bill; share it over the lines by
-        // cost, the tier's own base (by value when no cost is known). Exact for a
-        // whole-bill coupon; /sale has the exact per-line figures.
+        // A page opened before lines carried their own tier ₹ sends only the bill
+        // total: share it by cost, the tier's base (by value when no cost is known).
         const costShares = input.lines.map((l) => (l.protected || l.costIncl == null ? 0 : l.qty * l.costIncl));
         const tierShares = costShares.some((s) => s > 0) ? costShares : input.lines.map((l) => l.qty * l.unitPrice);
         const tierShareTotal = tierShares.reduce((s, v) => s + v, 0);
         const bill: BillBenefits = {
-            lineTierRupees: tierShares.map((s) => (tierShareTotal > 0 ? (tierRupees * s) / tierShareTotal : 0)),
+            lineTierRupees: tierShares.map((s, i) => data.lines[i].tierRupees ?? (tierShareTotal > 0 ? (tierRupees * s) / tierShareTotal : 0)),
             loyaltyRupees, maxTotalDiscountPct, maxCouponDiscountPct, floorRoomIncl: floorRoom,
         };
 
@@ -213,6 +213,15 @@ export async function POST(req: Request) {
             });
         }
 
+        // What the money coupon takes away, line by line — the same lines /sale drops.
+        const interplay = selected.kind === "ok" || selected.kind === "money-grant"
+            ? couponInterplay(selected.coupon, input.lines, bill) : null;
+        const effects = interplay && {
+            droppedTier: interplay.lostTier > 0.005,
+            blockedLoyalty: interplay.blockedLoyalty,
+            coversProductIds: interplay.coversProductIds,
+        };
+
         // Rule 3 — a non-independent fully-free FREE_ITEM / BOGO won the money
         // slot: respond with the free lines (money-grant), so the POS shows
         // FREE rows while the checkout payload still rides the money slot
@@ -230,6 +239,7 @@ export async function POST(req: Request) {
                 code: selected.coupon.code,
                 name: selected.coupon.name,
                 discountRupees: 0,
+                ...effects,
                 freeLines: [{
                     productId: selected.grant.productId,
                     freeQty:   selected.grant.freeQty,
@@ -240,7 +250,7 @@ export async function POST(req: Request) {
 
         // The on-top / money-grant paths returned above — the money ₹ coupon
         // won, so the selection is narrowed to a ₹ discount here.
-        if (selected.kind !== "ok") {
+        if (selected.kind !== "ok" || !interplay) {
             return NextResponse.json({ ok: false, reason: "No coupon applied" });
         }
 
@@ -256,35 +266,9 @@ export async function POST(req: Request) {
             })).map((p) => [p.id, p.name]),
         );
 
-        // This endpoint only receives BILL-wide tierRupees/loyaltyRupees from the
-        // client (no per-line breakdown), unlike /sale which computes them line by
-        // line. For a LINE-scope coupon we estimate the exclusion by the coupon's
-        // matched-line SHARE of cost (tier's base) / goods (loyalty's base) — close
-        // enough for the on-screen preview; /sale posts the exact per-line number.
-        let tierRupeesEff = tierRupees;
-        let loyaltyRupeesEff = loyaltyRupees;
-        let droppedTier = false;
-        let blockedLoyalty = false;
-        if (!selected.coupon.stackable) {
-            if (selected.coupon.stackScope === "LINE") {
-                const totalCost = input.lines.reduce((s, l) => s + (l.costIncl != null ? l.qty * l.costIncl : 0), 0);
-                const tierFrac = totalCost > 0 ? eligibleCostBase(selected.coupon, input.lines) / totalCost : 0;
-                tierRupeesEff = round2(tierRupees * (1 - tierFrac));
-                const goodsFrac = goodsValue > 0 ? eligibleSubtotal(selected.coupon, input.lines) / goodsValue : 0;
-                loyaltyRupeesEff = round2(loyaltyRupees * (1 - goodsFrac));
-                droppedTier = tierRupeesEff < tierRupees - 0.005;
-                blockedLoyalty = loyaltyRupeesEff < loyaltyRupees - 0.005;
-            } else {
-                tierRupeesEff = 0;
-                loyaltyRupeesEff = 0;
-                droppedTier = tierRupees > 0;
-                blockedLoyalty = loyaltyRupees > 0;
-            }
-        }
-
         const fin = finalizeCouponAmount({
             selectedDiscount: selected.discountRupees,
-            tierRupees: tierRupeesEff, loyaltyRupees: loyaltyRupeesEff, goodsValue,
+            tierRupees: interplay.keptTier, loyaltyRupees: interplay.blockedLoyalty ? 0 : loyaltyRupees, goodsValue,
             maxTotalDiscountPct,
             maxCouponDiscountPct,
             floorRoomIncl: floorRoom,
@@ -298,8 +282,7 @@ export async function POST(req: Request) {
             code: selected.coupon.code,
             name: selected.coupon.name,
             discountRupees: fin.couponRupees,
-            droppedTier,
-            blockedLoyalty,
+            ...effects,
             clampedByGuard: fin.clampedByGuard,
             couponType: selected.coupon.type,
             freeProductId: selected.coupon.freeProductId,

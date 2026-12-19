@@ -213,6 +213,9 @@ export type CouponHit = {
     rupees: number;
     droppedTier: boolean;
     blockedLoyalty: boolean;
+    /// Item-only coupon: just these products lose the tier discount and points.
+    /// Absent = whatever is dropped is dropped on the whole bill.
+    coversProductIds?: number[];
     /// Rule 3 — a non-independent fully-free FREE_ITEM / BOGO coupon WON the
     /// money slot: its item is granted as zero-price FREE lines (display rows
     /// with the FREE badge) while the checkout payload still rides the money

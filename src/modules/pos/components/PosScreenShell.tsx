@@ -629,8 +629,8 @@ export function PosScreenShell({
                                 totalDiscount={b.shownDiscount}
                                 totalGapRupees={b.totalGapRupees}
                                 discountPct={b.discountPct}
-                                synthDiscountPct={b.synthDiscountPct}
-                                discountAmount={b.discountAmount}
+                                synthDiscountPct={b.tierRow.pct}
+                                discountAmount={b.tierRow.amount}
                                 tier={b.tier}
                                 snapshot={b.snapshot}
                                 rates={b.rates}
@@ -647,7 +647,8 @@ export function PosScreenShell({
                                 setAppliedCoupon={b.setAppliedCoupon}
                                 autoCoupon={b.autoCoupon}
                                 couponRupees={b.couponRupees}
-                                couponDroppedTier={b.couponDroppedTier}
+                                couponDroppedTier={b.tierRow.struck}
+                                couponItemsOnly={b.couponItemsOnly}
                                 couponBlockedLoyalty={b.couponBlockedLoyalty}
                                 couponCodeStr={b.couponCodeStr}
                                 setCouponCodeStr={b.setCouponCodeStr}

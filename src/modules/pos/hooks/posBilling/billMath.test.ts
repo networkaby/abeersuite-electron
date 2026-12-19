@@ -1,7 +1,7 @@
 // Unit tests: POS screen bill maths (billMath.ts). Run with `pnpm test:unit`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lineFloorExcl, lineHeadroom, loyaltyRedemption, shareBillDiscount } from "./billMath";
+import { lineFloorExcl, lineHeadroom, loyaltyRedemption, shareBillDiscount, tierAfterCoupon } from "./billMath";
 import type { CartLine, Snapshot } from "@/modules/pos/lib/posDraftTypes";
 
 const line = (o: Partial<CartLine>): CartLine =>
@@ -119,4 +119,12 @@ test("bill discount: nothing typed, no room, or no lowest price -> prices untouc
     assert.equal(shareBillDiscount([line({ unitPrice: 120, salePaise: 10000 })], [0], 0, 0).unitPrices, null);
     assert.deepEqual(shareBillDiscount([line({ salePaise: 10000 })], [0], 0, 5), { max: 0, applied: 0, unitPrices: null });
     assert.deepEqual(shareBillDiscount([line({})], [0], 0, 5), { max: null, applied: 0, unitPrices: null });
+});
+
+test("tier after coupon: whole bill, only the covered products, or untouched", () => {
+    const cart = [line({ productId: 1 }), line({ productId: 2 }), line({ productId: 1 })];
+    assert.deepEqual(tierAfterCoupon(cart, [10, 20, 30], { droppedTier: true }), [0, 0, 0]);
+    assert.deepEqual(tierAfterCoupon(cart, [10, 20, 30], { droppedTier: true, coversProductIds: [1] }), [0, 20, 0]);
+    assert.deepEqual(tierAfterCoupon(cart, [10, 20, 30], { droppedTier: false }), [10, 20, 30]);
+    assert.deepEqual(tierAfterCoupon(cart, [10, 20, 30], null), [10, 20, 30]);
 });

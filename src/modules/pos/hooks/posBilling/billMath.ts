@@ -5,7 +5,7 @@
 import { calcVoucherTotals } from "@/modules/inventory/lib/voucherMath";
 import { parseDigitsInput, round2 } from "@/shared/lib/format";
 import { floorExclFromPaise } from "@/modules/pricing-strategy/lib/priceFloor";
-import type { CartLine, Snapshot } from "@/modules/pos/lib/posDraftTypes";
+import type { CartLine, CouponHit, Snapshot } from "@/modules/pos/lib/posDraftTypes";
 import type { EditBill } from "./types";
 
 /** Pre-tax lowest price a cashier may type on a line — the item's sale price
@@ -16,6 +16,17 @@ import type { EditBill } from "./types";
 export function lineFloorExcl(l: CartLine): number | null {
     if (l.kind === "service") return null;
     return floorExclFromPaise(l.salePaise, l.taxRate);
+}
+
+/** Each line's tier discount once the coupon has taken its share: gone on the
+ *  whole bill, or only on the products an item-only coupon covers. */
+export function tierAfterCoupon(
+    cart: Pick<CartLine, "productId">[], lineTier: number[],
+    coupon: Pick<CouponHit, "droppedTier" | "coversProductIds"> | null,
+): number[] {
+    if (!coupon?.droppedTier) return lineTier;
+    const covers = coupon.coversProductIds;
+    return lineTier.map((v, i) => (!covers || covers.includes(cart[i].productId) ? 0 : v));
 }
 
 // ── Loyalty redemption (mirrors the server) ───────────────────────────────

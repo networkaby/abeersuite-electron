@@ -110,6 +110,8 @@ export type PosBillSummaryProps = {
     autoCoupon: CouponHit | null;
     couponRupees: number;
     couponDroppedTier: boolean;
+    /** Item-only coupon: only its own items lose the tier discount and points. */
+    couponItemsOnly: boolean;
     couponBlockedLoyalty: boolean;
     couponCodeStr: string;
     setCouponCodeStr: Dispatch<SetStateAction<string>>;
@@ -167,7 +169,7 @@ export function PosBillSummary({
     subtotal, tax, totalDiscount, totalGapRupees, discountPct, synthDiscountPct, discountAmount, tier,
     snapshot, rates, canRedeem, loyaltyBalance, redeemBlocked, maxRedeemablePts,
     redeemOn, setRedeemOn, redeemPointsStr, setRedeemPointsStr, effRedemptionRupees,
-    appliedCoupon, setAppliedCoupon, autoCoupon, couponRupees, couponDroppedTier,
+    appliedCoupon, setAppliedCoupon, autoCoupon, couponRupees, couponDroppedTier, couponItemsOnly,
     couponBlockedLoyalty, couponCodeStr, setCouponCodeStr, applyCoupon, couponBusy,
     appliedFree, autoFree, clearFreeCoupon,
     giftCard, setGiftCard, giftCardCodeStr, setGiftCardCodeStr, applyGiftCard, gcBusy,
@@ -342,7 +344,7 @@ export function PosBillSummary({
                                 ) : (
                                     <span className="font-medium tabular-nums text-emerald-600 dark:text-emerald-400">− {formatInr(couponRupees)}</span>
                                 )}
-                                {couponDroppedTier && <span className="text-[10px] text-amber-600 dark:text-amber-400">replaces tier</span>}
+                                {(couponDroppedTier || couponItemsOnly) && <span className="text-[10px] text-amber-600 dark:text-amber-400">{couponItemsOnly ? "no tier / points on its items" : "replaces tier"}</span>}
                                 {couponBlockedLoyalty && <span className="text-[10px] text-amber-600 dark:text-amber-400">blocks loyalty</span>}
                                 <Button size="icon" variant="ghost" className="h-5 w-5" onClick={() => { setAppliedCoupon(null); setCouponCodeStr(""); }}>
                                     <X size={12} />

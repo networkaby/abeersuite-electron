@@ -46,7 +46,7 @@ import { focusWhenReady } from "@/shared/lib/ui/focusWhenReady";
 import { parseAmt, type EditBill } from "@/modules/pos/hooks/posBilling/types";
 import { usePosShift } from "@/modules/pos/hooks/posBilling/usePosShift";
 import { usePosCatalogue } from "@/modules/pos/hooks/posBilling/usePosCatalogue";
-import { lineFloorExcl, lineHeadroom, loyaltyRedemption, shareBillDiscount } from "@/modules/pos/hooks/posBilling/billMath";
+import { lineFloorExcl, lineHeadroom, loyaltyRedemption, tierAfterCoupon, shareBillDiscount } from "@/modules/pos/hooks/posBilling/billMath";
 import { formatWarrantyDays } from "@/shared/lib/warranty/warrantyTerms";
 
 /** How many rows the product dropdown shows — kept constant so the list does
@@ -492,6 +492,21 @@ export function usePosBilling(opts: {
         editUnitDisc.set(id, qty > 0 ? saved.reduce((sum, o) => sum + o.discountAmt, 0) / qty : 0);
     }
 
+    // ── Coupon (server-validated) ──────────────────────────────────────────────
+    // A non-stackable coupon DROPS the tier discount + BLOCKS loyalty redemption;
+    // the validate route already told us which, so mirror it in the bill so the
+    // client total matches what the server will post.
+    // Manual coupon wins; otherwise the best auto-apply offer (if any). An edit
+    // keeps only the coupon its sale used — today's offers were not on that bill.
+    const effectiveCoupon: CouponHit | null = eb
+        ? (eb.coupon ? { couponId: -1, code: eb.coupon.code, name: eb.coupon.code, rupees: eb.coupon.rupees, droppedTier: false, blockedLoyalty: false } : null)
+        : appliedCoupon ?? autoCoupon;
+    const couponRupees = effectiveCoupon?.rupees ?? 0;
+    const couponDroppedTier = !!effectiveCoupon?.droppedTier;
+    const couponBlockedLoyalty = !!effectiveCoupon?.blockedLoyalty;
+    // An item-only coupon keeps points off its own items (the server's ceiling skips them).
+    const couponCovers = (l: CartLine) => !!effectiveCoupon?.coversProductIds?.includes(l.productId);
+
     // The bill's line maths for a cart: rows, level discount, wall, points. Run on
     // the cart as typed and, when the Discount ₹ box is used, again on the cart
     // with that discount worked into its prices.
@@ -573,11 +588,12 @@ export function usePosBilling(opts: {
             }))
             : Infinity;
         // Inclusive rupee effect shown on the bill = Σ (line net-after-bundle incl − line net-after-bundle-and-tier incl).
-        const discountAmount = cart.reduce((sum, l, i) => {
+        const lineTierIncl = cart.map((l, i) => {
             const bDisc = lineBundleDiscExcl[i] ?? 0;
             const net = calcLineTotals({ quantity: l.qty, rate: l.unitPrice, discountPct: 0, discountAmt: round2(bDisc + lineTierDiscExcl[i]), taxRate: l.taxRate }).amount;
-            return sum + (lineRows[i].amount - net);
-        }, 0);
+            return lineRows[i].amount - net;
+        });
+        const discountAmount = lineTierIncl.reduce((sum, v) => sum + v, 0);
         // Synthetic % for display — the discount as a share of the tag (incl. GST) the
         // customer sees; the configured "% of cost" never leaves admin surfaces.
         const grossIncl = subtotal + tax;
@@ -591,28 +607,16 @@ export function usePosBilling(opts: {
         // An edit redeems at its sale day's rates (billMath.ts, mirrors the server).
         const { rates, canRedeem, loyaltyBalance, redeemBlocked, maxRedeemablePts, redeemPts, redemptionRupees } = loyaltyRedemption({
             eb, snapshot, cart, lineRows, shippingAmt, discountAmount, manualChargesNet, floorRoom,
-            editLinesUnchanged, redeemOn, redeemPointsStr, lineProtected,
+            editLinesUnchanged, redeemOn, redeemPointsStr,
+            lineProtected: (l) => lineProtected(l) || couponCovers(l),
         });
         return {
             lineRows, subtotal, tax, shippingTaxAmt, currentSaleValue, tier, discountPct,
-            editLinesUnchanged, wallExcl, lineTierDiscExcl, discountAmount, synthDiscountPct,
+            editLinesUnchanged, wallExcl, lineTierDiscExcl, lineTierIncl, discountAmount, synthDiscountPct,
             rates, canRedeem, loyaltyBalance, redeemBlocked, maxRedeemablePts, redeemPts, redemptionRupees,
         };
     };
     const typed = figuresFor(cart, cartKits);
-
-    // ── Coupon (server-validated) ──────────────────────────────────────────────
-    // A non-stackable coupon DROPS the tier discount + BLOCKS loyalty redemption;
-    // the validate route already told us which, so mirror it in the bill so the
-    // client total matches what the server will post.
-    // Manual coupon wins; otherwise the best auto-apply offer (if any). An edit
-    // keeps only the coupon its sale used — today's offers were not on that bill.
-    const effectiveCoupon: CouponHit | null = eb
-        ? (eb.coupon ? { couponId: -1, code: eb.coupon.code, name: eb.coupon.code, rupees: eb.coupon.rupees, droppedTier: false, blockedLoyalty: false } : null)
-        : appliedCoupon ?? autoCoupon;
-    const couponRupees = effectiveCoupon?.rupees ?? 0;
-    const couponDroppedTier = !!effectiveCoupon?.droppedTier;
-    const couponBlockedLoyalty = !!effectiveCoupon?.blockedLoyalty;
 
     // Rule 2 — an independent PARTIAL (<100%) FREE_ITEM / BOGO on top: its ₹ is
     // an extra negative charge (never guard-clamped, never clears the money
@@ -627,7 +631,7 @@ export function usePosBilling(opts: {
     // `billCart`; `cart` stays what the cashier typed, for the rows on screen.
     const { max: billDiscountMax, applied: billDiscount, unitPrices: discountedPrices } = shareBillDiscount(
         cart,
-        typed.lineTierDiscExcl.map((v) => (couponDroppedTier ? 0 : v)),
+        tierAfterCoupon(cart, typed.lineTierDiscExcl, effectiveCoupon),
         (couponBlockedLoyalty ? 0 : typed.redemptionRupees) + couponRupees + onTopRupees,
         opts.billDiscount ? parseAmt(billDiscountStr) : 0,
     );
@@ -644,14 +648,23 @@ export function usePosBilling(opts: {
     );
     const {
         lineRows, subtotal, tax, shippingTaxAmt, currentSaleValue, tier, discountPct,
-        editLinesUnchanged, wallExcl, lineTierDiscExcl, discountAmount, synthDiscountPct,
+        editLinesUnchanged, wallExcl, lineTierDiscExcl, lineTierIncl, discountAmount, synthDiscountPct,
         rates, canRedeem, loyaltyBalance, redeemBlocked, redeemPts, redemptionRupees,
     } = billCart === cart ? typed : figuresFor(billCart, billKits);
     // The points box offers what the bill takes before the typed discount: points
     // go first, the discount gives way.
     const maxRedeemablePts = typed.maxRedeemablePts;
 
-    const effDiscountAmount = couponDroppedTier ? 0 : discountAmount;
+    const effDiscountAmount = tierAfterCoupon(billCart, lineTierIncl, effectiveCoupon).reduce((sum, v) => sum + v, 0);
+    // The Level Discount row: struck out with its full ₹ when the coupon took all of
+    // it, else what is left.
+    const tierGone = couponDroppedTier && effDiscountAmount < 0.005;
+    const tierPartGone = couponDroppedTier && !tierGone;
+    const tierRow = {
+        struck: tierGone,
+        amount: tierPartGone ? effDiscountAmount : discountAmount,
+        pct: tierPartGone ? round2((effDiscountAmount / (subtotal + tax)) * 100) : synthDiscountPct,
+    };
     const effRedemptionRupees = couponBlockedLoyalty ? 0 : redemptionRupees;
     const effRedeemPts = couponBlockedLoyalty ? 0 : redeemPts;
 
@@ -674,7 +687,7 @@ export function usePosBilling(opts: {
     // minus charges — so the total collected here is the total it posts. No
     // rule → every rebate is 0 and the bill math below is exactly as before.
     const groupPricing = opts.groupRebate ? snapshot?.groupPricing ?? null : null;
-    const lineTierAfterCoupon = lineTierDiscExcl.map((v) => (couponDroppedTier ? 0 : v));
+    const lineTierAfterCoupon = tierAfterCoupon(billCart, lineTierDiscExcl, effectiveCoupon);
 
     // ── Headroom (staff hint on the POS line) ───────────────────────────────────
     // Incl ₹ a cashier may still cut by hand before a line hits its sale price:
@@ -898,7 +911,7 @@ export function usePosBilling(opts: {
     // the moment a CURRENT_SALE level is cleared.
     const posTierLabel = effDiscountAmount > 0.005
         ? `Level Discount${(() => {
-            const parts = [tier.badgeLevelName, synthDiscountPct > 0 ? `${synthDiscountPct}%` : ""].filter(Boolean);
+            const parts = [tier.badgeLevelName, tierRow.pct > 0 ? `${tierRow.pct}%` : ""].filter(Boolean);
             return parts.length ? ` (${parts.join(" · ")})` : "";
         })()}`
         : undefined;
@@ -942,18 +955,19 @@ export function usePosBilling(opts: {
         // cost-incl-tax — the LINE-scope tier-share estimate base. Service
         // lines are excluded — coupons evaluate the goods cart only (mirrors
         // /api/pos/sale).
-        lines: billCart.filter((l) => l.kind !== "service").map((l) => {
+        lines: billCart.flatMap((l, i) => {
+            if (l.kind === "service") return [];
             const bDisc = billKits.lineBundleDiscMap.get(l) ?? 0;
             const netUnit = l.qty > 0 ? Math.max(0, l.unitPrice - bDisc / l.qty) : l.unitPrice;
-            return { productId: l.productId, qty: l.qty, unitPrice: netUnit, taxRate: l.taxRate, applyFloor: lineFloorExcl(l) != null };
+            return [{ productId: l.productId, qty: l.qty, unitPrice: netUnit, taxRate: l.taxRate, applyFloor: lineFloorExcl(l) != null, tierRupees: Math.max(0, lineTierIncl[i]) }];
         }),
-    } : null, [snapshot?.account, snapshot?.turnover.invoiceCount, discountAmount, redemptionRupees, billAmountIncl, billCart, eb, billKits]);
+    } : null, [snapshot?.account, snapshot?.turnover.invoiceCount, discountAmount, lineTierIncl, redemptionRupees, billAmountIncl, billCart, eb, billKits]);
     const couponSig = JSON.stringify(couponBill);
     // Coupon identity for re-validation: AUTO offers carry no code, so the key
     // is the coupon id — a typed code keeps its code (and shows on the bill).
     const appliedCouponKey = appliedCoupon ? `${appliedCoupon.couponId}:${appliedCoupon.code ?? ""}` : null;
     const appliedFreeKey = appliedFree ? `${appliedFree.couponId}:${appliedFree.code ?? ""}` : null;
-    type ValidateResp = { ok: boolean; reason?: string; couponId: number; code: string | null; name: string; discountRupees: number; droppedTier: boolean; blockedLoyalty: boolean; freeLines?: { productId: number; freeQty: number; productName: string }[]; onTop?: boolean; moneyGrant?: boolean };
+    type ValidateResp = { ok: boolean; reason?: string; couponId: number; code: string | null; name: string; discountRupees: number; droppedTier: boolean; blockedLoyalty: boolean; coversProductIds?: number[]; freeLines?: { productId: number; freeQty: number; productName: string }[]; onTop?: boolean; moneyGrant?: boolean };
     async function runValidate(validateOpts: { code?: string; freeCode?: string; couponId?: number; freeCouponId?: number; autoApply?: boolean; freeAutoApply?: boolean }): Promise<ValidateResp | null> {
         if (!couponBill) return null;
         const { data } = await axios.post<ValidateResp>("/api/pos/coupon-validate", {
@@ -967,7 +981,7 @@ export function usePosBilling(opts: {
         });
         return data;
     }
-    const hit = (d: ValidateResp): CouponHit => ({ couponId: d.couponId, code: d.code, name: d.name, rupees: d.discountRupees, droppedTier: d.droppedTier, blockedLoyalty: d.blockedLoyalty });
+    const hit = (d: ValidateResp): CouponHit => ({ couponId: d.couponId, code: d.code, name: d.name, rupees: d.discountRupees, droppedTier: d.droppedTier, blockedLoyalty: d.blockedLoyalty, coversProductIds: d.coversProductIds });
 
     // Re-validate the applied coupon whenever the bill the server judges changes
     // (couponSig) — by code when it has one, by id for a force-applied AUTO offer.
@@ -977,7 +991,7 @@ export function usePosBilling(opts: {
         runValidate(appliedCoupon.code ? { code: appliedCoupon.code } : { couponId: appliedCoupon.couponId })
             .then((data) => {
                 if (cancelled || !data) return;
-                if (data.ok) setAppliedCoupon((prev) => (prev ? { ...prev, rupees: data.discountRupees, droppedTier: data.droppedTier, blockedLoyalty: data.blockedLoyalty, freeLines: data.freeLines } : prev));
+                if (data.ok) setAppliedCoupon((prev) => (prev ? { ...prev, rupees: data.discountRupees, droppedTier: data.droppedTier, blockedLoyalty: data.blockedLoyalty, coversProductIds: data.coversProductIds, freeLines: data.freeLines } : prev));
                 else { setAppliedCoupon(null); toast.message("Coupon removed — no longer applies to this cart"); }
             })
             .catch(() => { /* keep prior value; checkout re-validates */ });
@@ -1129,7 +1143,7 @@ export function usePosBilling(opts: {
                     // Rule 3 — a non-independent fully-free FREE_ITEM / BOGO won
                     // the MONEY slot: free lines REPLACE the ₹ coupon (it is a
                     // money coupon — exclusivity applies server-side).
-                    setAppliedCoupon({ couponId: data.couponId, code: data.code, name: data.name, rupees: 0, droppedTier: false, blockedLoyalty: false, freeLines: data.freeLines });
+                    setAppliedCoupon({ ...hit(data), freeLines: data.freeLines });
                     toast.success(`${data.code ?? data.name} — ${data.freeLines.map((f) => `${f.freeQty} × ${f.productName}`).join(", ")} FREE`);
                     focusWhenReady(() => productSearchRef.current);
                 } else if (data.freeLines?.length) {
@@ -1174,7 +1188,7 @@ export function usePosBilling(opts: {
                 toast.success(`${data.name} · − ${formatInr(data.discountRupees)} on top`);
             } else if (data?.ok && data.moneyGrant && data.freeLines?.length) {
                 // Rule 3 — a non-independent fully-free offer won the money slot.
-                setAppliedCoupon({ couponId: data.couponId, code: data.code, name: data.name, rupees: 0, droppedTier: false, blockedLoyalty: false, freeLines: data.freeLines });
+                setAppliedCoupon({ ...hit(data), freeLines: data.freeLines });
                 toast.success(`${data.name} — ${data.freeLines.map((f) => `${f.freeQty} × ${f.productName}`).join(", ")} FREE`);
             } else if (data?.ok && data.freeLines?.length) {
                 // Independent free-grant offer — rides on top of the money
@@ -2067,7 +2081,7 @@ export function usePosBilling(opts: {
         tier, currentSaleValue,
         rates, canRedeem, loyaltyBalance, redeemBlocked, maxRedeemablePts,
         effRedeemPts, effRedemptionRupees, effDiscountAmount: billTierDiscount, couponRupees,
-        couponDroppedTier, couponBlockedLoyalty, onTopRupees,
+        couponItemsOnly: !!effectiveCoupon?.coversProductIds, tierRow, couponBlockedLoyalty, onTopRupees,
         // Each line's level discount (₹, before GST) — what an edit saves on its lines.
         lineTierDiscounts: lineTierAfterCoupon,
         // Real hand-discount headroom (incl ₹): per piece by cart index, and the bill's.

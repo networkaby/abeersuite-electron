@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { childrenMap, subtreeIds } from "@/shared/lib/tree";
-import { autoCouponGain, computeCouponDiscount, finalizeCouponAmount, applyGlobalDiscountGuard, couponExclusionMask, linesMatchedByRules, type BillBenefits, type CouponContext, type EvalInput, type CartLineLite } from "./couponMath";
+import { autoCouponGain, couponInterplay, computeCouponDiscount, finalizeCouponAmount, applyGlobalDiscountGuard, couponExclusionMask, linesMatchedByRules, type BillBenefits, type CouponContext, type EvalInput, type CartLineLite } from "./couponMath";
 
 const NOW = new Date("2026-11-24T06:00:00Z");
 const coupon = (o: Partial<CouponContext>): CouponContext => ({
@@ -127,4 +127,14 @@ test("auto coupon: chosen points win over a whole-bill exclusive coupon; a free 
     assert.equal(autoCouponGain(exclusive(), one, 5, bill([0], { loyaltyRupees: 1 })), 0);
     assert.equal(autoCouponGain(exclusive({ stackable: true }), one, 5, bill([0], { loyaltyRupees: 1 })), 5);
     assert.equal(autoCouponGain(exclusive(), one, 50, bill([6], { maxCouponDiscountPct: 2 }), true), 44);
+});
+
+test("interplay: item-only coupon takes tier from its own items and leaves points usable", () => {
+    const lines = [line({ productId: 1 }), line({ productId: 2 }), line({ productId: 1 })];
+    const rules = [{ kind: "INCLUDE" as const, productId: 1, categoryId: null, groupIds: null, brandId: null }];
+    const b = bill([10, 20, 30], { loyaltyRupees: 50 });
+    assert.deepEqual(couponInterplay(exclusive({ stackScope: "LINE", rules }), lines, b),
+        { keptTier: 20, lostTier: 40, blockedLoyalty: false, coversProductIds: [1] });
+    assert.deepEqual(couponInterplay(exclusive({ rules }), lines, b), { keptTier: 0, lostTier: 60, blockedLoyalty: true });
+    assert.deepEqual(couponInterplay(exclusive({ stackable: true, rules }), lines, b), { keptTier: 60, lostTier: 0, blockedLoyalty: false });
 });

@@ -139,7 +139,7 @@ function lineMatchesRule(line: CartLineLite, rule: CouponRuleLite): boolean {
 /// Which of `lines` this coupon's own INCLUDE/EXCLUDE rules match, in order.
 /// With no INCLUDE rules, every line matches except those an EXCLUDE rule hits.
 /// With INCLUDE rules, only included lines (still minus excludes) match. Shared
-/// by eligibleSubtotal, eligibleCostBase, the SET_PRICE discount, and the
+/// by eligibleSubtotal, the SET_PRICE discount, and the
 /// per-line tier/loyalty exclusion mask (couponExclusionMask) — one place owns
 /// "does this coupon apply to this line".
 export function linesMatchedByRules(c: CouponContext, lines: CartLineLite[]): boolean[] {
@@ -158,16 +158,6 @@ export function linesMatchedByRules(c: CouponContext, lines: CartLineLite[]): bo
 export function eligibleSubtotal(c: CouponContext, lines: CartLineLite[]): number {
     const matched = linesMatchedByRules(c, lines);
     return r2(lines.reduce((s, l, i) => (matched[i] ? s + lineGoods(l) : s), 0));
-}
-
-/// Σ COST (incl. tax) of the eligible lines — kept for coupon-validate's
-/// LINE-scope exclusivity estimate (the coupon's matched-line share of the
-/// TIER's cost base, since the tier discount is still % of cost). NOT used by
-/// the coupon discount itself — PERCENT coupons are a % of the sale value.
-/// Lines with no cost basis add 0.
-export function eligibleCostBase(c: CouponContext, lines: CartLineLite[]): number {
-    const matched = linesMatchedByRules(c, lines);
-    return r2(lines.reduce((s, l, i) => (matched[i] && l.costIncl != null ? s + l.qty * l.costIncl : s), 0));
 }
 
 /// Per-line "should this line's tier + loyalty be excluded" decision for a
@@ -451,6 +441,26 @@ export interface BillBenefits {
     floorRoomIncl?: number;
 }
 
+/// What a selected coupon leaves of the tier discount and the points. The POS
+/// preview and the auto pick both read it; /api/pos/sale drops the same lines.
+/// `coversProductIds` is set only for an exclusive item-only (LINE) coupon: the
+/// products that lose tier + points while the rest of the bill keeps them.
+export function couponInterplay(c: CouponContext, lines: CartLineLite[], bill: Pick<BillBenefits, "lineTierRupees" | "loyaltyRupees">): {
+    keptTier: number; lostTier: number; blockedLoyalty: boolean; coversProductIds?: number[];
+} {
+    const dropped = couponExclusionMask(c, lines);
+    let keptTier = 0, lostTier = 0;
+    bill.lineTierRupees.forEach((v, i) => { if (dropped[i]) lostTier += v; else keptTier += v; });
+    return {
+        keptTier, lostTier,
+        // A whole-bill exclusive coupon cannot be used together with points.
+        blockedLoyalty: bill.loyaltyRupees > 0 && !c.stackable && c.stackScope === "BILL",
+        ...(!c.stackable && c.stackScope === "LINE"
+            ? { coversProductIds: [...new Set(lines.filter((_, i) => dropped[i]).map((l) => l.productId))] }
+            : {}),
+    };
+}
+
 /// How many more ₹ the customer gets with this coupon than without it: the coupon
 /// after its caps, minus the tier discount it would drop. An AUTO coupon is used
 /// only when this is above 0, so it can never reduce the customer's discount.
@@ -463,20 +473,18 @@ export function autoCouponGain(
     isGrant = false,
 ): number {
     // Points the customer chose to use win over a whole-bill exclusive coupon.
-    if (bill.loyaltyRupees > 0 && !c.stackable && c.stackScope === "BILL") return 0;
-    const dropped = couponExclusionMask(c, input.lines);
-    let kept = 0, lost = 0;
-    bill.lineTierRupees.forEach((v, i) => { if (dropped[i]) lost += v; else kept += v; });
+    const { keptTier, lostTier, blockedLoyalty } = couponInterplay(c, input.lines, bill);
+    if (blockedLoyalty) return 0;
     const value = isGrant ? couponRupees : finalizeCouponAmount({
         selectedDiscount: couponRupees,
-        tierRupees: kept,
+        tierRupees: keptTier,
         loyaltyRupees: bill.loyaltyRupees,
         goodsValue: input.goodsValue,
         maxTotalDiscountPct: bill.maxTotalDiscountPct,
         maxCouponDiscountPct: bill.maxCouponDiscountPct,
         floorRoomIncl: bill.floorRoomIncl,
     }).couponRupees;
-    return r2(value - lost);
+    return r2(value - lostTier);
 }
 
 /// Global guard: clamp the COUPON portion so coupon + tier + loyalty never exceed
