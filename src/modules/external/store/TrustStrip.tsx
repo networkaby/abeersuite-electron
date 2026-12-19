@@ -1,5 +1,4 @@
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
-import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { TRUST_ICON_MAP } from "./trustIcons";
 import type { TrustContentItem } from "@/shared/lib/shop/homeLayout";
 
@@ -7,8 +6,8 @@ import type { TrustContentItem } from "@/shared/lib/shop/homeLayout";
 export const DEFAULT_TRUST_ITEMS: TrustContentItem[] = [
     {
         icon: "truck",
-        title: "Free shipping",
-        desc: `Orders over ${formatRupeesFromPaise(COMPANY_DETAILS.policies.freeShippingMinPaise)}`,
+        title: "Delivery across India",
+        desc: "Charge shown at checkout",
     },
     {
         icon: "returns",

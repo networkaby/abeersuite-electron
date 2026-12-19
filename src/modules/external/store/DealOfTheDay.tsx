@@ -100,7 +100,7 @@ export default function DealOfTheDay({
                         </div>
 
                         <p className="text-sm text-muted-foreground">
-                            Limited time · Free shipping on this product · Razorpay secured.
+                            Limited time · Razorpay secured.
                         </p>
 
                         <div className="mt-2 flex w-full flex-col gap-3 sm:mt-2 sm:w-auto sm:flex-row sm:flex-wrap">

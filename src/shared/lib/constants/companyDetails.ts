@@ -131,7 +131,6 @@ export type CompanyDetails = {
 
     /** Business policy snippets (display-only, not legal). */
     policies: {
-        freeShippingMinPaise: number;
         returnWindowDays: number;
         /**
          * Shop categories (or any parent group) that cannot be returned at all —
@@ -242,7 +241,6 @@ export const COMPANY_DETAILS: CompanyDetails = {
     },
 
     policies: {
-        freeShippingMinPaise: 200000,
         returnWindowDays: 7,
         nonReturnableCategories: ["Antivirus", "Software"],
         warrantyNote: "Manufacturer warranty as per category — check product page for details.",

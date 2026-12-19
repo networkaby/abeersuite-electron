@@ -5,6 +5,9 @@ import { BUSINESS_TIME_ZONE } from "@/shared/lib/constants/business";
 import { isR2Configured, messagesBucket, presignR2, putR2 } from "@/shared/lib/storage/r2";
 import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { loadStorefrontProducts } from "@/shared/lib/shop/storefrontProducts";
+import { chargeableUnitGrams, DEFAULT_ITEM_WEIGHT_GRAMS } from "@/modules/delivery/lib/chargeableWeight";
+import { loadDeliveryMethod, type ShiprocketConfig } from "@/modules/delivery/lib/deliveryMethods";
+import { bundleChargeableGrams, loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { googleStoreCode } from "@/modules/campaigns/lib/googleBusiness";
 import { appSetting } from "@/shared/lib/settings/appSettings.server";
 
@@ -44,7 +47,7 @@ export type FeedKind = keyof typeof FEED_FILES;
 
 const STATE_KEY = `${PREFIX}state.json`;
 /** Bump when a rebuild starts writing a new file or a new field, so a stored state from before is rebuilt once. */
-const FEED_VERSION = 2;
+const FEED_VERSION = 3;
 /** How long the signed link Google / Meta are redirected to stays valid. */
 const LINK_SECONDS = 3600;
 
@@ -78,7 +81,9 @@ async function inputsHash(): Promise<string> {
             p.id, p."isActive", p.name, p."shopSubheading", p."shopDescription", p.slug,
             p."imageUrl", p."galleryJson"::text, p."effectiveSalePricePaise", p."mrpPaise",
             p."shopCategory", p."shopBadge", p."groupId", p."categoryId", b.name, p."modelNo",
-            p."allowBackorder", p.stock IS NULL, p.stock - p.reserved > 0
+            p."allowBackorder", p.stock IS NULL, p.stock - p.reserved > 0,
+            coalesce(p."weightGrams"::text, ''), coalesce(p."lengthCm"::text, ''),
+            coalesce(p."breadthCm"::text, ''), coalesce(p."heightCm"::text, '')
         ), '|' ORDER BY p.id), '')) AS h
         FROM "InvProduct" p LEFT JOIN "InvBrand" b ON b.id = p."brandId"
         WHERE p."isListedInShop" = true`;
@@ -119,9 +124,13 @@ type FeedItem = {
     brand: string | null;
     mpn: string | null;
     type: string;
+    /** Chargeable grams — the weight the checkout quotes on, so Google's by-weight charges match it. */
+    grams: number;
 };
 
-function toItem(p: ShopProductPublic, extra: { brand: string | null; mpn: string | null } | undefined): FeedItem | null {
+type FeedExtra = { brand: string | null; mpn: string | null; grams: number };
+
+function toItem(p: ShopProductPublic, extra: FeedExtra | undefined): FeedItem | null {
     const image = p.imageUrl ?? p.galleryUrls[0];
     if (!image || p.pricePaise <= 0) return null; // Google and Meta refuse both
     const discounted = p.mrpPaise != null && p.mrpPaise > p.pricePaise;
@@ -138,6 +147,7 @@ function toItem(p: ShopProductPublic, extra: { brand: string | null; mpn: string
         brand: extra?.brand ?? null,
         mpn: extra?.mpn ?? null,
         type: [...p.categoryPath].reverse().concat(p.category).join(" > "),
+        grams: extra?.grams ?? DEFAULT_ITEM_WEIGHT_GRAMS,
     };
 }
 
@@ -160,6 +170,7 @@ function googleXml(items: FeedItem[]): string {
                 // No barcode in the feed yet: brand + model number when we have both, else say so.
                 ...(i.brand && i.mpn ? [`<g:mpn>${xml(i.mpn)}</g:mpn>`] : [`<g:identifier_exists>no</g:identifier_exists>`]),
                 ...(i.type ? [`<g:product_type>${xml(i.type)}</g:product_type>`] : []),
+                `<g:shipping_weight>${i.grams} g</g:shipping_weight>`,
                 "</item>",
             ].join(""),
         )
@@ -242,11 +253,28 @@ async function storeCodeOrProblem(): Promise<{ storeCode: string | null; localPr
 /** Read the shop's list once and write every file. Returns how many products went in. */
 async function rebuild(hash: string, knownLocal?: { storeCode: string | null; localProblem: string | null }): Promise<FeedState> {
     const products = await loadStorefrontProducts();
-    const extras = await prisma.invProduct.findMany({
-        where: { id: { in: products.map((p) => p.id) } },
-        select: { id: true, modelNo: true, brand: { select: { name: true } } },
-    });
-    const byId = new Map(extras.map((e) => [e.id, { brand: e.brand?.name ?? null, mpn: e.modelNo?.trim() || null }]));
+    const ids = products.map((p) => p.id);
+    const [extras, bundles, shiprocket] = await Promise.all([
+        prisma.invProduct.findMany({
+            where: { id: { in: ids } },
+            select: {
+                id: true, modelNo: true, brand: { select: { name: true } },
+                weightGrams: true, lengthCm: true, breadthCm: true, heightCm: true,
+            },
+        }),
+        loadBundleShopMap(prisma, ids),
+        loadDeliveryMethod("SHIPROCKET"),
+    ]);
+    // Same fallback the checkout quote uses for a product with no weight.
+    const fallbackGrams =
+        Number((shiprocket?.configJson as ShiprocketConfig | undefined)?.defaultItemWeightGrams) || DEFAULT_ITEM_WEIGHT_GRAMS;
+    const byId = new Map<number, FeedExtra>(
+        extras.map((e) => {
+            const bundle = bundles.get(e.id);
+            const grams = bundle ? bundleChargeableGrams(bundle, fallbackGrams) : chargeableUnitGrams(e, fallbackGrams);
+            return [e.id, { brand: e.brand?.name ?? null, mpn: e.modelNo?.trim() || null, grams }];
+        }),
+    );
     const items = products.map((p) => toItem(p, byId.get(p.id))).filter((i): i is FeedItem => i !== null);
 
     const local = knownLocal?.storeCode ? knownLocal : await storeCodeOrProblem();

@@ -2,6 +2,9 @@
 // couriers actually bill on. Volumetric uses the standard Indian courier divisor
 // (L×B×H cm³ ÷ 5000 = kg), confirmed by the Shipway/Shiprocket rate-card T&Cs.
 
+/** Unit weight assumed for a product saved without one. */
+export const DEFAULT_ITEM_WEIGHT_GRAMS = 500;
+
 const VOLUMETRIC_DIVISOR = 5000; // cm³ per kg
 
 export type Dims = {

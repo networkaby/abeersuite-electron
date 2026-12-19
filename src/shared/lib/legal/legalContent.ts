@@ -17,7 +17,6 @@
  * stay single-sourced.
  */
 
-import { formatRupees, paiseToRupees } from "@/shared/lib/format/moneyInr";
 import { LEGAL_SLUGS, type LegalSlug } from "@/shared/lib/legal/legalPaths";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 
@@ -58,10 +57,9 @@ const POSTAL_ADDRESS = [
 const BOTH_SITES = `This policy covers our whole website, whichever address you reached us on — ${C.sites.company} (our main site) and ${C.sites.shop} (our online store and customer portal). Both are run by ${C.legalName}; they are one business and one legal entity, hosted separately only for technical reasons.`;
 
 const RETURN_DAYS = C.policies.returnWindowDays;
-const FREE_SHIPPING_FROM = formatRupees(paiseToRupees(C.policies.freeShippingMinPaise));
 
 /** Bump all four documents together when you revise any of them. */
-const LAST_UPDATED = "2026-12-11";
+const LAST_UPDATED = "2026-12-20";
 
 export const PRIVACY_POLICY: LegalDoc = {
     slug: "privacy",
@@ -414,8 +412,7 @@ export const SHIPPING_POLICY: LegalDoc = {
         {
             heading: "Delivery charges",
             body: [
-                `Delivery is free on orders of ${FREE_SHIPPING_FROM} and above.`,
-                "Below that, the charge depends on the weight of your order and where it is going. The exact amount is shown at checkout before you pay — there are no charges added afterwards.",
+                "The charge depends on the weight of your order and where it is going. The exact amount is shown at checkout before you pay — there are no charges added afterwards.",
                 "You can also choose to collect from our store at no charge.",
             ],
         },
