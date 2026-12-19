@@ -51,6 +51,7 @@ export const POS_OPERATOR_SHIFT_CHIPS: { label: string; ids: string[] }[] = [
     { label: "Start / End shift", ids: ["pos:shift:open", "pos:shift:close"] },
     { label: "Cash drop", ids: ["pos:shift:drop"] },
     { label: "Send UPI request", ids: ["pos:upi-request:send"] },
+    { label: "Send coupon on WhatsApp", ids: ["coupons:send"] },
 ];
 export const POS_BLOCK_SHIFT_IDS = POS_OPERATOR_SHIFT_CHIPS.flatMap((c) => c.ids);
 
@@ -673,6 +674,8 @@ export const SIDEBAR_LINK_EXTRA_TOGGLE: Record<string, ExtraToggle | ExtraToggle
     [sidebarChildPermissionId("settings", "app-settings")]: { id: "settings:app:manage", label: "Can edit app settings" },
     // CRM → Messages — reading opens on the link; a reply is a paid WhatsApp message.
     [sidebarChildPermissionId("crm", "messages")]: { id: "messages:reply", label: "Can reply on WhatsApp" },
+    // Coupons — the same tick as the POS chip: one coupon to one customer, a paid message.
+    [sidebarChildPermissionId("retention", "coupons")]: { id: "coupons:send", label: "Can send on WhatsApp" },
     // Campaigns — writing opens on the link; sending goes to every customer at once.
     [sidebarChildPermissionId("campaigns", "campaigns")]: { id: "campaigns:send", label: "Can send campaigns" },
     [sidebarChildPermissionId("campaigns", "channels")]: { id: "campaigns:google:connect", label: "Can connect Google" },

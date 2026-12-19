@@ -3,7 +3,7 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { requireAuth } from "@/shared/lib/auth/permissions";
 import QRCode from "qrcode";
 import { getOrganisation } from "@/shared/lib/org/getOrganisation";
-import { couponHeadline } from "@/modules/coupons/lib/couponShare";
+import { couponHeadline, couponLastDay } from "@/modules/coupons/lib/couponShare";
 
 // GET /api/coupons/[id]/image — a shareable PNG of the coupon (Web Share /
 // WhatsApp / download). Rendered with Satori (next/og); QR of the code embedded.
@@ -22,7 +22,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const qr = await QRCode.toDataURL(coupon.code, { width: 240, margin: 1, errorCorrectionLevel: "M" });
     const minBill = coupon.minBillValue != null && Number(coupon.minBillValue) > 0
         ? `Min bill ₹${Number(coupon.minBillValue).toLocaleString("en-IN")}` : "";
-    const validUntil = coupon.endsAt ? `Valid until ${coupon.endsAt.toISOString().slice(0, 10)}` : "";
+    const validUntil = coupon.endsAt ? `Valid till ${couponLastDay(coupon.endsAt)}` : "";
     const terms = [minBill, validUntil].filter(Boolean).join("  ·  ");
 
     return new ImageResponse(

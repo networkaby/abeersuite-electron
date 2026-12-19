@@ -52,6 +52,8 @@ export interface Coupon {
     freeProductId: number | null;
     freeQty: string | number | null;
     freeDiscountPct: string | number | null;
+    freeProduct?: { name: string } | null;
+    buyProduct?: { name: string } | null;
     buyProductId: number | null;
     buyQty: string | number | null;
     getQty: string | number | null;
@@ -78,6 +80,8 @@ const optNum = (s: string): number | null => (s.trim() === "" ? null : Number(s)
 const optInt = (s: string): number | null => (s.trim() === "" ? null : parseInt(s, 10));
 // TallyDateInput binds YYYY-MM-DD; the API stores a full timestamp.
 const fromDateInput = (d: string): string | null => (d.trim() === "" ? null : new Date(d + "T00:00:00").toISOString());
+// The last day counts in full — midnight would end the coupon before that day begins.
+const fromEndDateInput = (d: string): string | null => (d.trim() === "" ? null : new Date(d + "T23:59:59.999").toISOString());
 
 const CHANNEL_LABEL: Record<Coupon["channels"], string> = { BOTH: "POS + Shop", POS: "POS only", SHOP: "Shop only" };
 
@@ -229,7 +233,7 @@ export function CouponForm({ initial, masters, onSaved, onCancel, embedded, full
             setPriceAmt: type === "SET_PRICE" ? optNum(setPriceAmt) : null,
             rules: rules.filter((r) => !ruleIsEmpty(r)),
             startsAt: fromDateInput(startsAt),
-            endsAt: fromDateInput(endsAt),
+            endsAt: fromEndDateInput(endsAt),
             minBillValue: optNum(minBillValue),
             totalUsageLimit: optInt(totalUsageLimit),
             perCustomerLimit: optInt(perCustomerLimit),

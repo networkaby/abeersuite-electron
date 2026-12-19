@@ -1,0 +1,49 @@
+// The WhatsApp answer to "any discount?" — wording and word match only. Pure, so
+// the tests cover it; sending lives in customerMessages.ts.
+
+import { formatInrLoose } from "@/shared/lib/format/moneyInr";
+import { WA_OFFER_REPLY_MAX_CHARS, WA_OFFER_TEXT_MAX_CHARS, WA_OFFER_WORDS } from "@/shared/lib/constants/whatsapp";
+import { couponLastDay, couponUseAt } from "./couponShare";
+import type { CustomerCoupon } from "./customerCoupons";
+
+const WORDS = new RegExp(`\\b(?:${WA_OFFER_WORDS.join("|")})s?\\b`, "i");
+
+/** Is the customer asking for an offer? Whole words only. A long text is a
+ *  forwarded advert, not a question. */
+export function isOfferRequest(text: string): boolean {
+    return text.length <= WA_OFFER_TEXT_MAX_CHARS && WORDS.test(text);
+}
+
+type ReplyCoupon = Pick<CustomerCoupon, "code" | "benefit" | "channels" | "minBill" | "endsAt" | "mine">;
+
+function couponBlock(c: ReplyCoupon, n: number): string {
+    const terms = [
+        c.code ? `Code: *${c.code}*` : "No code needed, applies by itself",
+        c.minBill ? `Minimum bill ${formatInrLoose(c.minBill)}` : "",
+        c.endsAt ? `Till ${couponLastDay(c.endsAt)}` : "",
+    ].filter(Boolean).join(" · ");
+    return `*${n}. ${c.benefit}*${c.mine ? " (just for you)" : ""}\n${terms}\nUse at: ${couponUseAt(c.channels)}`;
+}
+
+/** The whole message: greeting, each coupon, then how to claim. Coupons that
+ *  would pass WhatsApp's length limit are counted and left to the link. */
+export function buildOfferReply(d: { greeting: string; coupons: ReplyCoupon[]; link: string }): string {
+    if (d.coupons.length === 0) {
+        return `${d.greeting}\n\nNo coupon is running right now. Our team will reply here shortly and help you with the best price.`;
+    }
+    const how = [
+        d.coupons.some((c) => c.channels !== "SHOP") ? "*At our counter:* show this message before billing." : "",
+        d.coupons.some((c) => c.channels !== "POS") ? "*On our website or app:* add items to the cart and enter the code at checkout." : "",
+    ].filter(Boolean).join("\n");
+    const tail = `${how}\n\nSee your coupons: ${d.link}`;
+    const blocks: string[] = [];
+    let size = d.greeting.length + tail.length + 60;
+    for (const c of d.coupons) {
+        const b = couponBlock(c, blocks.length + 1);
+        if (size + b.length + 2 > WA_OFFER_REPLY_MAX_CHARS) break;
+        blocks.push(b);
+        size += b.length + 2;
+    }
+    const left = d.coupons.length - blocks.length;
+    return [d.greeting, ...blocks, left > 0 ? `…and ${left} more.` : "", tail].filter(Boolean).join("\n\n");
+}

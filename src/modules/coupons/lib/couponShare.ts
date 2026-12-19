@@ -4,6 +4,7 @@
 // just carry the text. Only coupons WITH a code are shareable.
 
 import { formatInrLoose } from "@/shared/lib/format/moneyInr";
+import { BUSINESS_TIME_ZONE } from "@/shared/lib/constants/business";
 
 export interface CouponShareInfo {
     brandName: string;
@@ -29,6 +30,10 @@ export interface CouponValueFields {
     buyQty?: unknown;
     getQty?: unknown;
     setPriceAmt?: unknown;
+    freeQty?: unknown;
+    freeDiscountPct?: unknown;
+    freeProduct?: { name: string } | null;
+    buyProduct?: { name: string } | null;
 }
 const num = (v: unknown) => Number(v ?? 0);
 
@@ -43,15 +48,52 @@ export function couponHeadline(c: CouponValueFields): string {
     }
 }
 
-/// One-line sentence for the share text, e.g. "20% off (max ₹500)".
+/// What the coupon gives, in words, e.g. "20% off up to ₹500". The ONE wording
+/// for customers: office share, print card, portal, app and WhatsApp.
 export function couponValueText(c: CouponValueFields): string {
     switch (c.type) {
-        case "PERCENT": return `${num(c.percentOff)}% off${c.maxDiscountAmt != null ? ` (max ${fmtINR(num(c.maxDiscountAmt))})` : ""}`;
-        case "FLAT":    return `${fmtINR(num(c.flatAmt))} off the bill`;
-        case "FREE_ITEM": return "Free / discounted item";
-        case "BOGO":    return `Buy ${num(c.buyQty)} get ${num(c.getQty)}`;
-        case "SET_PRICE": return `${fmtINR(num(c.setPriceAmt))} each`;
+        case "PERCENT": return `${num(c.percentOff)}% off${num(c.maxDiscountAmt) > 0 ? ` up to ${fmtINR(num(c.maxDiscountAmt))}` : ""}`;
+        case "FLAT":    return `${fmtINR(num(c.flatAmt))} off`;
+        case "SET_PRICE": return `Special price ${fmtINR(num(c.setPriceAmt))} each`;
+        case "FREE_ITEM": {
+            const qty = num(c.freeQty ?? 1);
+            const item = `${qty > 1 ? `${qty} × ` : ""}${c.freeProduct?.name ?? "item"}`;
+            return isFree(c) ? `Free ${item}` : `${num(c.freeDiscountPct)}% off ${item}`;
+        }
+        case "BOGO": {
+            const get = c.freeProduct?.name ?? c.buyProduct?.name;
+            return `Buy ${num(c.buyQty ?? 1)}${c.buyProduct ? ` ${c.buyProduct.name}` : ""} get ${num(c.getQty ?? 1)}${get ? ` ${get}` : ""} ${isFree(c) ? "free" : `at ${num(c.freeDiscountPct)}% off`}`;
+        }
     }
+}
+
+const isFree = (c: CouponValueFields) => c.freeDiscountPct == null || num(c.freeDiscountPct) >= 99.5;
+
+/// The last day a coupon works, shop time: "31 Dec 2026". An end saved as
+/// midnight stops before that day begins, so its last usable day is the one before.
+export function couponLastDay(endsAt: Date | string): string {
+    return new Date(new Date(endsAt).getTime() - 1).toLocaleDateString("en-GB", {
+        timeZone: BUSINESS_TIME_ZONE, day: "numeric", month: "short", year: "numeric",
+    });
+}
+
+/// Why a coupon cannot be given out right now; null = fine.
+export function couponShareBlock(
+    c: { isActive: boolean; startsAt?: Date | string | null; endsAt?: Date | string | null; totalUsageLimit?: number | null },
+    used: number,
+    now: Date = new Date(),
+): string | null {
+    if (!c.isActive) return "Coupon is switched off";
+    if (c.startsAt && new Date(c.startsAt) > now) return "Coupon has not started yet";
+    if (c.endsAt && new Date(c.endsAt) < now) return "Coupon has expired";
+    if (c.totalUsageLimit != null && used >= c.totalUsageLimit) return "Coupon is fully used";
+    return null;
+}
+
+/// Where a coupon works, for "Use at: …".
+export function couponUseAt(channels: "POS" | "SHOP" | "BOTH"): string {
+    if (channels === "POS") return "our shop counter";
+    return channels === "SHOP" ? "our website or app" : "our shop counter, website or app";
 }
 
 /// The shared human-readable message body used by every channel.
@@ -63,7 +105,7 @@ export function couponMessage(info: CouponShareInfo): string {
         `Code: ${info.code}`,
     ];
     if (info.minBill && info.minBill > 0) lines.push(`Min bill: ${fmtINR(info.minBill)}`);
-    if (info.validUntil) lines.push(`Valid until: ${info.validUntil.slice(0, 10)}`);
+    if (info.validUntil) lines.push(`Valid till: ${couponLastDay(info.validUntil)}`);
     lines.push(``, `Use this code at checkout.`);
     return lines.join("\n");
 }

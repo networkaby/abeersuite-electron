@@ -21,6 +21,7 @@ import {
     sampleValuesFor,
     checkBody,
     fillBody,
+    isAutoReplyKind,
     isDueKind,
     hasImageHeader,
     type WaAnyKind,
@@ -104,7 +105,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
         appBtn !== current.draft.appButton;
     const errors = useMemo(() => checkBody(draft, kind), [draft, kind]);
     const status =
-        current.kind === "TICKET_AUTO_REPLY"
+        isAutoReplyKind(current.kind)
             ? { text: "Active (24h Service Window)", className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" }
             : (STATUS_LABEL[current.status] ?? STATUS_LABEL.DRAFT);
     const locked = current.status === "PENDING";
@@ -230,7 +231,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                                 <span>{waKindLabel(t.kind, t.name)}</span>
                                 <span
                                     className={`text-xs ${
-                                        t.kind === "TICKET_AUTO_REPLY"
+                                        isAutoReplyKind(t.kind)
                                             ? t.autoSend
                                                 ? "text-emerald-600"
                                                 : "text-muted-foreground"
@@ -239,7 +240,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                                               : "text-muted-foreground"
                                     }`}
                                 >
-                                    {t.kind === "TICKET_AUTO_REPLY" ? (t.autoSend ? "On" : "Off") : t.enabled && t.approved ? "On" : "Off"}
+                                    {isAutoReplyKind(t.kind) ? (t.autoSend ? "On" : "Off") : t.enabled && t.approved ? "On" : "Off"}
                                 </span>
                             </button>
                         </div>
@@ -258,7 +259,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
 
                 {/* Editor */}
                 <div className="min-w-0 space-y-4 rounded-lg border p-4">
-                    {!templateApiReady && current.kind !== "TICKET_AUTO_REPLY" && (
+                    {!templateApiReady && !isAutoReplyKind(current.kind) && (
                         <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                             Sending for approval is not set up — switch a number to “Use for bills” in App Settings → WhatsApp numbers (and check its token).
                         </p>
@@ -276,7 +277,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                                 Check now
                             </Button>
                         )}
-                        {current.kind !== "TICKET_AUTO_REPLY" && (
+                        {!isAutoReplyKind(current.kind) && (
                             <label className="ml-auto flex items-center gap-2 text-sm">
                                 <Switch checked={enabled} onCheckedChange={setEnabled} />
                                 Send on WhatsApp
@@ -297,9 +298,9 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                             </label>
                         )}
                         {/* Due reminders go by Campaigns → Due Reminders' rules, not on a save. */}
-                        {!isDueKind(current.kind) && !custom && (
+                        {!isDueKind(current.kind) && current.kind !== "COUPON" && !custom && (
                             <label
-                                className={`flex items-center gap-2 text-sm ${current.kind === "TICKET_AUTO_REPLY" ? "ml-auto" : ""}`}
+                                className={`flex items-center gap-2 text-sm ${isAutoReplyKind(current.kind) ? "ml-auto" : ""}`}
                                 title="On: goes by itself when the document is saved. Off: only from the 3-dot menu's Send on WhatsApp."
                             >
                                 <Switch checked={autoSend} onCheckedChange={setAutoSend} />
@@ -310,7 +311,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                     {current.status === "REJECTED" && current.rejectReason && (
                         <p className="text-sm text-red-600">Meta&apos;s reason: {current.rejectReason}</p>
                     )}
-                    {current.kind !== "TICKET_AUTO_REPLY" && enabled && !current.approved && (
+                    {!isAutoReplyKind(current.kind) && enabled && !current.approved && (
                         <p className="text-xs text-muted-foreground">Switched on, but nothing is approved yet — no WhatsApp goes out until Meta approves.</p>
                     )}
 
@@ -350,9 +351,9 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                         ))}
                     </div>
 
-                    {current.kind !== "TICKET_AUTO_REPLY" && (
+                    {!isAutoReplyKind(current.kind) && (
                         <div className="grid gap-3 sm:grid-cols-2">
-                            {!custom && (
+                            {!custom && kind !== "COUPON" && (
                                 <div className="space-y-1.5">
                                     <Label htmlFor="wa-view">&ldquo;View&rdquo; button (opens the document)</Label>
                                     <Input
@@ -385,7 +386,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                             {busy === "save" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                             Save
                         </Button>
-                        {current.kind !== "TICKET_AUTO_REPLY" ? (
+                        {!isAutoReplyKind(current.kind) ? (
                             <Button
                                 variant="secondary"
                                 onClick={submit}
@@ -445,6 +446,11 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                                     <p>2️⃣ Something else</p>
                                 </div>
                             )}
+                            {kind === "COUPON_OFFERS" && (
+                                <p className="mt-2.5 whitespace-pre-wrap border-t border-dashed border-gray-200 pt-2 text-xs opacity-90 dark:border-gray-700">
+                                    {"1. 10% off up to ₹500\nCode: SAVE10 · Minimum bill ₹2,000 · Till 31 Dec 2026\nUse at: our shop counter, website or app\n\nAt our counter: show this message before billing.\nOn our website or app: add items to the cart and enter the code at checkout."}
+                                </p>
+                            )}
                             <p className="mt-1 text-right text-[10px] opacity-60">10:42</p>
                         </div>
                         {[viewBtn, appBtn].filter(Boolean).map((b) => (
@@ -455,7 +461,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                                 ↗ {b}
                             </div>
                         ))}
-                        {kind !== "TICKET_AUTO_REPLY" && (
+                        {!isAutoReplyKind(kind) && (
                             <div className="mt-1 max-w-[300px] rounded-lg bg-white py-2 text-center text-sm text-sky-600 shadow-sm dark:bg-[#202c33] dark:text-sky-400">
                                 📞 {WA_CALL_BUTTON.text}
                             </div>

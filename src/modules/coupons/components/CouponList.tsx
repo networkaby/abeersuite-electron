@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { Plus, Trash2, Pencil, Share2, Printer, Image as ImageIcon, Download, MessageCircle, Mail, Copy, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,8 +21,11 @@ import {
 } from "@/components/ui/table";
 import { CouponForm, type Coupon, type RuleMasters } from "./CouponForm";
 import {
-    couponHeadline, couponValueText, couponWhatsappUrl, couponWhatsappWebUrl, couponEmailUrl, type CouponShareInfo,
+    couponHeadline, couponLastDay, couponShareBlock, couponValueText, couponWhatsappUrl, couponWhatsappWebUrl, couponEmailUrl, type CouponShareInfo,
 } from "@/modules/coupons/lib/couponShare";
+import { SendCouponDialog } from "./SendCouponDialog";
+import { hasPermissionWithScope } from "@/shared/lib/auth/permissionScope";
+import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
 import { formatDate } from "@/shared/lib/format/formatDate";
@@ -57,9 +61,9 @@ function validity(c: Coupon): { label: string; tone: "muted" | "amber" | "rose" 
     if (c.startsAt && new Date(c.startsAt).getTime() > now) return { label: `Starts ${fmtDate(c.startsAt)}`, tone: "muted" };
     if (c.endsAt) {
         const days = Math.ceil((new Date(c.endsAt).getTime() - now) / DAY_MS);
-        if (days < 0) return { label: `Ended ${fmtDate(c.endsAt)}`, tone: "rose" };
-        if (days <= 7) return { label: `Ends in ${days}d · ${fmtDate(c.endsAt)}`, tone: "amber" };
-        return { label: `Until ${fmtDate(c.endsAt)}`, tone: "muted" };
+        if (new Date(c.endsAt).getTime() < now) return { label: `Ended ${couponLastDay(c.endsAt)}`, tone: "rose" };
+        if (days <= 7) return { label: `Ends in ${days}d · ${couponLastDay(c.endsAt)}`, tone: "amber" };
+        return { label: `Until ${couponLastDay(c.endsAt)}`, tone: "muted" };
     }
     return { label: "No end date", tone: "muted" };
 }
@@ -85,6 +89,9 @@ export function CouponList({ masters, brandName }: { masters: RuleMasters; brand
     const [tab, setTab] = useState<TabKey>("ALL");
     const [typeFilter, setTypeFilter] = useState<string>("ALL");
     const [chanFilter, setChanFilter] = useState<string>("ALL");
+    const [sendFor, setSendFor] = useState<Coupon | null>(null);
+    const { data: session } = useSession();
+    const maySend = hasPermissionWithScope((session?.user as { permissions?: string[] } | undefined)?.permissions ?? [], PERMISSIONS.COUPONS_SEND);
 
     function load() {
         axios.get<Coupon[]>("/api/coupons")
@@ -178,12 +185,27 @@ export function CouponList({ masters, brandName }: { masters: RuleMasters; brand
         catch { toast.error("Couldn't generate the image"); }
     }
 
-    const shareMenu = (c: Coupon) => (
+    const shareMenu = (c: Coupon) => {
+        const blocked = couponShareBlock(c, c._count?.redemptions ?? 0);
+        // A span carries the reason — a disabled button shows no tooltip.
+        if (blocked) return (
+            <span title={`Cannot share: ${blocked}`}>
+                <Button size="icon" variant="ghost" className="h-7 w-7" disabled aria-label={`Share — ${blocked}`}><Share2 size={14} /></Button>
+            </span>
+        );
+        return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <Button size="icon" variant="ghost" className="h-7 w-7" title="Share"><Share2 size={14} /></Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-52">
+            <DropdownMenuContent align="start" className="w-56">
+                {maySend && (
+                    <>
+                        <DropdownMenuItem onSelect={() => setSendFor(c)}><MessageCircle size={14} className="mr-2" /> Send on WhatsApp</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                    </>
+                )}
+                {c.code && (<>
                 <DropdownMenuItem onSelect={() => shareCouponImage(c)}><ImageIcon size={14} className="mr-2" /> Share with image</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => shareWhatsappWebImage(c)}><MessageCircle size={14} className="mr-2" /> WhatsApp Web (image)</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => downloadImage(c)}><Download size={14} className="mr-2" /> Download image</DropdownMenuItem>
@@ -195,9 +217,11 @@ export function CouponList({ masters, brandName }: { masters: RuleMasters; brand
                     <a href={couponEmailUrl(shareInfo(c))}><Mail size={14} className="mr-2" /> Email (text)</a>
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => copyCode(c)}><Copy size={14} className="mr-2" /> Copy code</DropdownMenuItem>
+                </>)}
             </DropdownMenuContent>
         </DropdownMenu>
-    );
+        );
+    };
 
     return (
         <div className="flex h-full min-h-0 flex-col gap-4">
@@ -334,7 +358,7 @@ export function CouponList({ masters, brandName }: { masters: RuleMasters; brand
                                         </TableCell>
                                         <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                             <div className="flex items-center justify-end gap-0.5">
-                                                {c.code && shareMenu(c)}
+                                                {(c.code || (maySend && c.applyMode === "AUTO")) && shareMenu(c)}
                                                 {c.code && (
                                                     <Button size="icon" variant="ghost" className="h-7 w-7" title="Print" onClick={() => printCoupon(c)}><Printer size={14} /></Button>
                                                 )}
@@ -349,6 +373,8 @@ export function CouponList({ masters, brandName }: { masters: RuleMasters; brand
                     </Table>
                 </div>
             )}
+
+            {sendFor && <SendCouponDialog coupon={sendFor} onClose={() => setSendFor(null)} />}
 
             {/* Add / edit dialog — keeps the list in view while configuring */}
             <Dialog open={formOpen} onOpenChange={(o) => { if (!o) setFormOpen(false); }}>

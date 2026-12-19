@@ -5,10 +5,11 @@
 // status + progress come from /api/pos/coupon-offers (server-owned gates);
 // this card only renders + offers one-click Apply for ready CODE offers.
 
-import { CheckCircle2, Flame, Ban, Sparkles } from "lucide-react";
+import { CheckCircle2, Flame, Ban, MessageCircle, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatInr } from "@/shared/lib/format";
+import { couponLastDay } from "@/modules/coupons/lib/couponShare";
 import type { CouponHit, OnTopHit, PosOffer } from "@/modules/pos/lib/posDraftTypes";
 
 export function PosOfferCard({
@@ -19,6 +20,7 @@ export function PosOfferCard({
     autoFree,
     onApply,
     onApplyId,
+    onSend,
 }: {
     o: PosOffer;
     applied: CouponHit | null;
@@ -30,6 +32,8 @@ export function PosOfferCard({
     onApply: (code: string) => void;
     /// Force-apply a specific AUTO offer by id (AUTO coupons have no code).
     onApplyId: (couponId: number) => void;
+    /// Send this offer to the bill's customer on WhatsApp; absent = not allowed / no customer.
+    onSend?: (o: PosOffer) => void;
 }) {
     const isApplied = applied?.couponId === o.couponId;
     // An AUTO offer the engine will apply at checkout reads as applied too.
@@ -125,7 +129,12 @@ export function PosOfferCard({
                         : <span>{o.stackScope === "BILL" ? "Replaces tier · blocks loyalty" : "Line-scope exclusive"}</span>}
                 {/* The coupon's code — shown for every offer that has one, applied or not. */}
                 {o.code && <span className="font-mono">{o.code}</span>}
-                {o.expiresAt && <span>ends {new Date(o.expiresAt).toLocaleDateString([], { day: "numeric", month: "short" })}</span>}
+                {o.expiresAt && <span>till {couponLastDay(o.expiresAt)}</span>}
+                {onSend && o.status !== "unavailable" && (
+                    <Button size="sm" variant="ghost" className="ml-auto h-6 px-1.5 text-[11px]" onClick={() => onSend(o)} title="Send this coupon to the customer on WhatsApp">
+                        <MessageCircle size={11} className="mr-1" /> Send
+                    </Button>
+                )}
             </div>
         </div>
     );

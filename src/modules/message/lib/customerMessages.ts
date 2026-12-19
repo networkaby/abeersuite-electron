@@ -27,6 +27,7 @@ import {
     WA_SEND_LIMIT_BYTES,
     WA_CONVERSATION_NEW_COMMANDS,
     WA_CONVERSATION_TIMEOUT_MS,
+    WA_OFFER_REPLY_GAP_MS,
 } from "@/shared/lib/constants/whatsapp";
 import { publishChangeServer } from "@/shared/lib/realtime/serverPublish";
 import { isAutoSend, getWaTemplateDraft } from "@/shared/lib/whatsapp/waTemplateStore";
@@ -35,6 +36,8 @@ import { getOrganisation } from "@/shared/lib/org/getOrganisation";
 import { isWaRefused } from "@/shared/lib/whatsapp/waSendOutcome";
 import { isSupplierAccount, notifyDealCreated, notifyHelpCreated } from "@/shared/lib/whatsapp/notifyBill";
 import { otpWaNumber } from "@/shared/lib/whatsapp/waNumbers";
+import { isOfferRequest } from "@/modules/coupons/lib/offerReply";
+import { OFFER_REPLY_KIND, offerReplyText } from "@/modules/coupons/lib/offerReplyServer";
 import { chatChannelLabel, isChatLogChannel } from "@/modules/message/lib/ticketChatRuns";
 
 /**
@@ -487,6 +490,8 @@ async function sendAutoText(args: {
     businessNumberId: string | null;
     /** Send as a tap menu (text is then the typed fallback / stored copy). */
     menu?: { body: string; options: WaMenuOption[] };
+    /** Marks what the text was (Message.billKind), so a repeat can be held back. */
+    billKind?: string;
 }): Promise<void> {
     if (!(await isBillSendConfigured()) || !args.text) return;
     const fromNumberId = args.businessNumberId || (await conversationNumberId()) || null;
@@ -513,6 +518,7 @@ async function sendAutoText(args: {
                 kind: "text",
                 body: args.text,
                 externalId: extId,
+                billKind: args.billKind ?? null,
                 ticketId: args.ticketId,
                 conversationId: args.conversationId,
                 status: "sent",
@@ -546,6 +552,35 @@ async function sendTicketMenu(args: {
         ticketId: null,
         businessNumberId: args.businessNumberId,
     });
+}
+
+/** Does this message get the running coupons back? It asks for an offer, the
+ *  switch is on, and the customer has not had the list in the last 24 hours. */
+async function wantsOffers(phone: string, offerText: string | null, at: Date): Promise<boolean> {
+    if (!offerText || !isOfferRequest(offerText)) return false;
+    if (!(await isBillSendConfigured()) || !(await isAutoSend(OFFER_REPLY_KIND))) return false;
+    const sent = await prisma.message.findFirst({
+        where: { phone, direction: "OUT", billKind: OFFER_REPLY_KIND, occurredAt: { gt: new Date(at.getTime() - WA_OFFER_REPLY_GAP_MS) } },
+        select: { id: true },
+    });
+    return !sent;
+}
+
+/** Send the customer every coupon they can use. Never throws. */
+async function sendOfferReply(args: {
+    phone: string;
+    conversationId: number;
+    ticketId: number | null;
+    businessNumberId: string | null;
+    customerName: string | null;
+    accountId: number | null;
+}): Promise<void> {
+    try {
+        const text = await offerReplyText({ customerName: args.customerName, accountId: args.accountId });
+        await sendAutoText({ ...args, text, billKind: OFFER_REPLY_KIND });
+    } catch (e) {
+        console.error("[messages] could not send the offer reply", e);
+    }
 }
 
 const ACK_NEW_WITH_TEXT = "Got it 👍 We'll reply here shortly.";
@@ -614,6 +649,8 @@ export async function menuAfterTemplateApplies(phone: string): Promise<boolean> 
  *     active jobs, otherwise NEW;
  *   - ASKING and the message is a menu pick -> TICKET (the whole conversation
  *     moves onto that ticket) or NEW, with an acknowledgement;
+ *   - a message asking for an offer gets the customer's coupons, and only that
+ *     (no menu, no acknowledgement);
  *   - anything else just follows the conversation's topic — never re-asked.
  */
 async function routeInbound(args: {
@@ -621,6 +658,8 @@ async function routeInbound(args: {
     text: string;
     /** The id of a tapped menu option ("menu:2"), when the message is a tap. */
     menuPick?: string | null;
+    /** What the customer typed (text or photo caption) — null for a tap or a file name. */
+    offerText: string | null;
     at: Date;
     owner: CustomerOwner | null;
     senderName: string | null;
@@ -638,6 +677,15 @@ async function routeInbound(args: {
         const quiet = await openConversation(phone, "NEW", at);
         await prisma.messageConversation.update({ where: { id: quiet.id }, data: { closedAt: at, closedReason: "AFTER_TEMPLATE" } });
         return { conv: quiet, afterStore: null };
+    }
+    const offers = !command && (await wantsOffers(phone, args.offerText, at));
+    const replyOffers = (c: ConversationRow) => () => sendOfferReply({
+        phone, conversationId: c.id, ticketId: c.topic === "TICKET" ? c.ticketId : null, businessNumberId: args.businessNumberId,
+        customerName: owner?.name ?? args.senderName, accountId: owner?.accountId ?? null,
+    });
+    if (!conv && offers) {
+        const opened = await openConversation(phone, "NEW", at);
+        return { conv: opened, afterStore: replyOffers(opened) };
     }
     if (!conv) {
         const active = await findCustomerActiveTickets(phone, owner);
@@ -660,7 +708,7 @@ async function routeInbound(args: {
             active = await findCustomerActiveTickets(phone, owner);
             pick = parseMenuChoice(text, conv.menuTicketIds, new Map(active.map((t) => [t.id, t.shortTitle ?? t.title])));
         }
-        if (pick == null) return { conv, afterStore: null };
+        if (pick == null) return { conv, afterStore: offers ? replyOffers(conv) : null };
         // A tap, a bare number or a yes/no word is only a pick; "2 my screen
         // is broken" also carries a question for staff.
         const typed = text.trim().replace(/^\d{1,2}[.\-)]?\s*/, "");
@@ -669,6 +717,7 @@ async function routeInbound(args: {
         if (pick === "NEW") {
             await prisma.messageConversation.update({ where: { id: conv.id }, data: { topic: "NEW" } });
             conv = { ...conv, topic: "NEW" };
+            if (offers) return { conv, afterStore: replyOffers(conv) };
             return { conv, bareMenuPick: !withText, afterStore: () => sendAutoText({ ...base, text: withText ? ACK_NEW_WITH_TEXT : ACK_NEW_EMPTY, ticketId: null }) };
         }
         await attachConversationToTicket(conv.id, pick, owner);
@@ -676,7 +725,7 @@ async function routeInbound(args: {
         const t = (active ?? (await findCustomerActiveTickets(phone, owner))).find((x) => x.id === pick) ?? null;
         return { conv, bareMenuPick: !withText, afterStore: () => sendAutoText({ ...base, text: ackForTicket(t, withText), ticketId: pick }) };
     }
-    return { conv, afterStore: null };
+    return { conv, afterStore: offers ? replyOffers(conv) : null };
 }
 
 /**
@@ -935,7 +984,7 @@ export async function ingestInbound(
         const at = metaTime(m.timestamp);
         const senderName = names.get(m.from) ?? null;
         const route = phone && !spam
-            ? await routeInbound({ phone, text, menuPick: m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? null, at, owner, senderName, businessNumberId: value.metadata?.phone_number_id ?? null })
+            ? await routeInbound({ phone, text, menuPick: m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? null, offerText: m.text?.body ?? m.image?.caption ?? m.video?.caption ?? null, at, owner, senderName, businessNumberId: value.metadata?.phone_number_id ?? null })
             : null;
         const conv = route?.conv ?? null;
         const ticketId = conv?.topic === "TICKET" ? conv.ticketId : null;

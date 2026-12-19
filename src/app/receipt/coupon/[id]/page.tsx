@@ -5,7 +5,7 @@ import ReceiptButtons from "@/shared/components/ReceiptButtons";
 import SetDocumentTitle from "@/shared/components/print/SetDocumentTitle";
 import CouponCard from "@/shared/components/print/CouponCard";
 import { getVoucherTemplate } from "@/shared/lib/print/voucherTemplate";
-import { couponHeadline, couponValueText } from "@/modules/coupons/lib/couponShare";
+import { couponHeadline, couponLastDay, couponValueText } from "@/modules/coupons/lib/couponShare";
 import { requireStaffPage } from "@/shared/lib/auth/permissions";
 import { loadCurrencySymbol } from "@/shared/lib/format/currencySymbol.server";
 
@@ -18,7 +18,10 @@ export default async function CouponPrintPage({ params }: { params: Promise<{ id
 
     const { id } = await params;
 
-    const coupon = await prisma.coupon.findUnique({ where: { id: Number(id) } });
+    const coupon = await prisma.coupon.findUnique({
+        where: { id: Number(id) },
+        include: { freeProduct: { select: { name: true } }, buyProduct: { select: { name: true } } },
+    });
     if (!coupon || !coupon.code) notFound();
 
     const [template, qrDataUrl] = await Promise.all([
@@ -29,7 +32,7 @@ export default async function CouponPrintPage({ params }: { params: Promise<{ id
     const subLines = [
         `${couponValueText(coupon)}.`,
         ...(coupon.minBillValue != null && Number(coupon.minBillValue) > 0 ? [`Min bill ₹${Number(coupon.minBillValue).toLocaleString("en-IN")}.`] : []),
-        ...(coupon.endsAt ? [`Valid until ${coupon.endsAt.toISOString().slice(0, 10)}.`] : []),
+        ...(coupon.endsAt ? [`Valid till ${couponLastDay(coupon.endsAt)}.`] : []),
     ];
 
     return (

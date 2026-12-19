@@ -39,3 +39,13 @@ export const WA_SEND_TIMEOUT_MS = 20_000;
 /** A bill message still "pending" after this shows as not confirmed. */
 export const WA_PENDING_STALE_MS = 5 * 60_000;
 
+/** A customer message with one of these words (or its plural) gets the running
+ *  coupons back. "promo code" and "sale offer" are covered by promo / offer.
+ *  Owner's list, 2026-12-19 — English only. */
+export const WA_OFFER_WORDS = ["discount", "offer", "coupon", "promo", "deal"] as const;
+/** A longer message is a forwarded advert, not a question — no offer reply. */
+export const WA_OFFER_TEXT_MAX_CHARS = 300;
+/** One offer reply per customer in this long. */
+export const WA_OFFER_REPLY_GAP_MS = 24 * 60 * 60 * 1000;
+/** WhatsApp allows 4096 characters in a text; a little kept spare. */
+export const WA_OFFER_REPLY_MAX_CHARS = 3900;

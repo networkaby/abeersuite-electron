@@ -139,3 +139,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Google Ads appeal waits for photos](project_google_ads_suspension_appeal.md) — suspended for business practices; fake team + stock photos on networkservice.in; appeal after real photos (2026-12-15).
 - [Product photo naming + meta](project_product_photo_naming.md) — brand-name-sku-xxxx + Cloudinary alt/caption/credit for saved products since 2026-12-15; old photos not renamed.
 - [DB switch: lock, compare, copy by hand](project_db_switch_lock_then_copy.md) — Lock stays even when not matching; Copy into standby now, then Check match; no auto copy (2026-12-16).
+- [Coupon offer auto-reply rules](project_coupon_offer_auto_reply.md) — English words only, only the offers (no menu), silent after a bill; Coupon template needs Meta approval (2026-12-19).

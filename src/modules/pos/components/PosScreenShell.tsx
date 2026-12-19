@@ -755,6 +755,7 @@ export function PosScreenShell({
                 applyOfferById={b.applyOfferById}
                 crossSell={b.crossSell}
                 addToCart={b.addToCart}
+                accountId={b.snapshot && !b.snapshot.isWalkIn ? b.snapshot.account?.id ?? null : null}
             />
 
             {/* Team chat drawer — opens from the rail's Chat button. */}

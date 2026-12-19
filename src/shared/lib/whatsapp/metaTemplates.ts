@@ -11,6 +11,7 @@ import {
     hasImageHeader,
     sampleValuesFor,
     toMetaBody,
+    isAutoReplyKind,
     type WaFieldValues,
     type WaTemplateDraft,
     type WaAnyKind,
@@ -150,7 +151,7 @@ async function components(kind: WaAnyKind, draft: WaTemplateDraft) {
     if (draft.appButton?.trim()) {
         buttons.push({ type: "URL", text: draft.appButton.trim(), url: WA_APP_LINK });
     }
-    if (kind !== "TICKET_AUTO_REPLY") {
+    if (!isAutoReplyKind(kind)) {
         buttons.push({ type: "PHONE_NUMBER", text: WA_CALL_BUTTON.text, phone_number: WA_CALL_BUTTON.phone });
     }
     if (buttons.length) list.push({ type: "BUTTONS", buttons });
@@ -210,7 +211,7 @@ export async function sendBillTemplate(args: {
         comps.push({ type: "header", parameters: [{ type: "image", image: { link: args.headerImage } }] });
     }
     if (order.length) {
-        comps.push({ type: "body", parameters: order.map((k) => ({ type: "text", text: args.values[k] })) });
+        comps.push({ type: "body", parameters: order.map((k) => ({ type: "text", text: args.values[k] || "—" })) });
     }
     // Only the View button carries a variable; the app button's URL is fixed.
     if (args.approved.viewButton?.trim()) {

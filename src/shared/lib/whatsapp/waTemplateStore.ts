@@ -6,6 +6,7 @@ import {
     WA_TEMPLATE_DEFAULTS,
     WA_TEMPLATE_KINDS,
     autoSendDefault,
+    builtInCategory,
     checkBody,
     isCustomKind,
     newCustomKind,
@@ -64,7 +65,7 @@ function toView(kind: WaAnyKind, wabaId: string, r: WhatsAppTemplate | undefined
         name: r?.name ?? null,
         enabled: r?.enabled ?? false,
         autoSend: r?.autoSend ?? autoSendDefault(kind),
-        category: r?.category === "MARKETING" ? "MARKETING" : "UTILITY",
+        category: !isCustomKind(kind) ? builtInCategory(kind) : r?.category === "MARKETING" ? "MARKETING" : "UTILITY",
         draft,
         status: a?.status ?? "DRAFT",
         rejectReason: a?.rejectReason ?? null,
@@ -190,6 +191,11 @@ export async function isAutoSend(kind: WaTemplateKind): Promise<boolean> {
     return (await cached(kind)).autoSend;
 }
 
+/** Can staff send this kind by hand now, and if not, why. */
+export async function waSendState(kind: WaTemplateKind): Promise<WaSendState> {
+    return (await cached(kind)).state;
+}
+
 /** The saved draft wording for this kind (whether approved yet or not). */
 export async function getWaTemplateDraft(kind: WaTemplateKind): Promise<WaTemplateDraft> {
     return (await getOne(kind)).draft;
@@ -220,8 +226,7 @@ export async function saveWaTemplate(
     const cur = await getOne(kind, waba);
     if (isCustomKind(kind) && cur.name == null) throw new WaTemplateError("This template has been deleted.");
     const d = input.draft;
-    // Only a custom template may be MARKETING; a built-in is a bill / reminder.
-    const category: WaTemplateCategory = isCustomKind(kind) ? (input.category ?? cur.category) : "UTILITY";
+    const category: WaTemplateCategory = isCustomKind(kind) ? (input.category ?? cur.category) : builtInCategory(kind);
     const changed = d.body !== cur.draft.body || d.viewButton !== cur.draft.viewButton || d.appButton !== cur.draft.appButton || category !== cur.category;
     // The approval that comes back is for the copy Meta holds — an edit now
     // would be recorded as approved without Meta ever seeing it. One wording for

@@ -14,13 +14,17 @@
 //
 // Backdrop click or Esc closes it.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import { X, Sparkles, PackagePlus, Flame, History, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatInr } from "@/shared/lib/format";
 import type { CouponHit, OnTopHit, PosOffer, ProductOption } from "@/modules/pos/lib/posDraftTypes";
 import { PosOfferCard } from "@/modules/pos/components/PosOffersPanel";
+import { SendCouponDialog } from "@/modules/coupons/components/SendCouponDialog";
+import { hasPermissionWithScope } from "@/shared/lib/auth/permissionScope";
+import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { formatDate } from "@/shared/lib/format/formatDate";
 
 export function PosUpsellDrawer({
@@ -35,6 +39,7 @@ export function PosUpsellDrawer({
     applyOfferById,
     crossSell,
     addToCart,
+    accountId,
 }: {
     open: boolean;
     onClose: () => void;
@@ -52,16 +57,23 @@ export function PosUpsellDrawer({
     applyOfferById: (couponId: number) => void;
     crossSell: ProductOption[];
     addToCart: (p: ProductOption) => void;
+    /// The bill's customer — null for a walk-in, who cannot be sent a coupon.
+    accountId: number | null;
 }) {
-    // Esc closes the drawer.
+    const [sendFor, setSendFor] = useState<PosOffer | null>(null);
+    const { data: session } = useSession();
+    const maySend = accountId != null
+        && hasPermissionWithScope((session?.user as { permissions?: string[] } | undefined)?.permissions ?? [], PERMISSIONS.COUPONS_SEND);
+
+    // Esc closes the drawer — but first the send dialog on top of it.
     useEffect(() => {
-        if (!open) return;
+        if (!open || sendFor) return;
         const handler = (e: KeyboardEvent) => {
             if (e.key === "Escape") { e.preventDefault(); onClose(); }
         };
         window.addEventListener("keydown", handler);
         return () => window.removeEventListener("keydown", handler);
-    }, [open, onClose]);
+    }, [open, onClose, sendFor]);
 
     const readyCount = offers?.filter((o) => o.status === "ready").length ?? 0;
 
@@ -107,7 +119,7 @@ export function PosUpsellDrawer({
                         ) : (
                             <div className="space-y-1.5">
                                 {offers.map((o) => (
-                                    <PosOfferCard key={o.couponId} o={o} applied={appliedCoupon} auto={autoCoupon} appliedFree={appliedFree} autoFree={autoFree} onApply={applyOffer} onApplyId={applyOfferById} />
+                                    <PosOfferCard key={o.couponId} o={o} applied={appliedCoupon} auto={autoCoupon} appliedFree={appliedFree} autoFree={autoFree} onApply={applyOffer} onApplyId={applyOfferById} onSend={maySend ? setSendFor : undefined} />
                                 ))}
                             </div>
                         )}
@@ -229,6 +241,9 @@ export function PosUpsellDrawer({
                     </section>
                 </div>
             </aside>
+            {sendFor && accountId != null && (
+                <SendCouponDialog coupon={{ id: sendFor.couponId, name: sendFor.name || sendFor.benefit }} accountId={accountId} onClose={() => setSendFor(null)} />
+            )}
         </>
     );
 }

@@ -13,7 +13,13 @@ export async function GET() {
     try {
         const coupons = await prisma.coupon.findMany({
             orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
-            include: { rules: true, _count: { select: { redemptions: true } } },
+            include: {
+                rules: true,
+                freeProduct: { select: { name: true } },
+                buyProduct: { select: { name: true } },
+                // A reversed use frees its slot — same count the POS checks.
+                _count: { select: { redemptions: { where: { reversedAt: null } } } },
+            },
         });
         return NextResponse.json(coupons);
     } catch (e) {

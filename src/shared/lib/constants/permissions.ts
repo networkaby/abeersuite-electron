@@ -104,6 +104,8 @@ export const PERMISSIONS = {
     COUPONS_CREATE: "coupons:create",
     COUPONS_EDIT: "coupons:edit",
     COUPONS_DELETE: "coupons:delete",
+    // Send one coupon to a customer on WhatsApp (office + POS) — a paid message.
+    COUPONS_SEND: "coupons:send",
     GIFT_CARDS_CREATE: "gift-cards:create",
     GIFT_CARDS_EDIT: "gift-cards:edit",
     GIFT_CARDS_DELETE: "gift-cards:delete",

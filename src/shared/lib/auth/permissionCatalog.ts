@@ -193,6 +193,7 @@ export const PERMISSION_CATALOG: PermissionSeed[] = [
     { id: "coupons:create", label: "Create coupons", module: "coupons", description: "Create discount coupons." },
     { id: "coupons:edit", label: "Edit coupons", module: "coupons", description: "Edit coupons, incl. the discount value (name, dates, conditions, limits, % / flat amount)." },
     { id: "coupons:delete", label: "Delete coupons", module: "coupons", description: "Delete or disable coupons." },
+    { id: "coupons:send", label: "Send coupon on WhatsApp", module: "coupons", description: "Send a coupon to a customer from the shop's WhatsApp number — Coupons page and POS offers. A paid marketing message unless the customer wrote in the last 24 hours." },
     { id: "gift-cards:create", label: "Create gift cards", module: "coupons", description: "Create gift cards." },
     { id: "gift-cards:edit", label: "Edit gift cards", module: "coupons", description: "Edit gift cards, incl. issuing (loading balance) and writing off unused balance." },
     { id: "gift-cards:delete", label: "Delete gift cards", module: "coupons", description: "Delete gift cards." },

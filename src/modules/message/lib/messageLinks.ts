@@ -1,4 +1,5 @@
 import { prisma } from "@/shared/lib/prisma/prismaClient";
+import { VOUCHER_KINDS } from "@/shared/lib/whatsapp/billTemplates";
 import { receiptHref, voucherSourceForType } from "@/modules/accountancy/lib/voucherUrls";
 
 // Office links for what a customer message is about — staff open these from
@@ -36,7 +37,7 @@ export async function officeLinksFor(rows: { billKind: string | null; billRefId:
         if (!r.billKind || r.billRefId == null) continue;
         if (isTicketBillKind(r.billKind)) ticketIds.add(r.billRefId);
         else if (isDueKind(r.billKind)) links.set(`bill:${r.billKind}:${r.billRefId}`, `/office/accountancy/account/${r.billRefId}`);
-        else if (r.billKind !== "PAY_REQUEST") uvIds.add(r.billRefId);
+        else if (VOUCHER_KINDS.has(r.billKind)) uvIds.add(r.billRefId);
     }
     const [tickets, uvs] = await Promise.all([
         ticketIds.size ? prisma.ticket.findMany({ where: { id: { in: [...ticketIds] } }, select: TICKET_FLAVOUR }) : [],
@@ -58,7 +59,9 @@ export async function officeLinksFor(rows: { billKind: string | null; billRefId:
     }
     for (const r of rows) {
         if (!r.billKind || r.billRefId == null) continue;
-        const href = isTicketBillKind(r.billKind) ? ticketHref.get(r.billRefId) : uvHref.get(r.billRefId);
+        const href = isTicketBillKind(r.billKind) ? ticketHref.get(r.billRefId)
+            // A campaign / coupon id is not a voucher id — no link rather than a stranger's bill.
+            : VOUCHER_KINDS.has(r.billKind) ? uvHref.get(r.billRefId) : undefined;
         if (href) links.set(`bill:${r.billKind}:${r.billRefId}`, href);
     }
     return links;

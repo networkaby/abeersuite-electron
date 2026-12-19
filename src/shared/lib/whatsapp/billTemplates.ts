@@ -31,6 +31,8 @@ export const WA_TEMPLATE_KINDS = [
     "HELP_CREATED",
     "TICKET_AUTO_REPLY",
     "PAY_REQUEST",
+    "COUPON",
+    "COUPON_OFFERS",
 ] as const;
 export type WaTemplateKind = (typeof WA_TEMPLATE_KINDS)[number];
 
@@ -84,6 +86,8 @@ export const WA_TEMPLATE_LABEL: Record<WaTemplateKind, string> = {
     HELP_CREATED: "Help desk support ticket",
     TICKET_AUTO_REPLY: "Active ticket auto-reply menu",
     PAY_REQUEST: "UPI payment request",
+    COUPON: "Coupon",
+    COUPON_OFFERS: "Offer auto-reply (coupons)",
 };
 
 /** When each kind goes out by itself (Auto send on) — shown on its card. Any of
@@ -103,12 +107,25 @@ export const WA_TEMPLATE_WHEN: Record<WaTemplateKind, string> = {
     HELP_CREATED: "A new help desk support ticket is created from customer chat or Help module.",
     TICKET_AUTO_REPLY: "A customer with open tickets or deals sends an incoming WhatsApp message.",
     PAY_REQUEST: "WhatsApp button on the POS Share UPI QR dialog. Pay now opens the customer's UPI app with the amount filled in.",
+    COUPON: "Share → Send on WhatsApp on Coupons, or the WhatsApp button on a POS offer. A marketing message — paid, unless the customer wrote to us in the last 24 hours.",
+    COUPON_OFFERS: "A customer writes discount, offer, coupon, promo or deal on WhatsApp. This line goes first, then every coupon they can use and how to use it. Once in 24 hours per customer.",
 };
+
+/** Kinds that only answer inside the 24-hour window: plain text, so no Meta
+ *  approval, no buttons — just the wording and the Auto send switch. */
+export function isAutoReplyKind(kind: WaAnyKind): boolean {
+    return kind === "TICKET_AUTO_REPLY" || kind === "COUPON_OFFERS";
+}
+
+/** A built-in kind's Meta category is fixed: a coupon is an offer, the rest are service messages. */
+export function builtInCategory(kind: WaAnyKind): WaTemplateCategory {
+    return kind === "COUPON" ? "MARKETING" : "UTILITY";
+}
 
 /** Auto send starts on for every kind except Estimate — staff often make rough
  *  quotes, so an estimate goes only when someone presses Send. */
 export function autoSendDefault(kind: WaAnyKind): boolean {
-    return kind !== "ESTIMATE" && kind !== "PAY_REQUEST" && !isCustomKind(kind);
+    return kind !== "ESTIMATE" && kind !== "PAY_REQUEST" && kind !== "COUPON" && !isCustomKind(kind);
 }
 
 /** UniversalVoucher type → the template that announces it. A PAYMENT is a
@@ -179,9 +196,16 @@ export const WA_FIELDS = [
     { key: "shop", label: "Shop name", sample: COMPANY_DETAILS.brandName },
     { key: "link", label: "Document link", sample: `${COMPANY_DETAILS.sites.shop}/portal/b/1042` },
     { key: "app", label: "App install link", sample: `${COMPANY_DETAILS.sites.shop}${SHOP_APP_INSTALL}` },
+    { key: "offer", label: "Offer", sample: "10% off up to ₹500" },
+    { key: "code", label: "Coupon code", sample: "SAVE10" },
+    { key: "minBill", label: "Minimum bill", sample: "₹2,000" },
+    { key: "validTill", label: "Valid till", sample: "31 Dec 2026" },
+    { key: "useAt", label: "Where to use", sample: "our shop counter, website or app" },
 ] as const;
 export type WaFieldKey = (typeof WA_FIELDS)[number]["key"];
-export type WaFieldValues = Record<WaFieldKey, string>;
+/** Only a coupon fills these; every other message leaves them out. */
+type CouponFieldKey = "offer" | "code" | "minBill" | "validTill" | "useAt";
+export type WaFieldValues = Record<Exclude<WaFieldKey, CouponFieldKey>, string> & Partial<Record<CouponFieldKey, string>>;
 
 const VOUCHER_ONLY = new Set<string>(["amount", "prevBalance", "balance"]);
 /** A due reminder: {amount} is the balance due, {date} the oldest unpaid bill's date. */
@@ -191,6 +215,8 @@ const HELP_FIELDS = new Set<string>(["customer", "subject", "billNo", "shop", "l
 const AUTO_REPLY_FIELDS = new Set<string>(["customer", "shop"]);
 /** A UPI payment request: {billNo} is the bill / note the cashier typed, may be blank. */
 const PAY_FIELDS = new Set<string>(["customer", "amount", "billNo", "shop"]);
+const COUPON_ONLY = new Set<string>(["offer", "code", "minBill", "validTill", "useAt"]);
+const COUPON_FIELDS = new Set<string>(["customer", "shop", "app", ...COUPON_ONLY]);
 /** A custom template has no document behind it — only what every customer has. */
 const CUSTOM_FIELDS = new Set<string>(["customer", "shop", "app"]);
 
@@ -200,9 +226,10 @@ export function fieldsFor(kind: WaAnyKind): readonly (typeof WA_FIELDS)[number][
     if (isDueKind(kind)) return WA_FIELDS.filter((f) => DUE_FIELDS.has(f.key));
     if (kind === "DEAL_CREATED") return WA_FIELDS.filter((f) => DEAL_FIELDS.has(f.key));
     if (kind === "HELP_CREATED") return WA_FIELDS.filter((f) => HELP_FIELDS.has(f.key));
-    if (kind === "TICKET_AUTO_REPLY") return WA_FIELDS.filter((f) => AUTO_REPLY_FIELDS.has(f.key));
+    if (kind === "COUPON") return WA_FIELDS.filter((f) => COUPON_FIELDS.has(f.key));
+    if (isAutoReplyKind(kind)) return WA_FIELDS.filter((f) => AUTO_REPLY_FIELDS.has(f.key));
     if (kind === "PAY_REQUEST") return WA_FIELDS.filter((f) => PAY_FIELDS.has(f.key));
-    return WA_FIELDS.filter((f) => (isRepairKind(kind) ? !VOUCHER_ONLY.has(f.key) && f.key !== "subject" : f.key !== "device" && f.key !== "subject"));
+    return WA_FIELDS.filter((f) => !COUPON_ONLY.has(f.key) && (isRepairKind(kind) ? !VOUCHER_ONLY.has(f.key) && f.key !== "subject" : f.key !== "device" && f.key !== "subject"));
 }
 
 const FIELD_KEYS = new Set<string>(WA_FIELDS.map((f) => f.key));
@@ -378,6 +405,20 @@ export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, WaTemplateDraft> = {
         viewButton: "Pay now",
         appButton: null,
     },
+    COUPON: {
+        body:
+            "Dear {customer}, here is a coupon for you from {shop}.\n\n" +
+            "Offer: {offer}\nCoupon code: {code}\nMinimum bill: {minBill}\nValid till: {validTill}\n\n" +
+            "Use it at {useAt}. Show this message at the counter, or enter the code at checkout." +
+            HELP_LINE,
+        viewButton: null,
+        appButton: "Open in app",
+    },
+    COUPON_OFFERS: {
+        body: "Hi {customer} 👋 Here are the offers for you at {shop}:",
+        viewButton: null,
+        appButton: null,
+    },
 };
 
 /** Starting wording of a new custom template. No View button — there is no document to open. */
@@ -435,6 +476,8 @@ const SAMPLE_DOC_NO: Record<WaTemplateKind, string> = {
     HELP_CREATED: "#1042",
     TICKET_AUTO_REPLY: "",
     PAY_REQUEST: "",
+    COUPON: "",
+    COUPON_OFFERS: "",
 };
 
 export function sampleValuesFor(kind: WaAnyKind): WaFieldValues {
@@ -461,7 +504,7 @@ export function checkBody(draft: WaTemplateDraft, kind?: WaAnyKind): string[] {
         for (const k of bodyFieldOrder(body)) {
             if (!allowed.has(k)) errs.push(`{${k}} has no value in this template — remove it.`);
         }
-        if (isCustomKind(kind) && draft.viewButton?.trim()) errs.push("A custom template has no document to open — remove the View button.");
+        if ((isCustomKind(kind) || kind === "COUPON") && draft.viewButton?.trim()) errs.push("This template has no document to open — remove the View button.");
     }
     if (/^\{\w+\}/.test(body)) errs.push("The message cannot start with a field — put a word before it.");
     if (/\{\w+\}[.!\s]*$/.test(body)) errs.push("The message cannot end with a field — put a word after it.");
