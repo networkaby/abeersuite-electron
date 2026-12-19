@@ -124,8 +124,15 @@ with Python Pillow. Rules:
 
 - Real product photos only (the product's `link` page, or what the owner gives) —
   never an AI picture shown as our product or our work.
-- One message, big and readable at phone size: 3–7 words of headline, the shop
-  name, one action. Keep text away from the edges (5 % margin).
+- One message, big and readable at phone size: 2–7 words of headline and one
+  short line. **No shop name or logo** — the customer is already in our shop
+  (owner, 2026-12-20) — unless the ad copy itself needs it. Name the **maker**
+  instead (Canon · Epson, CP PLUS), small, above the headline.
+- Flipkart's look: one full light background, big product photos on it, no split
+  blue panel, no drawn button (the whole ad is the link).
+- Keep the top-left corner free: the "Sponsored" chip sits there. The shop crops
+  Grid wide and Grid tile at the sides to fit the row, so keep text and products
+  15 % in from the left and right there; 5 % is enough on the other sizes.
 - Thin sizes (billboard, mobile banner): one line of text beside the picture.
 - A price or offer only from the owner, word for word. Missing → ask.
 - Look at your picture before sending it.
