@@ -23,3 +23,5 @@ State on 2026-12-11:
 **How to apply:** open steps, in order — (1) DONE — inventory matched 2026-12-13; (2) Verify inventory if Google asks; (3) DONE 2026-12-13 — **archive** (not delete) the 34 "Added in Merchant Center" items — list any not in the feed to the owner first. Account settings and archiving need the owner's go-ahead each time.
 
 2026-12-20 check: 229 feed products, all approved for online Free listings. Free **local** listings: 0 approved, 229 under review since ~13 Dec, 34 not approved (same count as the archived items). Setup page (Add-ons → Your add-ons → Free local listings → India): Add inventory = "Data validation in progress", **Verify inventory = Not started** — needs a contact name + email, Save, confirm the email, then "Request inventory verification". Owner's go-ahead needed; "Needs attention" shows empty and does not reveal this.
+
+2026-12-20, later: verification contact saved and email confirmed; Verify inventory now = **Under review** (requested). Wait for Google; next check: local listings count moving from "under review" to "approved".
