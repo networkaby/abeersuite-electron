@@ -1,7 +1,7 @@
 // Unit tests: POS screen bill maths (billMath.ts). Run with `pnpm test:unit`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lineFloorExcl, lineHeadroom, loyaltyRedemption } from "./billMath";
+import { lineFloorExcl, lineHeadroom, loyaltyRedemption, shareBillDiscount } from "./billMath";
 import type { CartLine, Snapshot } from "@/modules/pos/lib/posDraftTypes";
 
 const line = (o: Partial<CartLine>): CartLine =>
@@ -81,4 +81,42 @@ test("headroom: no floor anywhere -> no hint", () => {
     const r = lineHeadroom([line({})], [0], 0);
     assert.equal(r.totalGapRupees, null);
     assert.equal(r.lineGapRupees.size, 0);
+});
+
+const inclTotal = (cart: CartLine[], rates: number[]) =>
+    cart.reduce((s, l, i) => s + l.qty * rates[i] * (1 + l.taxRate / 100), 0);
+
+test("bill discount: comes off the bill exactly, shared by room, GST mixed", () => {
+    const cart = [
+        line({ qty: 2, unitPrice: 100, taxRate: 18, salePaise: 10000 }), // room 36
+        line({ productId: 2, qty: 1, unitPrice: 100, taxRate: 5, salePaise: 9300 }), // room 12
+        line({ productId: 3, unitPrice: 500 }), // no lowest price
+        line({ productId: -1, kind: "service", unitPrice: 200, taxRate: 18 }),
+    ];
+    const r = shareBillDiscount(cart, [0, 0, 0, 0], 0, 24);
+    assert.equal(r.max, 48);
+    assert.equal(r.applied, 24);
+    const before = inclTotal(cart, cart.map((l) => l.unitPrice));
+    assert.ok(Math.abs(before - inclTotal(cart, r.unitPrices!) - 24) < 1e-6);
+    assert.equal(r.unitPrices![2], 500);
+    assert.equal(r.unitPrices![3], 200);
+});
+
+test("bill discount: stops at the gap, no line below its lowest price", () => {
+    const cart = [line({ qty: 3, unitPrice: 120, salePaise: 10000 }), line({ productId: 2, unitPrice: 50, salePaise: 5000 })];
+    const r = shareBillDiscount(cart, [6, 0], 0, 1000);
+    assert.equal(r.applied, 54); // 60 room − 6 level discount
+    assert.ok(r.unitPrices![0] * 3 - 6 >= 300 - 1e-6);
+    assert.equal(r.unitPrices![1], 50);
+});
+
+test("bill discount: points and coupon are kept, the discount shrinks", () => {
+    const r = shareBillDiscount([line({ unitPrice: 120, salePaise: 10000 })], [0], 15, 20);
+    assert.equal(r.applied, 4.99);
+});
+
+test("bill discount: nothing typed, no room, or no lowest price -> prices untouched", () => {
+    assert.equal(shareBillDiscount([line({ unitPrice: 120, salePaise: 10000 })], [0], 0, 0).unitPrices, null);
+    assert.deepEqual(shareBillDiscount([line({ salePaise: 10000 })], [0], 0, 5), { max: 0, applied: 0, unitPrices: null });
+    assert.deepEqual(shareBillDiscount([line({})], [0], 0, 5), { max: null, applied: 0, unitPrices: null });
 });

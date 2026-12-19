@@ -623,10 +623,10 @@ export function PosScreenShell({
                             {/* Totals + checkout — shared PosBillSummary. Checkout button is
                             injected per mode via checkoutSlot. */}
                             <PosBillSummary
-                                subtotal={b.subtotal}
+                                subtotal={b.subtotal + b.billDiscount}
                                 tax={b.tax}
                                 total={b.total}
-                                totalDiscount={b.totalDiscount}
+                                totalDiscount={b.shownDiscount}
                                 totalGapRupees={b.totalGapRupees}
                                 discountPct={b.discountPct}
                                 synthDiscountPct={b.synthDiscountPct}
@@ -669,6 +669,10 @@ export function PosScreenShell({
                                 editBill={b.editBill}
                                 shippingAmtStr={b.shippingAmtStr}
                                 setShippingAmtStr={b.setShippingAmtStr}
+                                billDiscount={b.billDiscountOn ? {
+                                    applied: b.billDiscount, max: b.billDiscountMax,
+                                    str: b.billDiscountStr, setStr: b.setBillDiscountStr,
+                                } : null}
                                 roundOff={b.roundOff}
                                 autoRoundOff={b.autoRoundOff}
                                 roundOffStr={b.roundOffStr}

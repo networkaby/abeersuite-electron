@@ -46,7 +46,7 @@ import { focusWhenReady } from "@/shared/lib/ui/focusWhenReady";
 import { parseAmt, type EditBill } from "@/modules/pos/hooks/posBilling/types";
 import { usePosShift } from "@/modules/pos/hooks/posBilling/usePosShift";
 import { usePosCatalogue } from "@/modules/pos/hooks/posBilling/usePosCatalogue";
-import { lineFloorExcl, lineHeadroom, loyaltyRedemption } from "@/modules/pos/hooks/posBilling/billMath";
+import { lineFloorExcl, lineHeadroom, loyaltyRedemption, shareBillDiscount } from "@/modules/pos/hooks/posBilling/billMath";
 import { formatWarrantyDays } from "@/shared/lib/warranty/warrantyTerms";
 
 /** How many rows the product dropdown shows — kept constant so the list does
@@ -61,6 +61,63 @@ let kitGroupSeq = 0;
 function nextKitGroupId(): string {
     kitGroupSeq += 1;
     return `kit_${Date.now().toString(36)}_${kitGroupSeq}`;
+}
+
+/** Each kit in the cart checked against its bundle rule, and the discount it
+ *  earns per line. Broken kits fall back to ordinary lines (₹0). */
+function evaluateKits(cart: CartLine[], bundleSnapshots: Record<string, VoucherBundleSnapshotDoc["kits"][number]>) {
+    const status = new Map<string, { bundleName: string; isValid: boolean; reason: string | null; allowedDiscountIncl: number; keptPercent: number }>();
+    const perIndex = cart.map(() => 0);
+    const byLine = new Map<CartLine, number>();
+    const indicesByKit = new Map<string, number[]>();
+
+    cart.forEach((l, i) => {
+        if (l.kind === "service" || !l.kitGroupId) return;
+        const arr = indicesByKit.get(l.kitGroupId);
+        if (arr) arr.push(i);
+        else indicesByKit.set(l.kitGroupId, [i]);
+    });
+
+    const validKits: VoucherBundleSnapshotDoc["kits"] = [];
+    for (const [kg, idxs] of indicesByKit) {
+        const snap = bundleSnapshots[kg];
+        if (!snap) continue;
+        const evalRes = evaluateBundleRuleForLines(
+            snap,
+            idxs.map((i) => ({
+                productId: cart[i].productId,
+                qty: cart[i].qty,
+                unitPriceIncl: round2(cart[i].unitPrice * (1 + (cart[i].taxRate ?? 0) / 100)),
+                taxRate: cart[i].taxRate,
+            })),
+        );
+        status.set(kg, {
+            bundleName: snap.bundleName,
+            isValid: evalRes.isValid,
+            reason: evalRes.reason,
+            allowedDiscountIncl: evalRes.allowedDiscountIncl,
+            keptPercent: evalRes.keptPercent,
+        });
+        if (evalRes.isValid) {
+            validKits.push(snap);
+            idxs.forEach((cartIdx, pos) => {
+                const discExcl = round2(evalRes.perLine[pos]?.discountExcl ?? 0);
+                perIndex[cartIdx] = discExcl;
+                byLine.set(cart[cartIdx], discExcl);
+            });
+        }
+    }
+
+    const totalBundleIncl = round2(
+        Array.from(status.values()).reduce((s, k) => s + (k.isValid ? k.allowedDiscountIncl : 0), 0),
+    );
+    return {
+        kitRuleStatus: status,
+        lineBundleDiscExcl: perIndex,
+        lineBundleDiscMap: byLine,
+        bundleDiscountTotalIncl: totalBundleIncl,
+        bundleSnapshotDocForSubmit: validKits.length > 0 ? ({ version: 1, kits: validKits } satisfies VoucherBundleSnapshotDoc) : null,
+    };
 }
 
 // Moved to posBilling/types.ts; re-exported so the screens' imports stay as they were.
@@ -87,6 +144,10 @@ export function usePosBilling(opts: {
      *  UPI payments in parts (paymentMdr.ts). A NEW POS sale only — /api/pos/sale
      *  works the same out server-side; orders, estimates and edits leave it off. */
     paymentMdr?: boolean;
+    /** Offer the Discount ₹ box: one amount off the whole bill, taken out of the
+     *  product prices down to their lowest price. New bills only — a saved
+     *  bill's lines carry no lowest price. */
+    billDiscount?: boolean;
     /** Re-saving a posted POS sale on its SALE DAY's terms: that day's level %
      *  and loyalty rate, its own coupon and charge rows, its gift card; the
      *  payment re-taken on the counter it was rung on. null/absent = a fresh bill. */
@@ -138,6 +199,8 @@ export function usePosBilling(opts: {
     const [adjustmentsOpen, setAdjustmentsOpen] = useState(false);
     const shippingAmtStr = usePosDraftStore((s) => s.shippingAmtStr);
     const setShippingAmtStr = usePosDraftStore((s) => s.setShippingAmtStr);
+    const billDiscountStr = usePosDraftStore((s) => s.billDiscountStr);
+    const setBillDiscountStr = usePosDraftStore((s) => s.setBillDiscountStr);
     // Loyalty points the cashier is redeeming on this bill (whole-number string).
     const [redeemPointsStr, setRedeemPointsStr] = useState("");
     const [redeemOn, setRedeemOn] = useState(false); // tick to apply loyalty redemption
@@ -405,108 +468,12 @@ export function usePosBilling(opts: {
     // Checks each exploded kit against its mandatory/minQty & minKeepPercent
     // threshold whenever cart lines change. Valid kits keep proportional bundle
     // discount; broken kits fall back cleanly to ordinary lines (₹0 discount).
-    const {
-        kitRuleStatus,
-        lineBundleDiscExcl,
-        lineBundleDiscMap,
-        bundleDiscountTotalIncl,
-        bundleSnapshotDocForSubmit,
-    } = useMemo(() => {
-        const status = new Map<string, { bundleName: string; isValid: boolean; reason: string | null; allowedDiscountIncl: number; keptPercent: number }>();
-        const perIndex = cart.map(() => 0);
-        const byLine = new Map<CartLine, number>();
-        const indicesByKit = new Map<string, number[]>();
+    const cartKits = useMemo(() => evaluateKits(cart, bundleSnapshots), [cart, bundleSnapshots]);
+    const { kitRuleStatus, lineBundleDiscExcl, lineBundleDiscMap, bundleDiscountTotalIncl, bundleSnapshotDocForSubmit } = cartKits;
 
-        cart.forEach((l, i) => {
-            if (l.kind === "service" || !l.kitGroupId) return;
-            const arr = indicesByKit.get(l.kitGroupId);
-            if (arr) arr.push(i);
-            else indicesByKit.set(l.kitGroupId, [i]);
-        });
-
-        const validKits: VoucherBundleSnapshotDoc["kits"] = [];
-        for (const [kg, idxs] of indicesByKit) {
-            const snap = bundleSnapshots[kg];
-            if (!snap) continue;
-            const evalRes = evaluateBundleRuleForLines(
-                snap,
-                idxs.map((i) => ({
-                    productId: cart[i].productId,
-                    qty: cart[i].qty,
-                    unitPriceIncl: round2(cart[i].unitPrice * (1 + (cart[i].taxRate ?? 0) / 100)),
-                    taxRate: cart[i].taxRate,
-                })),
-            );
-            status.set(kg, {
-                bundleName: snap.bundleName,
-                isValid: evalRes.isValid,
-                reason: evalRes.reason,
-                allowedDiscountIncl: evalRes.allowedDiscountIncl,
-                keptPercent: evalRes.keptPercent,
-            });
-            if (evalRes.isValid) {
-                validKits.push(snap);
-                idxs.forEach((cartIdx, pos) => {
-                    const discExcl = round2(evalRes.perLine[pos]?.discountExcl ?? 0);
-                    perIndex[cartIdx] = discExcl;
-                    byLine.set(cart[cartIdx], discExcl);
-                });
-            }
-        }
-
-        const totalBundleIncl = round2(
-            Array.from(status.values()).reduce((s, k) => s + (k.isValid ? k.allowedDiscountIncl : 0), 0),
-        );
-        return {
-            kitRuleStatus: status,
-            lineBundleDiscExcl: perIndex,
-            lineBundleDiscMap: byLine,
-            bundleDiscountTotalIncl: totalBundleIncl,
-            bundleSnapshotDocForSubmit: validKits.length > 0 ? ({ version: 1, kits: validKits } satisfies VoucherBundleSnapshotDoc) : null,
-        };
-    }, [cart, bundleSnapshots]);
-
-    // Per-line tax via the same calcLineTotals helper office SALE uses, so
-    // POS and SALE always compute identical GST (net of any active bundle discount).
-    const lineRows = cart.map((l, i) => {
-        const bDisc = lineBundleDiscExcl[i] ?? 0;
-        const { taxAmount, amount } = calcLineTotals({
-            quantity: l.qty,
-            rate: l.unitPrice,
-            discountPct: 0,
-            discountAmt: bDisc,
-            taxRate: l.taxRate,
-        });
-        return { amount, taxAmount, gross: round2(l.qty * l.unitPrice - bDisc) };
-    });
-    const subtotal = lineRows.reduce((s, l) => s + l.gross, 0);   // pre-tax goods value (net of bundle)
-    const tax = lineRows.reduce((s, l) => s + l.taxAmount, 0);
     const shippingAmt = Math.max(0, parseAmt(shippingAmtStr));
-    // Shipping GST hint (display only — the server recomputes and owns it).
-    // The typed shipping amount is tax-INCLUSIVE, so the total never moves;
-    // this only surfaces the embedded GST: rate = dominant >50% goods rate,
-    // else max rate; a service-only bill falls back to its service rates.
-    // Weights are pre-tax qty × unitPrice − bundleDisc — identical to the server's.
-    const goodsRateLines = cart.filter((l) => l.kind !== "service");
-    const shippingRateBase = (goodsRateLines.length > 0 ? goodsRateLines : cart)
-        .map((l) => {
-            const bDisc = lineBundleDiscMap.get(l) ?? 0;
-            return { value: Math.max(0, l.qty * l.unitPrice - bDisc), taxRate: l.taxRate };
-        });
-    const shippingGstRate = shippingAmt > 0 ? resolveShippingGstRate(shippingRateBase) : 0;
-    const shippingTaxAmt = (shippingAmt * shippingGstRate) / (100 + shippingGstRate);
     // An edit carries the sale's own charge rows (services, manual charges), not the box.
     const manualChargesNet = eb ? eb.chargesNet : charges.reduce((s, c) => s + parseAmt(c.amount), 0);
-
-    const currentSaleValue = subtotal + tax + shippingAmt + manualChargesNet;
-    const tier = resolveTierTitles({
-        periods: snapshot?.tierPeriods ?? [],
-        currentSaleValue,
-        isNewCustomer: (snapshot?.turnover.invoiceCount ?? 0) === 0,
-        capPct: snapshot?.tierCapPct ?? null,
-    });
-    const discountPct = eb ? eb.promo.tierDiscountPct : tier.discountPct;
-
     const lineCostExcl = (l: CartLine): number | null => {
         const paise = l.costPaise ?? productById.get(l.productId)?.costPaise ?? null;
         return paise == null ? null : paise / 100;
@@ -524,65 +491,115 @@ export function usePosBilling(opts: {
         const qty = saved.reduce((sum, o) => sum + o.qty, 0);
         editUnitDisc.set(id, qty > 0 ? saved.reduce((sum, o) => sum + o.discountAmt, 0) / qty : 0);
     }
-    const sameAsSaved = (l: CartLine, i: number) => {
-        const o = eb?.lines[i];
-        return !!o && o.productId === l.productId && o.qty === l.qty && o.unitPrice === l.unitPrice;
-    };
-    const editLinesUnchanged = !!eb && cart.length === eb.lines.length && cart.every(sameAsSaved);
-    // Safety wall (priceFloor.ts): a new bill's line starts at barcode and no
-    // discount takes it below its sale price. An edit keeps its sale day's rules
-    // (the edit route has no wall), so it carries no floor here either.
-    const wallExcl = (l: CartLine): number | null => {
-        if (eb) return null;
-        const baseFloor = lineFloorExcl(l);
-        if (baseFloor == null) return null;
-        const bDisc = lineBundleDiscMap.get(l) ?? 0;
-        return bDisc > 0 && l.qty > 0 ? Math.max(0, baseFloor - bDisc / l.qty) : baseFloor;
-    };
-    const netUnitRate = (l: CartLine, i: number) => {
-        const bDisc = lineBundleDiscExcl[i] ?? 0;
-        return bDisc > 0 && l.qty > 0 ? Math.max(0, l.unitPrice - bDisc / l.qty) : l.unitPrice;
-    };
-    const lineTierDiscExcl = cart.map((l, i) => {
-        if (eb && sameAsSaved(l, i)) return eb.lines[i].discountAmt;
-        const perUnit = eb ? editUnitDisc.get(l.productId) : undefined;
-        const effRate = netUnitRate(l, i);
-        if (perUnit != null) return Math.min(round2(perUnit * l.qty), l.qty * effRate);
-        const c = lineCostExcl(l);
-        if (c == null || discountPct <= 0 || lineProtected(l)) return 0;
-        return capToFloorExcl(Math.min((discountPct / 100) * c * l.qty, l.qty * effRate), l.qty, effRate, wallExcl(l));
-    });
-    // Incl ₹ the goods may drop before a floored line hits its wall — mirrors
-    // /api/pos/sale (services and edits carry no floor). Infinity = no wall.
-    const goodsForWall = cart.filter((l) => l.kind !== "service");
-    const floorRoom = goodsForWall.some((l) => wallExcl(l) != null)
-        ? floorRoomIncl(goodsForWall.map((l) => {
-            const bDisc = lineBundleDiscMap.get(l) ?? 0;
-            const effRate = bDisc > 0 && l.qty > 0 ? Math.max(0, l.unitPrice - bDisc / l.qty) : l.unitPrice;
-            return { qty: l.qty, unitPrice: effRate, taxRate: l.taxRate, floorExcl: wallExcl(l) };
-        }))
-        : Infinity;
-    // Inclusive rupee effect shown on the bill = Σ (line net-after-bundle incl − line net-after-bundle-and-tier incl).
-    const discountAmount = cart.reduce((sum, l, i) => {
-        const bDisc = lineBundleDiscExcl[i] ?? 0;
-        const net = calcLineTotals({ quantity: l.qty, rate: l.unitPrice, discountPct: 0, discountAmt: round2(bDisc + lineTierDiscExcl[i]), taxRate: l.taxRate }).amount;
-        return sum + (lineRows[i].amount - net);
-    }, 0);
-    // Synthetic % for display — the discount as a share of the tag (incl. GST) the
-    // customer sees; the configured "% of cost" never leaves admin surfaces.
-    const grossIncl = subtotal + tax;
-    const synthDiscountPct = grossIncl > 0 ? round2((discountAmount / grossIncl) * 100) : 0;
 
-    // ── Loyalty redemption (mirrors the server) ───────────────────────────────
-    // Redemption rides a negative charge to the dedicated "Loyalty Points
-    // Redeemed" ledger, so it folds into chargesNet here exactly as the server
-    // folds it into calcVoucherTotals. We clamp to balance + bill caps client-
-    // side so we only ever send the route a value it will accept.
-    // An edit redeems at its sale day's rates (billMath.ts, mirrors the server).
-    const { rates, canRedeem, loyaltyBalance, redeemBlocked, maxRedeemablePts, redeemPts, redemptionRupees } = loyaltyRedemption({
-        eb, snapshot, cart, lineRows, shippingAmt, discountAmount, manualChargesNet, floorRoom,
-        editLinesUnchanged, redeemOn, redeemPointsStr, lineProtected,
-    });
+    // The bill's line maths for a cart: rows, level discount, wall, points. Run on
+    // the cart as typed and, when the Discount ₹ box is used, again on the cart
+    // with that discount worked into its prices.
+    const figuresFor = (cart: CartLine[], { lineBundleDiscExcl, lineBundleDiscMap }: ReturnType<typeof evaluateKits>) => {
+        // Per-line tax via the same calcLineTotals helper office SALE uses, so
+        // POS and SALE always compute identical GST (net of any active bundle discount).
+        const lineRows = cart.map((l, i) => {
+            const bDisc = lineBundleDiscExcl[i] ?? 0;
+            const { taxAmount, amount } = calcLineTotals({
+                quantity: l.qty,
+                rate: l.unitPrice,
+                discountPct: 0,
+                discountAmt: bDisc,
+                taxRate: l.taxRate,
+            });
+            return { amount, taxAmount, gross: round2(l.qty * l.unitPrice - bDisc) };
+        });
+        const subtotal = lineRows.reduce((s, l) => s + l.gross, 0);   // pre-tax goods value (net of bundle)
+        const tax = lineRows.reduce((s, l) => s + l.taxAmount, 0);
+        // Shipping GST hint (display only — the server recomputes and owns it).
+        // The typed shipping amount is tax-INCLUSIVE, so the total never moves;
+        // this only surfaces the embedded GST: rate = dominant >50% goods rate,
+        // else max rate; a service-only bill falls back to its service rates.
+        // Weights are pre-tax qty × unitPrice − bundleDisc — identical to the server's.
+        const goodsRateLines = cart.filter((l) => l.kind !== "service");
+        const shippingRateBase = (goodsRateLines.length > 0 ? goodsRateLines : cart)
+            .map((l) => {
+                const bDisc = lineBundleDiscMap.get(l) ?? 0;
+                return { value: Math.max(0, l.qty * l.unitPrice - bDisc), taxRate: l.taxRate };
+            });
+        const shippingGstRate = shippingAmt > 0 ? resolveShippingGstRate(shippingRateBase) : 0;
+        const shippingTaxAmt = (shippingAmt * shippingGstRate) / (100 + shippingGstRate);
+
+        const currentSaleValue = subtotal + tax + shippingAmt + manualChargesNet;
+        const tier = resolveTierTitles({
+            periods: snapshot?.tierPeriods ?? [],
+            currentSaleValue,
+            isNewCustomer: (snapshot?.turnover.invoiceCount ?? 0) === 0,
+            capPct: snapshot?.tierCapPct ?? null,
+        });
+        const discountPct = eb ? eb.promo.tierDiscountPct : tier.discountPct;
+
+        const sameAsSaved = (l: CartLine, i: number) => {
+            const o = eb?.lines[i];
+            return !!o && o.productId === l.productId && o.qty === l.qty && o.unitPrice === l.unitPrice;
+        };
+        const editLinesUnchanged = !!eb && cart.length === eb.lines.length && cart.every(sameAsSaved);
+        // Safety wall (priceFloor.ts): a new bill's line starts at barcode and no
+        // discount takes it below its sale price. An edit keeps its sale day's rules
+        // (the edit route has no wall), so it carries no floor here either.
+        const wallExcl = (l: CartLine): number | null => {
+            if (eb) return null;
+            const baseFloor = lineFloorExcl(l);
+            if (baseFloor == null) return null;
+            const bDisc = lineBundleDiscMap.get(l) ?? 0;
+            return bDisc > 0 && l.qty > 0 ? Math.max(0, baseFloor - bDisc / l.qty) : baseFloor;
+        };
+        const netUnitRate = (l: CartLine, i: number) => {
+            const bDisc = lineBundleDiscExcl[i] ?? 0;
+            return bDisc > 0 && l.qty > 0 ? Math.max(0, l.unitPrice - bDisc / l.qty) : l.unitPrice;
+        };
+        const lineTierDiscExcl = cart.map((l, i) => {
+            if (eb && sameAsSaved(l, i)) return eb.lines[i].discountAmt;
+            const perUnit = eb ? editUnitDisc.get(l.productId) : undefined;
+            const effRate = netUnitRate(l, i);
+            if (perUnit != null) return Math.min(round2(perUnit * l.qty), l.qty * effRate);
+            const c = lineCostExcl(l);
+            if (c == null || discountPct <= 0 || lineProtected(l)) return 0;
+            return capToFloorExcl(Math.min((discountPct / 100) * c * l.qty, l.qty * effRate), l.qty, effRate, wallExcl(l));
+        });
+        // Incl ₹ the goods may drop before a floored line hits its wall — mirrors
+        // /api/pos/sale (services and edits carry no floor). Infinity = no wall.
+        const goodsForWall = cart.filter((l) => l.kind !== "service");
+        const floorRoom = goodsForWall.some((l) => wallExcl(l) != null)
+            ? floorRoomIncl(goodsForWall.map((l) => {
+                const bDisc = lineBundleDiscMap.get(l) ?? 0;
+                const effRate = bDisc > 0 && l.qty > 0 ? Math.max(0, l.unitPrice - bDisc / l.qty) : l.unitPrice;
+                return { qty: l.qty, unitPrice: effRate, taxRate: l.taxRate, floorExcl: wallExcl(l) };
+            }))
+            : Infinity;
+        // Inclusive rupee effect shown on the bill = Σ (line net-after-bundle incl − line net-after-bundle-and-tier incl).
+        const discountAmount = cart.reduce((sum, l, i) => {
+            const bDisc = lineBundleDiscExcl[i] ?? 0;
+            const net = calcLineTotals({ quantity: l.qty, rate: l.unitPrice, discountPct: 0, discountAmt: round2(bDisc + lineTierDiscExcl[i]), taxRate: l.taxRate }).amount;
+            return sum + (lineRows[i].amount - net);
+        }, 0);
+        // Synthetic % for display — the discount as a share of the tag (incl. GST) the
+        // customer sees; the configured "% of cost" never leaves admin surfaces.
+        const grossIncl = subtotal + tax;
+        const synthDiscountPct = grossIncl > 0 ? round2((discountAmount / grossIncl) * 100) : 0;
+
+        // ── Loyalty redemption (mirrors the server) ───────────────────────────────
+        // Redemption rides a negative charge to the dedicated "Loyalty Points
+        // Redeemed" ledger, so it folds into chargesNet here exactly as the server
+        // folds it into calcVoucherTotals. We clamp to balance + bill caps client-
+        // side so we only ever send the route a value it will accept.
+        // An edit redeems at its sale day's rates (billMath.ts, mirrors the server).
+        const { rates, canRedeem, loyaltyBalance, redeemBlocked, maxRedeemablePts, redeemPts, redemptionRupees } = loyaltyRedemption({
+            eb, snapshot, cart, lineRows, shippingAmt, discountAmount, manualChargesNet, floorRoom,
+            editLinesUnchanged, redeemOn, redeemPointsStr, lineProtected,
+        });
+        return {
+            lineRows, subtotal, tax, shippingTaxAmt, currentSaleValue, tier, discountPct,
+            editLinesUnchanged, wallExcl, lineTierDiscExcl, discountAmount, synthDiscountPct,
+            rates, canRedeem, loyaltyBalance, redeemBlocked, maxRedeemablePts, redeemPts, redemptionRupees,
+        };
+    };
+    const typed = figuresFor(cart, cartKits);
 
     // ── Coupon (server-validated) ──────────────────────────────────────────────
     // A non-stackable coupon DROPS the tier discount + BLOCKS loyalty redemption;
@@ -596,18 +613,55 @@ export function usePosBilling(opts: {
     const couponRupees = effectiveCoupon?.rupees ?? 0;
     const couponDroppedTier = !!effectiveCoupon?.droppedTier;
     const couponBlockedLoyalty = !!effectiveCoupon?.blockedLoyalty;
-    const effDiscountAmount = couponDroppedTier ? 0 : discountAmount;
-    const effRedemptionRupees = couponBlockedLoyalty ? 0 : redemptionRupees;
-    const effRedeemPts = couponBlockedLoyalty ? 0 : redeemPts;
-
-    // Combined customer-facing discount (tier + loyalty redemption + coupon).
-    const totalDiscount = effDiscountAmount + effRedemptionRupees + couponRupees;
 
     // Rule 2 — an independent PARTIAL (<100%) FREE_ITEM / BOGO on top: its ₹ is
     // an extra negative charge (never guard-clamped, never clears the money
     // coupon). The free-slot hit is either the grant (rule 1, ₹-less) or this.
     const effectiveFreeHit = eb ? null : appliedFree ?? autoFree;
     const onTopRupees = effectiveFreeHit?.onTop ? (effectiveFreeHit.rupees ?? 0) : 0;
+
+    // ── Bill discount (the Discount ₹ box) ─────────────────────────────────────
+    // Taken out of the product prices (billMath.ts shareBillDiscount), so GST, the
+    // server and every report see plain lower prices. It stops at the Gap left
+    // after the level discount, points and coupon. From here down the bill is
+    // `billCart`; `cart` stays what the cashier typed, for the rows on screen.
+    const { max: billDiscountMax, applied: billDiscount, unitPrices: discountedPrices } = shareBillDiscount(
+        cart,
+        typed.lineTierDiscExcl.map((v) => (couponDroppedTier ? 0 : v)),
+        (couponBlockedLoyalty ? 0 : typed.redemptionRupees) + couponRupees + onTopRupees,
+        opts.billDiscount ? parseAmt(billDiscountStr) : 0,
+    );
+    // Keyed on the prices themselves: the customer display redraws when this changes.
+    const discountedPricesSig = discountedPrices ? JSON.stringify(discountedPrices) : null;
+    const billCart = useMemo(() => {
+        if (discountedPricesSig == null) return cart;
+        const prices = JSON.parse(discountedPricesSig) as number[];
+        return cart.map((l, i) => ({ ...l, unitPrice: prices[i] }));
+    }, [cart, discountedPricesSig]);
+    const billKits = useMemo(
+        () => (billCart === cart ? cartKits : evaluateKits(billCart, bundleSnapshots)),
+        [billCart, cart, cartKits, bundleSnapshots],
+    );
+    const {
+        lineRows, subtotal, tax, shippingTaxAmt, currentSaleValue, tier, discountPct,
+        editLinesUnchanged, wallExcl, lineTierDiscExcl, discountAmount, synthDiscountPct,
+        rates, canRedeem, loyaltyBalance, redeemBlocked, redeemPts, redemptionRupees,
+    } = billCart === cart ? typed : figuresFor(billCart, billKits);
+    // The points box offers what the bill takes before the typed discount: points
+    // go first, the discount gives way.
+    const maxRedeemablePts = typed.maxRedeemablePts;
+
+    const effDiscountAmount = couponDroppedTier ? 0 : discountAmount;
+    const effRedemptionRupees = couponBlockedLoyalty ? 0 : redemptionRupees;
+    const effRedeemPts = couponBlockedLoyalty ? 0 : redeemPts;
+
+    // Combined customer-facing discount (tier + loyalty redemption + coupon).
+    // What an order locks and the customer display reads: those are the voucher's own
+    // discounts. `shownDiscount` below is the staff figure on screen.
+    const totalDiscount = effDiscountAmount + effRedemptionRupees + couponRupees;
+    // Everything off this bill: also the on-top free-item coupon and the Discount box.
+    const shownDiscount = totalDiscount + onTopRupees + billDiscount;
+
     // Loyalty redemption + coupon + on-top all ride chargesNet as negative
     // charges, exactly as the server folds them into calcVoucherTotals.
     const chargesNet = manualChargesNet - effRedemptionRupees - couponRupees - onTopRupees;
@@ -627,19 +681,26 @@ export function usePosBilling(opts: {
     // (price − floor) − the line's own level discount − its share of the bill-wide
     // cuts (loyalty, coupon, on-top free item), shared by line value. Display only.
     const billWideCuts = effRedemptionRupees + couponRupees + onTopRupees;
-    const { lineGapRupees, totalGapRupees } = lineHeadroom(cart, lineTierAfterCoupon, billWideCuts);
+    const headroom = lineHeadroom(billCart, lineTierAfterCoupon, billWideCuts);
+    const totalGapRupees = headroom.totalGapRupees;
+    // Keyed by the typed line — that is what the screen lists.
+    const lineGapRupees = new Map<CartLine, number>();
+    billCart.forEach((l, i) => {
+        const gap = headroom.lineGapRupees.get(l);
+        if (gap != null) lineGapRupees.set(cart[i], gap);
+    });
 
-    const lineRebateExcl = cart.map(() => 0);
+    const lineRebateExcl = billCart.map(() => 0);
     if (groupPricing) {
-        const goodsIdx = cart.flatMap((l, i) => (l.kind !== "service" ? [i] : []));
+        const goodsIdx = billCart.flatMap((l, i) => (l.kind !== "service" ? [i] : []));
         const billDiscountIncl = effRedemptionRupees + couponRupees + onTopRupees
             // Only the rows the sale actually sends (PosScreen's validCharges).
             + charges
                 .filter((c) => c.accountId !== null && Math.abs(parseAmt(c.amount)) >= 0.005)
                 .reduce((sum, c) => sum + Math.max(0, -parseAmt(c.amount)), 0);
         const rebates = groupRebatesExcl(goodsIdx.map((i) => {
-            const l = cart[i];
-            const bDisc = lineBundleDiscExcl[i] ?? 0;
+            const l = billCart[i];
+            const bDisc = billKits.lineBundleDiscExcl[i] ?? 0;
             return {
                 quantity: l.qty,
                 unitPrice: l.unitPrice,
@@ -655,7 +716,7 @@ export function usePosBilling(opts: {
     }
     // Each line's rate after the rebate — what the bill posts at before any
     // payment-method MDR moves it.
-    const rebatedRates = cart.map((l, i) => rebatedRate(l.unitPrice, l.qty, lineRebateExcl[i]));
+    const rebatedRates = billCart.map((l, i) => rebatedRate(l.unitPrice, l.qty, lineRebateExcl[i]));
 
     // ── Payment-method MDR (mirrors /api/pos/sale — paymentMdr.ts) ──────────────
     // What the counter rings is the CASH price. A payment on a method with a bank
@@ -664,7 +725,7 @@ export function usePosBilling(opts: {
     // smaller, never past a tag. A new sale only; the inputs are the ones the
     // server builds from the same payments.
     const mdrLines: UpliftLine[] | null = opts.paymentMdr
-        ? cart.map((l, i) => ({
+        ? billCart.map((l, i) => ({
             quantity: l.qty,
             rate: rebatedRates[i],
             taxRate: l.taxRate,
@@ -700,18 +761,18 @@ export function usePosBilling(opts: {
     const editSameBill = eb != null && editLinesUnchanged && redeemPts === eb.redeemedBefore && Math.abs(shippingAmt - eb.shippingAmt) < 0.005;
     const billFor = (recovery: number) => {
         const rates = mdrLines && recovery > 0 ? upliftedRates(mdrLines, recovery) : rebatedRates;
-        const moved = rates.some((r, i) => r !== cart[i].unitPrice);
+        const moved = rates.some((r, i) => r !== billCart[i].unitPrice);
         // Lines that did not move ARE lineRows, and the tier stays untouched.
-        const rows = !moved ? lineRows : cart.map((l, i) => {
+        const rows = !moved ? lineRows : billCart.map((l, i) => {
             if (rates[i] === l.unitPrice) return lineRows[i];
-            const bDisc = lineBundleDiscExcl[i] ?? 0;
+            const bDisc = billKits.lineBundleDiscExcl[i] ?? 0;
             const { taxAmount, amount } = calcLineTotals({ quantity: l.qty, rate: rates[i], discountPct: 0, discountAmt: bDisc, taxRate: l.taxRate });
             return { amount, taxAmount, gross: round2(l.qty * rates[i] - bDisc) };
         });
         // Tier discount re-measured on the moved rows (the server nets it per line
         // at the posted rate) — identical to effDiscountAmount when nothing moved.
-        const tierDiscount = !moved ? effDiscountAmount : cart.reduce((sum, l, i) => {
-            const bDisc = lineBundleDiscExcl[i] ?? 0;
+        const tierDiscount = !moved ? effDiscountAmount : billCart.reduce((sum, l, i) => {
+            const bDisc = billKits.lineBundleDiscExcl[i] ?? 0;
             const net = calcLineTotals({ quantity: l.qty, rate: rates[i], discountPct: 0, discountAmt: round2(bDisc + lineTierAfterCoupon[i]), taxRate: l.taxRate }).amount;
             return sum + (rows[i].amount - net);
         }, 0);
@@ -796,7 +857,7 @@ export function usePosBilling(opts: {
     // cashier reads out ("cash ₹5,000, card ₹5,102"). Only methods that cost
     // something (or split) are listed; the rest come to the cash figure.
     const methodTotals: { label: string; amount: number; note?: string }[] = [];
-    if (mdrLines && cart.length > 0 && payAccounts.some((a) => (a.mdr?.ratePct ?? 0) > 0 || a.split?.enabled)) {
+    if (mdrLines && billCart.length > 0 && payAccounts.some((a) => (a.mdr?.ratePct ?? 0) > 0 || a.split?.enabled)) {
         const cashBill = billFor(0).total;
         methodTotals.push({ label: "Cash", amount: Math.max(0, round2(cashBill - giftFor(cashBill))) });
         const seen = new Set<string>();
@@ -881,12 +942,12 @@ export function usePosBilling(opts: {
         // cost-incl-tax — the LINE-scope tier-share estimate base. Service
         // lines are excluded — coupons evaluate the goods cart only (mirrors
         // /api/pos/sale).
-        lines: cart.filter((l) => l.kind !== "service").map((l) => {
-            const bDisc = lineBundleDiscMap.get(l) ?? 0;
+        lines: billCart.filter((l) => l.kind !== "service").map((l) => {
+            const bDisc = billKits.lineBundleDiscMap.get(l) ?? 0;
             const netUnit = l.qty > 0 ? Math.max(0, l.unitPrice - bDisc / l.qty) : l.unitPrice;
             return { productId: l.productId, qty: l.qty, unitPrice: netUnit, taxRate: l.taxRate, applyFloor: lineFloorExcl(l) != null };
         }),
-    } : null, [snapshot?.account, snapshot?.turnover.invoiceCount, discountAmount, redemptionRupees, billAmountIncl, cart, eb, lineBundleDiscMap]);
+    } : null, [snapshot?.account, snapshot?.turnover.invoiceCount, discountAmount, redemptionRupees, billAmountIncl, billCart, eb, billKits]);
     const couponSig = JSON.stringify(couponBill);
     // Coupon identity for re-validation: AUTO offers carry no code, so the key
     // is the coupon id — a typed code keeps its code (and shows on the bill).
@@ -1922,7 +1983,7 @@ export function usePosBilling(opts: {
         checkoutOpen, upiEntered, upiVpa, upiPayeeName: DEFAULT_PAYEE_NAME,
         upiCaption: upiPart ? `Part ${upiPart.index} of ${upiPart.count} · Pay ₹${upiPart.amount.toFixed(2)} via UPI` : null,
         cashNet, splitsSum, payableTotal, collected,
-        cart, lineRows: billLineRows, snapshot, subtotal: billSubtotal, discountAmount, total, totalDiscount,
+        cart: billCart, lineRows: billLineRows, snapshot, subtotal: billSubtotal, discountAmount, total, totalDiscount,
         effDiscountAmount: billTierDiscount, effRedemptionRupees, couponRupees, posExtraCharges, posTierLabel,
         hoverPreview: hoverPreviewAtGroupPrice,
     });
@@ -1961,7 +2022,10 @@ export function usePosBilling(opts: {
         // product search + cart
         productQuery, setProductQuery, productHighlight, setProductHighlight,
         filteredProducts, productGuessIds, setHighlightTouched, allProducts, hoverPreviewProduct, setHoverPreviewProduct,
-        cart, setCart, renderCart, addToCart, setQty, setPrice, enforcePriceFloor, setLineDescription, onProductKeyDown,
+        cart, setCart, renderCart,
+        // the cart as billed — after the Discount ₹ box; what every save sends
+        billCart,
+        addToCart, setQty, setPrice, enforcePriceFloor, setLineDescription, onProductKeyDown,
         cartSelectedKey, setCartSelectedKey,
         bundleSnapshots, setBundleSnapshots, kitRuleStatus, lineBundleDiscExcl, lineBundleDiscMap, bundleDiscountTotalIncl, bundleSnapshotDocForSubmit,
         saleNoteMissing,
@@ -1973,6 +2037,7 @@ export function usePosBilling(opts: {
         pay, setPay, splits, setSplits, submitting, setSubmitting, openCheckout,
         // adjustments / offers
         adjustmentsOpen, setAdjustmentsOpen, shippingAmt, shippingAmtStr, setShippingAmtStr,
+        billDiscountOn: !!opts.billDiscount, billDiscount, billDiscountMax, billDiscountStr, setBillDiscountStr,
         redeemPointsStr, setRedeemPointsStr, redeemOn, setRedeemOn,
         couponCodeStr, setCouponCodeStr, appliedCoupon, setAppliedCoupon, autoCoupon,
         couponBusy, applyCoupon, applyOffer, applyOfferById, offers, crossSell: crossSellPriced,
@@ -1998,7 +2063,7 @@ export function usePosBilling(opts: {
         // after any customer-group rebate — so the summary, the customer display
         // and the printed slip all reconcile to `total`.
         lineRows: billLineRows, subtotal: billSubtotal, tax: billTax,
-        discountPct, synthDiscountPct, discountAmount, totalDiscount,
+        discountPct, synthDiscountPct, discountAmount, totalDiscount, shownDiscount,
         tier, currentSaleValue,
         rates, canRedeem, loyaltyBalance, redeemBlocked, maxRedeemablePts,
         effRedeemPts, effRedemptionRupees, effDiscountAmount: billTierDiscount, couponRupees,

@@ -9,7 +9,7 @@
 // Every value the markup uses is passed in as an explicitly-named prop and the
 // JSX below is the original verbatim — so behaviour and wiring are unchanged.
 
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import {
     Award, Plus, Tag, X, Sparkles, CreditCard, Gift,
 } from "lucide-react";
@@ -30,6 +30,49 @@ type GiftCardState = { id: number; code: string; balance: number };
 function numSignedStr(s: string): string {
     const sign = s.trimStart().startsWith("-") ? "-" : "";
     return sign + parseDecimalInput(s);
+}
+
+type BillDiscountBox = {
+    /** ₹ really taken off now — less than typed once the bill's Gap is smaller. */
+    applied: number;
+    /** The most the bill can take; null = no item has a lowest price. */
+    max: number | null;
+    str: string;
+    setStr: (v: SetStateAction<string>) => void;
+};
+
+/** One tax-inclusive ₹ off the whole bill, shared into the product prices
+ *  (usePosBilling). Shows what was typed while typing, else what is applied. */
+function BillDiscountInput({ applied, max, str, setStr }: BillDiscountBox) {
+    const [focused, setFocused] = useState(false);
+    return (
+        <div className="flex items-center gap-1">
+            <Label htmlFor="pos-bill-discount" className="text-muted-foreground">Discount</Label>
+            <Input
+                id="pos-bill-discount"
+                type="text"
+                inputMode="decimal"
+                value={focused ? str : str && applied > 0 ? applied.toFixed(2) : ""}
+                disabled={max == null}
+                onFocus={() => setFocused(true)}
+                onChange={(e) => setStr(parseDecimalInput(e.target.value))}
+                onBlur={() => {
+                    setFocused(false);
+                    const typed = Number(str) || 0;
+                    if (max == null || typed <= max + 0.001) return;
+                    setStr(max > 0 ? max.toFixed(2) : "");
+                    toast.info(max > 0
+                        ? `Discount is limited to ${formatInr(max)} on this bill`
+                        : "No discount left on this bill — items are at their lowest price");
+                }}
+                placeholder="0.00"
+                className="h-7 w-18 text-right text-xs"
+                title={max == null
+                    ? "No item on this bill has a lowest price, so a bill discount can't be given"
+                    : `₹ off the whole bill (incl. GST), up to ${formatInr(max)}`}
+            />
+        </div>
+    );
 }
 
 export type PosBillSummaryProps = {
@@ -103,6 +146,8 @@ export type PosBillSummaryProps = {
     // (usePosBilling → posExtraCharges → priceLadder), never shown on this form.
     shippingAmtStr: string;
     setShippingAmtStr: (v: SetStateAction<string>) => void;
+    /** The Discount ₹ box; null = not offered (a saved bill being edited). */
+    billDiscount: BillDiscountBox | null;
     roundOff: number;
     autoRoundOff: number;
     roundOffStr: string;
@@ -127,7 +172,7 @@ export function PosBillSummary({
     appliedFree, autoFree, clearFreeCoupon,
     giftCard, setGiftCard, giftCardCodeStr, setGiftCardCodeStr, applyGiftCard, gcBusy,
     giftCardApplied, payableTotal, editBill,
-    shippingAmtStr, setShippingAmtStr,
+    shippingAmtStr, setShippingAmtStr, billDiscount,
     autoRoundOff, roundOffStr, setRoundOffStr, roundOffManuallyEdited,
     setRoundOffManuallyEdited,
     methodTotals,
@@ -417,6 +462,7 @@ export function PosBillSummary({
                         className="h-7 w-18 text-right text-xs"
                     />
                 </div>
+                {billDiscount && <BillDiscountInput {...billDiscount} />}
                 {/* Round-off */}
                 <div className="flex items-center gap-1">
                     <Label htmlFor="pos-roundoff" className="text-muted-foreground">

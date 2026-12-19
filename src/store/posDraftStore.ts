@@ -35,6 +35,8 @@ type PosDraftState = {
     cart: CartLine[];
     bundleSnapshots: Record<string, VoucherBundleSnapshotKit>;
     shippingAmtStr: string;
+    /// The Discount ₹ box — one tax-inclusive amount off the whole bill.
+    billDiscountStr: string;
     roundOffStr: string;
     roundOffManuallyEdited: boolean;
     charges: ChargeRow[];
@@ -60,6 +62,7 @@ type PosDraftState = {
     setCart: (v: SetStateAction<CartLine[]>) => void;
     setBundleSnapshots: (v: SetStateAction<Record<string, VoucherBundleSnapshotKit>>) => void;
     setShippingAmtStr: (v: SetStateAction<string>) => void;
+    setBillDiscountStr: (v: SetStateAction<string>) => void;
     setRoundOffStr: (v: SetStateAction<string>) => void;
     setRoundOffManuallyEdited: (v: SetStateAction<boolean>) => void;
     setCharges: (v: SetStateAction<ChargeRow[]>) => void;
@@ -71,12 +74,13 @@ type PosDraftState = {
 
 const initialDraft: Pick<
     PosDraftState,
-    "snapshot" | "cart" | "bundleSnapshots" | "shippingAmtStr" | "roundOffStr" | "roundOffManuallyEdited" | "charges" | "ticketId" | "convertFrom" | "billKey"
+    "snapshot" | "cart" | "bundleSnapshots" | "shippingAmtStr" | "billDiscountStr" | "roundOffStr" | "roundOffManuallyEdited" | "charges" | "ticketId" | "convertFrom" | "billKey"
 > = {
     snapshot: null,
     cart: [],
     bundleSnapshots: {},
     shippingAmtStr: "",
+    billDiscountStr: "",
     roundOffStr: "",
     roundOffManuallyEdited: false,
     charges: [],
@@ -97,10 +101,11 @@ export const usePosDraftStore = create<PosDraftState>((set, get) => ({
     setConvertFrom: (v) => set((s) => ({ convertFrom: applyAction(s.convertFrom, v) })),
     setCart: (v) => set((s) => {
         const cart = applyAction(s.cart, v);
-        return cart.length ? { cart } : { cart, bundleSnapshots: {}, billKey: null };
+        return cart.length ? { cart } : { cart, bundleSnapshots: {}, billKey: null, billDiscountStr: "" };
     }),
     setBundleSnapshots: (v) => set((s) => ({ bundleSnapshots: applyAction(s.bundleSnapshots, v) })),
     setShippingAmtStr: (v) => set((s) => ({ shippingAmtStr: applyAction(s.shippingAmtStr, v) })),
+    setBillDiscountStr: (v) => set((s) => ({ billDiscountStr: applyAction(s.billDiscountStr, v) })),
     setRoundOffStr: (v) => set((s) => ({ roundOffStr: applyAction(s.roundOffStr, v) })),
     setRoundOffManuallyEdited: (v) => set((s) => ({ roundOffManuallyEdited: applyAction(s.roundOffManuallyEdited, v) })),
     setCharges: (v) => set((s) => ({ charges: applyAction(s.charges, v) })),

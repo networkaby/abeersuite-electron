@@ -76,6 +76,7 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
         partySearchRef,
         productSearchRef,
         cashTenderedRef,
+        billDiscount: !isEdit,
     });
 
     // The voucher open in edit mode — its number, and the voucher it was already
@@ -183,7 +184,7 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
     }, [isEdit, editId]);
 
     const generateInvoice = async (printAfter = false) => {
-        const { snapshot, cart, splits } = b;
+        const { snapshot, billCart: cart, splits } = b;
         if (!snapshot?.account) { toast.error("Select a customer first"); return; }
         if (cart.length === 0) { toast.error("Cart is empty"); return; }
         if (cart.some((l) => l.unitPrice <= 0)) { toast.error("All lines need a unit price"); return; }

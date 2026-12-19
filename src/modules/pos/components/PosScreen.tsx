@@ -93,6 +93,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
         // bank charge (MDR) and the UPI parts.
         groupRebate: !isEdit,
         paymentMdr: !isEdit,
+        billDiscount: !isEdit,
         editBill,
     });
 
@@ -299,7 +300,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
     }, [fromId, isEdit]);
 
     const generateInvoice = async (printAfter = false) => {
-        const { snapshot, cart, pay, splits, payAccountById } = b;
+        const { snapshot, billCart: cart, pay, splits, payAccountById } = b;
         if (!snapshot?.account) return;
 
         // What was collected, as the note the cashier reads back. Cash net =
