@@ -342,13 +342,13 @@ export async function POST(req: Request) {
         };
     }
 
-    // ── Free-grant min-bill qualifier ───────────────────────────────────────
+    // ── Coupon min-bill qualifier ───────────────────────────────────────────
     // The tax-inclusive voucher total the customer pays — goods (incl. GST) +
     // shipping + charges + services − tier discount + round-off, before the money
-    // coupon / loyalty redemption — the bill basis an independent FREE_ITEM / BOGO
-    // free item qualifies against (its min-bill gate). Mirrors the client's
+    // coupon / loyalty redemption — every coupon's minimum bill is checked on it
+    // (owner, 2026-12-20: count with GST). Mirrors the client's
     // billAmountIncl so the POS preview and the posted grant always agree.
-    const freeBillAmountIncl = round2(
+    const couponBillIncl = round2(
         goodsValue + grossTaxAmount + body.shippingAmt + manualChargesNet + serviceGross - tierDiscount + body.roundOff,
     );
 
@@ -404,11 +404,7 @@ export async function POST(req: Request) {
             accountId: isIdentified ? customerAccountId : null,
             lines: couponLines,
             goodsValue,
-            // Tax-inclusive voucher total — the min-bill qualifier for the
-            // GRANT / on-top gates (an independent free item, or a money-grant
-            // item, qualifies against what the customer actually pays). Money
-            // ₹ coupons ignore it (their min-bill stays on goods).
-            billAmountIncl: freeBillAmountIncl,
+            billAmountIncl: couponBillIncl,
             billBeforeCoupon: goodsValue,
             isNewCustomer,
             now: new Date(),
@@ -457,10 +453,10 @@ export async function POST(req: Request) {
         const sel = body.freeCouponId != null
             // AUTO on-top offer force-applied by id.
             ? await selectCouponForCartById(prisma, {
-                couponId: body.freeCouponId, channel: "POS", input: { ...(await buildCouponInput()), billAmountIncl: freeBillAmountIncl }, protectedProductIds,
+                couponId: body.freeCouponId, channel: "POS", input: { ...(await buildCouponInput()), billAmountIncl: couponBillIncl }, protectedProductIds,
             })
             : await selectOnTopCouponByCode(prisma, {
-                code: body.freeCouponCode!, channel: "POS", input: { ...(await buildCouponInput()), billAmountIncl: freeBillAmountIncl }, protectedProductIds,
+                code: body.freeCouponCode!, channel: "POS", input: { ...(await buildCouponInput()), billAmountIncl: couponBillIncl }, protectedProductIds,
             });
         if (sel.kind === "error") {
             return NextResponse.json({ error: sel.reason, code: "FREE_COUPON_REJECTED" }, { status: 422 });
@@ -478,7 +474,7 @@ export async function POST(req: Request) {
     // a stale client state can't drop it off the invoice).
     if (benefits.coupons && !freeSelected && !onTopSelected && body.freeAutoApply) {
         const sel = await selectAutoOnTopCoupon(prisma, {
-            channel: "POS", input: { ...(await buildCouponInput()), billAmountIncl: freeBillAmountIncl }, protectedProductIds,
+            channel: "POS", input: { ...(await buildCouponInput()), billAmountIncl: couponBillIncl }, protectedProductIds,
         });
         if (sel.kind === "free-grant") freeSelected = sel;
         else if (sel.kind === "on-top") onTopSelected = sel;

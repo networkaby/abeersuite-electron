@@ -157,10 +157,7 @@ export async function couponProblems(
             out.set(c.id, !gate.ok ? gate.reason : freeGrantForCoupon(c, input.lines) ? null : "Add the item to buy first");
         } else if (!args.freeOnly) {
             const res = computeCouponDiscount(c, input);
-            // This minimum is checked on the price without GST; say so, or the
-            // total on screen looks enough.
-            const short = c.minBillValue != null && input.goodsValue < c.minBillValue;
-            out.set(c.id, res.ok ? null : short ? `${res.reason} (before GST)` : res.reason);
+            out.set(c.id, res.ok ? null : res.reason);
         }
     }
     return out;

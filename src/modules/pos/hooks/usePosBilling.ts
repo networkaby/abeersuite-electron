@@ -818,9 +818,8 @@ export function usePosBilling(opts: {
 
     // Tax-inclusive voucher total the customer pays — goods (incl. GST) + shipping
     // + charges − tier discount + round-off, BEFORE the money coupon / loyalty —
-    // the min-bill qualifier for an independent FREE_ITEM / BOGO free item.
-    // Mirrors /api/pos/sale's freeBillAmountIncl so the preview and the posted
-    // grant agree (the free grant is independent, so it never uses its own ₹).
+    // every coupon's minimum bill is checked on it. Mirrors /api/pos/sale's
+    // couponBillIncl so the preview and the posted sale agree.
     const billAmountIncl = calcVoucherTotals(
         lineRows,
         shippingAmt,
@@ -951,7 +950,7 @@ export function usePosBilling(opts: {
         isNewCustomer: snapshot.turnover.invoiceCount === 0,
         tierRupees: discountAmount,
         loyaltyRupees: redemptionRupees,
-        // Free-grant min-bill qualifies on the full voucher total (all +/− in).
+        // A coupon's minimum bill is checked on the full voucher total (all +/− in).
         billAmountIncl,
         // taxRate rides along so the server can gross up its resolved cost to
         // cost-incl-tax — the LINE-scope tier-share estimate base. Service

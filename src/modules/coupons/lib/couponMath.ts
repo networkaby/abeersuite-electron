@@ -86,14 +86,12 @@ export interface CartLineLite {
 export interface EvalInput {
     accountId: number | null;
     lines: CartLineLite[];
-    /// Σ line goods (pre-tax, pre-discount) — basis for min-bill + eligible subtotal.
+    /// Σ line goods (pre-tax, pre-discount) — basis for the discount and its caps.
     goodsValue: number;
-    /// Tax-inclusive voucher bill amount — goods (incl. GST) + shipping + charges
-    /// + services − tier discount + round-off, before the money coupon / loyalty
-    /// redemption — the min-bill qualifier for FREE-GRANT coupons (a ₹1,200 bill
-    /// with ₹300 shipping qualifies where goods alone wouldn't, and a deep
-    /// discount pulls it below). Absent/undefined = the free-grant gate falls
-    /// back to `goodsValue`.
+    /// What the customer sees as the bill, WITH GST and before any coupon / points —
+    /// every coupon's minimum bill is checked on it. POS: goods + shipping +
+    /// charges + services − tier discount + round-off. Shop: the items' total.
+    /// Absent = falls back to `goodsValue`.
     billAmountIncl?: number;
     /// The bill the coupon caps against (goods − tier − loyalty). The coupon ₹ is
     /// clamped strictly below this so the voucher total never reaches ≤ 0 (which
@@ -190,7 +188,7 @@ function commonEligibilityGates(c: CouponContext, input: EvalInput): { ok: true 
     if (!c.isActive) return { ok: false, reason: "Coupon is not active" };
     if (c.startsAt && input.now < c.startsAt) return { ok: false, reason: "Coupon is not yet valid" };
     if (c.endsAt && input.now > c.endsAt) return { ok: false, reason: "Coupon has expired" };
-    if (c.minBillValue != null && input.goodsValue < c.minBillValue) {
+    if (c.minBillValue != null && (input.billAmountIncl ?? input.goodsValue) < c.minBillValue) {
         return { ok: false, reason: `Minimum bill of ₹${c.minBillValue} required` };
     }
     if (c.ownerAccountId != null && c.ownerAccountId !== input.accountId) {
@@ -205,13 +203,8 @@ function commonEligibilityGates(c: CouponContext, input: EvalInput): { ok: true 
 /// "applies to at least one line" check, because the coupon grants its own
 /// line. The buy-side of a BOGO is checked by `freeGrantForCoupon` (it needs
 /// the cart to unlock the free units). Pure — usage limits need the DB.
-///
-/// Min-bill: the free item qualifies on the VOUCHER TOTAL — the tax-inclusive
-/// bill the customer pays (all +/− adjustments folded in), per `billAmountIncl`
-/// — never on raw pre-tax goods alone. Money coupons keep the goods basis (a
-/// coupon reducing its own bill would be circular).
 export function checkFreeGrantEligibility(c: CouponContext, input: EvalInput): { ok: true } | EvalFail {
-    return commonEligibilityGates(c, input.billAmountIncl != null ? { ...input, goodsValue: input.billAmountIncl } : input);
+    return commonEligibilityGates(c, input);
 }
 
 /// FREE_ITEM / BOGO coupon whose item is given away fully (freeDiscountPct ≥

@@ -475,7 +475,7 @@ export function CouponForm({ initial, masters, onSaved, onCancel, embedded, full
                 <Field label="Valid until">
                     <TallyDateInput value={endsAt} onValueChange={setEndsAt} monthMode="end" className={fullPage ? "h-9" : "h-10"} />
                 </Field>
-                <Field label="Min bill ₹">
+                <Field label="Min bill ₹ (with GST)">
                     <RupeeInput compact={fullPage} value={minBillValue} onChange={(v) => setMinBillValue(parseDecimalInput(v))} placeholder="1000" />
                 </Field>
                 <Field label="Total uses">

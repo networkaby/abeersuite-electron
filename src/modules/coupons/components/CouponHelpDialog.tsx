@@ -35,7 +35,7 @@ const SECTIONS: { title: string; points: string[] }[] = [
         title: "Validity & limits",
         points: [
             "Valid from / until — the dates it works.",
-            "Min bill ₹ — bill must be at least this much.",
+            "Min bill ₹ — bill total with GST must be at least this much.",
             "Total uses — how many times it can be used by everyone together.",
             "Per-customer uses — how many times one customer can use it.",
             "Eligibility — any customer, new customers only, or returning customers only.",

@@ -43,8 +43,8 @@ const lineSchema = z.object({
 const bodySchema = z.object({
     accountId:     z.number().int().nullable().optional(),
     isNewCustomer: z.boolean().optional(),
-    /// Tax-inclusive voucher bill amount (all +/− adjustments folded in) — the
-    /// free-grant min-bill qualifier. Absent = falls back to goods.
+    /// Tax-inclusive voucher bill amount (all +/− adjustments folded in) — a
+    /// coupon's minimum bill is checked on it. Absent = falls back to goods.
     billAmountIncl: z.number().min(0).optional(),
     lines:         z.array(lineSchema).default([]),
 });
@@ -165,8 +165,6 @@ export async function POST(req: Request) {
                 protected: protectedProductIds.has(l.productId),
             })),
             goodsValue,
-            // Free-grant min-bill qualifies on the tax-inclusive voucher total
-            // (goods + tax + shipping + charges − tier + round-off) when provided.
             billAmountIncl: data.billAmountIncl,
             billBeforeCoupon: goodsValue,
             isNewCustomer,
@@ -213,8 +211,9 @@ export async function POST(req: Request) {
                     gapText = `Add ${buyQty - buyUnits} more ${c.buyProductId != null ? (name(c.buyProductId) ?? "item") : "item"} to unlock`;
                 }
             } else if (c.minBillValue != null) {
-                progress = { current: goodsValue, target: c.minBillValue, unit: "₹", pct: Math.min(100, round2((goodsValue / c.minBillValue) * 100)) };
-                if (goodsValue < c.minBillValue) gapText = `Add ${inr(c.minBillValue - goodsValue)} more to unlock`;
+                const bill = data.billAmountIncl ?? goodsValue; // the amount the gate itself checks
+                progress = { current: bill, target: c.minBillValue, unit: "₹", pct: Math.min(100, round2((bill / c.minBillValue) * 100)) };
+                if (bill < c.minBillValue) gapText = `Add ${inr(c.minBillValue - bill)} more to unlock`;
             }
 
             // ── Full pipeline → ready / progress-with-note ─────────────

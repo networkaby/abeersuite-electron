@@ -44,8 +44,8 @@ const bodySchema = z.object({
     /// Auto free-grant slot: pick the best eligible AUTO free-grant coupon (no
     /// code) for the cart — same response shape as freeCode.
     freeAutoApply: z.boolean().optional(),
-    /// Tax-inclusive voucher bill amount (all +/− adjustments folded in) — the
-    /// free-grant min-bill qualifier. Absent = falls back to goods.
+    /// Tax-inclusive voucher bill amount (all +/− adjustments folded in) — a
+    /// coupon's minimum bill is checked on it. Absent = falls back to goods.
     billAmountIncl: z.number().min(0).optional(),
     autoApply:     z.boolean().optional(),
     isNewCustomer: z.boolean().optional(),
@@ -108,8 +108,6 @@ export async function POST(req: Request) {
                 };
             }),
             goodsValue,
-            // Free-grant min-bill qualifies on the tax-inclusive voucher total
-            // (goods + tax + shipping + charges − tier + round-off) when provided.
             billAmountIncl: data.billAmountIncl,
             // Coupon-alone ceiling; finalizeCouponAmount applies the stacking-aware ceiling.
             billBeforeCoupon: goodsValue,

@@ -292,9 +292,9 @@ export async function computeShopCartBenefits(
                 accountId,
                 lines: couponLines,
                 goodsValue: couponGoodsValue,
-                // Free-grant min-bill qualifies on the tax-inclusive bill (goods
-                // + shipping here) — POS parity; money coupons keep the goods base.
-                billAmountIncl: currentSaleValuePaise / 100,
+                // Minimum bill: the items' total with GST. Not the shipping — the
+                // preview does not know it, and must agree with the order.
+                billAmountIncl: lines.reduce((s, l) => s + l.unitPricePaise * l.quantity, 0) / 100,
                 billBeforeCoupon: couponGoodsValue,
                 isNewCustomer: tierCtx.isNewCustomer,
                 now: new Date(),

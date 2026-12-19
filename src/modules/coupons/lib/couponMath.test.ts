@@ -68,6 +68,9 @@ test("gates: inactive, not yet valid, expired, min bill, owner, new / returning"
     assert.match(String(ok(computeCouponDiscount(coupon({ startsAt: new Date("2026-12-01") }), input(l)))), /not yet valid/);
     assert.match(String(ok(computeCouponDiscount(coupon({ endsAt: new Date("2026-11-01") }), input(l)))), /expired/);
     assert.match(String(ok(computeCouponDiscount(coupon({ minBillValue: 5000 }), input(l)))), /Minimum bill/);
+    // The total with GST decides, not the goods before GST.
+    assert.equal(ok(computeCouponDiscount(coupon({ minBillValue: 1180 }), input(l, { billAmountIncl: 1180 }))), 100);
+    assert.match(String(ok(computeCouponDiscount(coupon({ minBillValue: 1000 }), input(l, { billAmountIncl: 999 })))), /Minimum bill/);
     assert.match(String(ok(computeCouponDiscount(coupon({ ownerAccountId: 3 }), input(l)))), /another customer/);
     assert.match(String(ok(computeCouponDiscount(coupon({ eligibility: "NEW" }), input(l)))), /first-time/);
     assert.match(String(ok(computeCouponDiscount(coupon({ eligibility: "RETURNING" }), input(l, { isNewCustomer: true })))), /returning/);
