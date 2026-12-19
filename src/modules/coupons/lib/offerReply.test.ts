@@ -6,7 +6,7 @@ import { couponLastDay, couponShareBlock, couponValueText } from "./couponShare"
 import { WA_OFFER_REPLY_MAX_CHARS } from "@/shared/lib/constants/whatsapp";
 import { builtInCategory, checkBody, fieldsFor, toMetaBody, WA_TEMPLATE_DEFAULTS } from "@/shared/lib/whatsapp/billTemplates";
 
-const c = (o = {}) => ({ code: "SAVE10", benefit: "10% off up to ₹500", channels: "BOTH" as const, minBill: 2000, endsAt: "2026-12-31T18:29:59.999Z", mine: false, ...o });
+const c = (o = {}) => ({ code: "SAVE10", auto: false, benefit: "10% off up to ₹500", channels: "BOTH" as const, minBill: 2000, endsAt: "2026-12-31T18:29:59.999Z", mine: false, ...o });
 
 test("offer words: whole words, any case, plurals", () => {
     for (const t of ["Any discount?", "offer", "OFFERS pls", "coupon code hai", "promo code", "best deal bhai", "sale offer"]) assert.ok(isOfferRequest(t), t);
@@ -14,20 +14,28 @@ test("offer words: whole words, any case, plurals", () => {
 });
 
 test("reply lists code, terms, place and how to use", () => {
-    const r = buildOfferReply({ greeting: "Hi Rahul", coupons: [c(), c({ code: null, channels: "SHOP", minBill: null, endsAt: null, mine: true })], link: "https://x/c" });
-    assert.match(r, /Code: \*SAVE10\* · Minimum bill ₹2,000 · Till 31 Dec 2026\nUse at: our shop counter, website or app/);
+    const r = buildOfferReply({ greeting: "Hi Rahul", coupons: [c(), c({ code: null, channels: "SHOP", minBill: null, endsAt: null, mine: true })], link: "https://x/c", phone: "+911" });
+    assert.match(r, /🎟️ CODE: \*SAVE10\*\nMinimum bill ₹2,000 · Till 31 Dec 2026\nUse at: our shop counter, website or app/);
     assert.match(r, /\*2\. .*\(just for you\)\nNo code needed, applies by itself\nUse at: our website or app/);
     assert.match(r, /At our counter/);
-    assert.match(r, /https:\/\/x\/c$/);
+    assert.match(r, /https:\/\/x\/c\nNeed help\? Call us at \+911$/);
+});
+
+test("an auto coupon with a code shows the code and says it also applies by itself", () => {
+    assert.match(buildOfferReply({ greeting: "Hi", coupons: [c({ auto: true })], link: "l", phone: "p" }), /CODE: \*SAVE10\*\nAlso applies by itself\n/);
+});
+
+test("three coupons fit a WhatsApp button message", () => {
+    assert.ok(buildOfferReply({ greeting: "Hi Rahul Sharma 👋 Here are the offers for you at Network Service:", coupons: [c(), c(), c({ auto: true })], link: "https://shop.networkservice.in/portal/coupons", phone: "+918876996996" }).length <= 1024);
 });
 
 test("only counter coupons: no website steps; none: says so", () => {
-    assert.doesNotMatch(buildOfferReply({ greeting: "Hi", coupons: [c({ channels: "POS" })], link: "l" }), /website/);
-    assert.match(buildOfferReply({ greeting: "Hi", coupons: [], link: "l" }), /No coupon is running/);
+    assert.doesNotMatch(buildOfferReply({ greeting: "Hi", coupons: [c({ channels: "POS" })], link: "l", phone: "+911" }), /website/);
+    assert.match(buildOfferReply({ greeting: "Hi", coupons: [], link: "l", phone: "+911" }), /No coupon is running/);
 });
 
 test("a long list stays inside WhatsApp's limit and counts the rest", () => {
-    const r = buildOfferReply({ greeting: "Hi", coupons: Array.from({ length: 80 }, () => c()), link: "l" });
+    const r = buildOfferReply({ greeting: "Hi", coupons: Array.from({ length: 80 }, () => c()), link: "l", phone: "+911" });
     assert.ok(r.length <= WA_OFFER_REPLY_MAX_CHARS);
     assert.match(r, /…and \d+ more\./);
 });

@@ -15,6 +15,7 @@ import {
     isBillSendConfigured,
     sendMediaMessage,
     sendTextMessage,
+    sendTextWithAppButton,
     sendInteractiveMenu,
     type WaMenuOption,
     setWaUserBlocked,
@@ -492,6 +493,8 @@ async function sendAutoText(args: {
     menu?: { body: string; options: WaMenuOption[] };
     /** Marks what the text was (Message.billKind), so a repeat can be held back. */
     billKind?: string;
+    /** Put an "Open in app" button under the text. */
+    appButton?: boolean;
 }): Promise<void> {
     if (!(await isBillSendConfigured()) || !args.text) return;
     const fromNumberId = args.businessNumberId || (await conversationNumberId()) || null;
@@ -506,7 +509,7 @@ async function sendAutoText(args: {
                 console.error("[messages] tap menu refused, sending typed menu", e);
             }
         }
-        if (!extId) extId = await sendTextMessage(args.phone, args.text, fromNumberId);
+        if (!extId) extId = await (args.appButton ? sendTextWithAppButton : sendTextMessage)(args.phone, args.text, fromNumberId);
         const at = new Date();
         await prisma.message.create({
             data: {
@@ -577,7 +580,7 @@ async function sendOfferReply(args: {
 }): Promise<void> {
     try {
         const text = await offerReplyText({ customerName: args.customerName, accountId: args.accountId });
-        await sendAutoText({ ...args, text, billKind: OFFER_REPLY_KIND });
+        await sendAutoText({ ...args, text, billKind: OFFER_REPLY_KIND, appButton: true });
     } catch (e) {
         console.error("[messages] could not send the offer reply", e);
     }

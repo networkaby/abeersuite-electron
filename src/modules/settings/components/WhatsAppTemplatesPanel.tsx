@@ -21,6 +21,7 @@ import {
     sampleValuesFor,
     checkBody,
     fillBody,
+    hasCopyCodeButton,
     isAutoReplyKind,
     isDueKind,
     hasImageHeader,
@@ -436,7 +437,8 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                                     <QrCode className="size-3/4 text-[#111b21]" strokeWidth={1.25} aria-label="UPI QR photo" />
                                 </div>
                             )}
-                            <p className="whitespace-pre-wrap break-words">{fillBody(draft.body, sampleValuesFor(kind))}</p>
+                            <p className="whitespace-pre-wrap break-words">{/* *text* is bold on WhatsApp. */}
+                                {fillBody(draft.body, sampleValuesFor(kind)).split(/\*([^*\n]+)\*/).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))}</p>
                             {kind === "TICKET_AUTO_REPLY" && (
                                 <div className="mt-2.5 pt-2 border-t border-dashed border-gray-200 dark:border-gray-700 text-xs space-y-1.5 opacity-90">
                                     <p>
@@ -448,17 +450,17 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                             )}
                             {kind === "COUPON_OFFERS" && (
                                 <p className="mt-2.5 whitespace-pre-wrap border-t border-dashed border-gray-200 pt-2 text-xs opacity-90 dark:border-gray-700">
-                                    {"1. 10% off up to ₹500\nCode: SAVE10 · Minimum bill ₹2,000 · Till 31 Dec 2026\nUse at: our shop counter, website or app\n\nAt our counter: show this message before billing.\nOn our website or app: add items to the cart and enter the code at checkout."}
+                                    {"1. 10% off up to ₹500\n🎟️ CODE: SAVE10\nMinimum bill ₹2,000 · Till 31 Dec 2026\nUse at: our shop counter, website or app\n\nAt our counter: show this message before billing.\nOn our website or app: add items to the cart and enter the code at checkout.\n\nNeed help? Call us at our shop number."}
                                 </p>
                             )}
                             <p className="mt-1 text-right text-[10px] opacity-60">10:42</p>
                         </div>
-                        {[viewBtn, appBtn].filter(Boolean).map((b) => (
+                        {[hasCopyCodeButton(kind) ? "Copy code" : null, viewBtn, appBtn, kind === "COUPON_OFFERS" ? "Open in app" : null].filter(Boolean).map((b) => (
                             <div
                                 key={b}
                                 className="mt-1 max-w-[300px] rounded-lg bg-white py-2 text-center text-sm text-sky-600 shadow-sm dark:bg-[#202c33] dark:text-sky-400"
                             >
-                                ↗ {b}
+                                {b === "Copy code" ? "⧉" : "↗"} {b}
                             </div>
                         ))}
                         {!isAutoReplyKind(kind) && (

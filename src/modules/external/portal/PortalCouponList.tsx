@@ -1,9 +1,8 @@
 import { Percent, Sparkles } from "lucide-react";
 import type { PortalCoupon } from "@/modules/external/portal/portalCoupons";
 import { formatRupees } from "@/shared/lib/format/moneyInr";
-import { formatDate } from "@/shared/lib/format/formatDate";
-
-const day = (iso: string) => formatDate(iso);
+import { couponLastDay } from "@/modules/coupons/lib/couponShare";
+import CopyCouponCode from "@/modules/external/portal/CopyCouponCode";
 
 /** The coupons a profile can use — ticket-style cards. The portal and the customer app share it. */
 export default function PortalCouponList({ coupons }: { coupons: PortalCoupon[] }) {
@@ -26,17 +25,14 @@ export default function PortalCouponList({ coupons }: { coupons: PortalCoupon[] 
                         <p className="text-[15px] font-semibold">{c.benefit}</p>
                         <p className="text-sm">{c.title}</p>
                         {c.description && <p className="text-xs text-muted-foreground">{c.description}</p>}
+                        {c.code && <CopyCouponCode code={c.code} />}
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-muted-foreground">
-                            {c.code ? (
-                                <span className="rounded-md border border-dashed border-primary/60 px-2 py-0.5 font-mono text-xs font-semibold text-primary">{c.code}</span>
-                            ) : (
-                                <span className="font-medium text-emerald-700">Applies by itself at checkout</span>
-                            )}
+                            {c.auto && <span className="font-medium text-emerald-700">{c.code ? "Also applies by itself at checkout" : "Applies by itself at checkout"}</span>}
                             {c.mine && <span className="font-medium text-amber-700">Just for you</span>}
                             {c.minBill != null && <span>On orders above {formatRupees(c.minBill)}</span>}
                             {c.usesLeft != null && <span>{c.usesLeft} use{c.usesLeft === 1 ? "" : "s"} left</span>}
                             {c.forWhom && <span>{c.forWhom}</span>}
-                            <span>{c.endsAt ? `Valid till ${day(c.endsAt)}` : "No end date"}</span>
+                            <span>{c.endsAt ? `Valid till ${couponLastDay(c.endsAt)}` : "No end date"}</span>
                         </div>
                     </div>
                 </li>

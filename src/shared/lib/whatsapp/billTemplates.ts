@@ -165,6 +165,13 @@ export function hasImageHeader(kind: WaAnyKind): boolean {
     return kind === "PAY_REQUEST";
 }
 
+/** The coupon template carries WhatsApp's one-tap "Copy code" button. */
+export function hasCopyCodeButton(kind: WaAnyKind): boolean {
+    return kind === "COUPON";
+}
+/** Longest code Meta lets a Copy code button carry. */
+export const WA_COPY_CODE_MAX = 15;
+
 /** Repair kinds announce a ticket, not a voucher — their refId is Ticket.id. */
 export function isRepairKind(kind: WaAnyKind): boolean {
     return kind === "REPAIR_RECEIVED" || kind === "REPAIR_READY";
@@ -408,7 +415,7 @@ export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, WaTemplateDraft> = {
     COUPON: {
         body:
             "Dear {customer}, here is a coupon for you from {shop}.\n\n" +
-            "Offer: {offer}\nCoupon code: {code}\nMinimum bill: {minBill}\nValid till: {validTill}\n\n" +
+            "*Offer: {offer}*\n🎟️ CODE: *{code}*\n\nMinimum bill: {minBill}\nValid till: {validTill}\n\n" +
             "Use it at {useAt}. Show this message at the counter, or enter the code at checkout." +
             HELP_LINE,
         viewButton: null,

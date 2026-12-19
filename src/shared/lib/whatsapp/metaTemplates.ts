@@ -11,13 +11,14 @@ import {
     hasImageHeader,
     sampleValuesFor,
     toMetaBody,
+    hasCopyCodeButton,
     isAutoReplyKind,
     type WaFieldValues,
     type WaTemplateDraft,
     type WaAnyKind,
     type WaTemplateCategory,
 } from "./billTemplates";
-import { MetaApiError, postWaMessage } from "./waSendOutcome";
+import { MetaApiError, isWaRefused, postWaMessage } from "./waSendOutcome";
 
 /**
  * Meta Cloud API calls for the bill / receipt templates: submit a template for
@@ -140,6 +141,8 @@ async function components(kind: WaAnyKind, draft: WaTemplateDraft) {
         ...(order.length ? { example: { body_text: [order.map((k) => samples[k])] } } : {}),
     });
     const buttons: unknown[] = [];
+    // First, so it is index 0 when sending (its kind has no View button).
+    if (hasCopyCodeButton(kind)) buttons.push({ type: "COPY_CODE", example: samples.code });
     if (draft.viewButton?.trim()) {
         buttons.push({
             type: "URL",
@@ -200,6 +203,8 @@ export async function sendBillTemplate(args: {
     values: WaFieldValues;
     /** Last part of the View button URL: a voucher id, or t<ticketId>. */
     linkCode: string;
+    /** The code behind the Copy code button, for a kind with one (hasCopyCodeButton). */
+    copyCode?: string;
     /** Public https link to the photo, for a template with a photo header. */
     headerImage?: string;
     /** Send from this number (a test at another account); default the bills number. */
@@ -216,6 +221,9 @@ export async function sendBillTemplate(args: {
     // Only the View button carries a variable; the app button's URL is fixed.
     if (args.approved.viewButton?.trim()) {
         comps.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: args.linkCode }] });
+    }
+    if (args.copyCode) {
+        comps.push({ type: "button", sub_type: "copy_code", index: "0", parameters: [{ type: "coupon_code", coupon_code: args.copyCode }] });
     }
     return sendFrom(args.fromNumberId, {
         messaging_product: "whatsapp",
@@ -239,6 +247,34 @@ export async function sendTextMessage(mobile10: string, text: string, fromNumber
         type: "text",
         text: { body: text, preview_url: false },
     });
+}
+
+/**
+ * A free text with an "Open in app" button under it. Outside a template WhatsApp
+ * allows one link button and no call button. A text past the button message's
+ * 1024 characters, or one Meta refuses, goes as plain text; an unclear result is
+ * thrown — the customer may already have it.
+ */
+export async function sendTextWithAppButton(mobile10: string, text: string, fromNumberId?: string | null): Promise<string> {
+    if (text.length <= 1024) {
+        try {
+            return await sendFrom(fromNumberId, {
+                messaging_product: "whatsapp",
+                recipient_type: "individual",
+                to: `+91${mobile10}`,
+                type: "interactive",
+                interactive: {
+                    type: "cta_url",
+                    body: { text },
+                    action: { name: "cta_url", parameters: { display_text: "Open in app", url: WA_APP_LINK } },
+                },
+            });
+        } catch (e) {
+            if (!isWaRefused(e)) throw e;
+            console.error("[whatsapp] button message refused, sending plain text", e);
+        }
+    }
+    return sendTextMessage(mobile10, text, fromNumberId);
 }
 
 export type WaMenuOption = { id: string; title: string; description?: string };

@@ -97,12 +97,13 @@ export function couponUseAt(channels: "POS" | "SHOP" | "BOTH"): string {
 }
 
 /// The shared human-readable message body used by every channel.
-export function couponMessage(info: CouponShareInfo): string {
+export function couponMessage(info: CouponShareInfo, whatsapp = false): string {
     const lines = [
         `🎟️ ${info.brandName} coupon — ${info.name}`,
         ``,
         info.value,
-        `Code: ${info.code}`,
+        // Stars are WhatsApp's bold; an email would show them as typed.
+        `🎟️ CODE: ${whatsapp ? `*${info.code}*` : info.code}`,
     ];
     if (info.minBill && info.minBill > 0) lines.push(`Min bill: ${fmtINR(info.minBill)}`);
     if (info.validUntil) lines.push(`Valid till: ${couponLastDay(info.validUntil)}`);
@@ -113,14 +114,14 @@ export function couponMessage(info: CouponShareInfo): string {
 /// wa.me deep link (opens app on mobile, WhatsApp Web/desktop on desktop).
 export function couponWhatsappUrl(info: CouponShareInfo, phone?: string | null): string {
     const num = (phone ?? "").replace(/\D/g, "");
-    return `https://wa.me/${num}?text=${encodeURIComponent(couponMessage(info))}`;
+    return `https://wa.me/${num}?text=${encodeURIComponent(couponMessage(info, true))}`;
 }
 
 /// WhatsApp Web compose link with the message prefilled (image pasted separately).
 export function couponWhatsappWebUrl(info: CouponShareInfo, phone?: string | null): string {
     const num = (phone ?? "").replace(/\D/g, "");
     const base = num ? `https://web.whatsapp.com/send?phone=${num}&text=` : "https://web.whatsapp.com/send?text=";
-    return base + encodeURIComponent(couponMessage(info));
+    return base + encodeURIComponent(couponMessage(info, true));
 }
 
 /// mailto deep link.

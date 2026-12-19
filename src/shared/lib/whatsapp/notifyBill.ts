@@ -12,6 +12,7 @@ import {
     WA_APP_LINK,
     WA_BILL_LINK_BASE,
     VOUCHER_KINDS,
+    hasCopyCodeButton,
     WA_TEMPLATE_LABEL,
     autoKindForVoucherType,
     fillBody,
@@ -600,7 +601,7 @@ async function sendWhatsApp(kind: WaAnyKind, linkCode: string, mobile: string | 
     }
     if (!(await isBillSendConfigured())) return { status: "not-configured" };
     const send = (fromNumberId?: string) =>
-        sendBillTemplate({ mobile10: mobile, name: tpl.name, approved: tpl.draft, values, linkCode, headerImage, fromNumberId });
+        sendBillTemplate({ mobile10: mobile, name: tpl.name, approved: tpl.draft, values, linkCode, headerImage, copyCode: hasCopyCodeButton(kind) ? values.code : undefined, fromNumberId });
     // Only a proven refusal tries the other numbers on the same WhatsApp account
     // (they share the template). Unclear stops — the customer may have it.
     return sendWithFallback(() => send(), async () => {

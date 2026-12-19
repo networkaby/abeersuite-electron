@@ -3,8 +3,10 @@ import { loadCustomerCoupons } from "@/modules/coupons/lib/customerCoupons";
 
 export type PortalCoupon = {
     id: number;
-    /** Null for an offer that applies by itself at checkout. */
+    /** Null when the offer has no code to type. */
     code: string | null;
+    /** Applies by itself at checkout. */
+    auto: boolean;
     title: string;
     /** What it gives, in words: "10% off up to ₹500", "₹200 off", "Free Mouse". */
     benefit: string;
@@ -26,7 +28,7 @@ export type PortalCoupon = {
  */
 export async function loadPortalCoupons(accountId: number): Promise<PortalCoupon[]> {
     return (await loadCustomerCoupons(accountId)).flatMap((c) => c.channels === "POS" ? [] : [{
-        id: c.id, code: c.code, title: c.name, benefit: c.benefit, description: c.description,
+        id: c.id, code: c.code, auto: c.auto, title: c.name, benefit: c.benefit, description: c.description,
         minBill: c.minBill, endsAt: c.endsAt, mine: c.mine, usesLeft: c.usesLeft,
         forWhom: c.eligibility === "NEW" ? "New customers only" : c.eligibility === "RETURNING" ? "Returning customers only" : null,
     }]);

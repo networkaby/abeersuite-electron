@@ -6,7 +6,7 @@ import { loadCurrencySymbol } from "@/shared/lib/format/currencySymbol.server";
 import { loadPartyPricing } from "@/modules/pricing-strategy/lib/groupPricingServer";
 import { TIER_SPEND_VOUCHER_TYPES } from "@/shared/lib/pricing/tierSpend";
 import { getWaTemplateDraft } from "@/shared/lib/whatsapp/waTemplateStore";
-import { fillBody } from "@/shared/lib/whatsapp/billTemplates";
+import { WA_CALL_BUTTON, fillBody } from "@/shared/lib/whatsapp/billTemplates";
 import { loadCustomerCoupons } from "./customerCoupons";
 import { buildOfferReply } from "./offerReply";
 
@@ -41,5 +41,7 @@ export async function offerReplyText(d: { customerName: string | null; accountId
         greeting: coupons.length ? fillBody(draft.body, { customer, shop }) : `Hi ${customer} 👋 Thank you for writing to ${shop}.`,
         coupons,
         link: `${COMPANY_DETAILS.sites.shop}/portal/coupons`,
+        // With +91 and no spaces WhatsApp makes it a tap-to-call link.
+        phone: WA_CALL_BUTTON.phone,
     });
 }

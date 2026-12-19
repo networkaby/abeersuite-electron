@@ -8,9 +8,9 @@ import { WA_MARKETING_RATE_RUPEES } from "@/shared/lib/constants/campaigns";
 import { isMarketingOptedOut } from "@/shared/lib/consent/marketingOptOut";
 import { loadPartyPricing } from "@/modules/pricing-strategy/lib/groupPricingServer";
 import { recordBillMessage, replyWindowOpen } from "@/modules/message/lib/customerMessages";
-import { WA_APP_LINK, fillBody, waSendHint, type WaFieldValues } from "@/shared/lib/whatsapp/billTemplates";
+import { WA_APP_LINK, WA_COPY_CODE_MAX, fillBody, waSendHint, type WaFieldValues } from "@/shared/lib/whatsapp/billTemplates";
 import { getApprovedWaTemplate, getWaTemplateDraft, waSendState } from "@/shared/lib/whatsapp/waTemplateStore";
-import { isBillSendConfigured, sendTextMessage } from "@/shared/lib/whatsapp/metaTemplates";
+import { isBillSendConfigured, sendTextWithAppButton } from "@/shared/lib/whatsapp/metaTemplates";
 import { isSupplierAccount, sendPushAndWhatsApp } from "@/shared/lib/whatsapp/notifyBill";
 import { sendWithFallback, type WaOutcome } from "@/shared/lib/whatsapp/waSendOutcome";
 import { couponLastDay, couponShareBlock, couponUseAt, couponValueText } from "./couponShare";
@@ -81,6 +81,9 @@ async function prepare(couponId: number, accountId: number) {
         if (!configured) return "WhatsApp sending is not set up";
         // Switched off stops both ways; a missing approval stops only the paid one.
         if (sendState === "off" || (!free && sendState !== "ready")) return waSendHint(sendState);
+        // The paid template's Copy code button must carry a code, and a short one.
+        if (!free && !c.code) return "This coupon has no code — add one to send it, or send it within 24 hours of the customer's message";
+        if (!free && c.code!.length > WA_COPY_CODE_MAX) return `The code is longer than ${WA_COPY_CODE_MAX} characters — WhatsApp's Copy code button cannot carry it`;
         return null;
     };
 
@@ -89,7 +92,7 @@ async function prepare(couponId: number, accountId: number) {
         shop: getOrganisation().brandName,
         app: WA_APP_LINK,
         offer: couponValueText(c),
-        code: c.applyMode === "AUTO" ? "No code needed, applies by itself" : c.code ?? "",
+        code: c.code ?? "Not needed, applies by itself",
         minBill: Number(c.minBillValue ?? 0) > 0 ? formatInrLoose(Number(c.minBillValue)) : "No minimum",
         validTill: c.endsAt ? couponLastDay(c.endsAt) : "No end date",
         useAt: couponUseAt(c.channels),
@@ -124,7 +127,7 @@ export async function sendCoupon(couponId: number, accountId: number, again: boo
     const phone = preview.phone;
 
     if (preview.free) {
-        const wa = await sendWithFallback(() => sendTextMessage(phone, preview.text, p.fromNumberId));
+        const wa = await sendWithFallback(() => sendTextWithAppButton(phone, preview.text, p.fromNumberId));
         if (wa.messageId) {
             await recordBillMessage({ mobile10: phone, externalId: wa.messageId, billKind: KIND, billRefId: couponId, body: preview.text });
         }

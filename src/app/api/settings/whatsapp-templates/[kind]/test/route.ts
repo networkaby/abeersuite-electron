@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requirePermission } from "@/shared/lib/auth/permissions";
 import { validateRequest } from "@/shared/lib/api";
 import { normalizeMobile10 } from "@/shared/lib/auth/portalIdentifier";
-import { WA_BILL_LINK_BASE, hasImageHeader, isWaKind, sampleValuesFor } from "@/shared/lib/whatsapp/billTemplates";
+import { WA_BILL_LINK_BASE, hasCopyCodeButton, hasImageHeader, isWaKind, sampleValuesFor } from "@/shared/lib/whatsapp/billTemplates";
 import { encodeUpiPayCode } from "@/modules/pos/lib/upiPayLink";
 import { listWaTemplates } from "@/shared/lib/whatsapp/waTemplateStore";
 import { billWabaId, isBillSendConfigured, sendBillTemplate } from "@/shared/lib/whatsapp/metaTemplates";
@@ -52,6 +52,7 @@ export async function POST(req: Request, { params }: RouteCtx) {
             approved: t.approved,
             values: sampleValuesFor(kind),
             linkCode: payCode ?? "0",
+            copyCode: hasCopyCodeButton(kind) ? sampleValuesFor(kind).code : undefined,
             headerImage: payCode ? `${WA_BILL_LINK_BASE}${payCode}/qr` : undefined,
             fromNumberId,
         });

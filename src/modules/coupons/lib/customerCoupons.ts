@@ -6,8 +6,10 @@ import { couponValueText } from "./couponShare";
 /** One live coupon a customer can be told about — plain data, safe to cache. */
 export type CustomerCoupon = {
     id: number;
-    /** Null for an offer that applies by itself. */
+    /** Null when the offer has no code to type. */
     code: string | null;
+    /** Applies by itself; its code, if any, works too. */
+    auto: boolean;
     name: string;
     benefit: string;
     description: string | null;
@@ -59,7 +61,8 @@ async function compute(accountId: number | null): Promise<CustomerCoupon[]> {
         if (usesLeft != null && usesLeft <= 0) return [];
         return [{
             id: c.id,
-            code: c.applyMode === "AUTO" ? null : c.code,
+            code: c.code,
+            auto: c.applyMode === "AUTO",
             name: c.name,
             benefit: couponValueText(c),
             description: c.description,

@@ -14,20 +14,26 @@ export function isOfferRequest(text: string): boolean {
     return text.length <= WA_OFFER_TEXT_MAX_CHARS && WORDS.test(text);
 }
 
-type ReplyCoupon = Pick<CustomerCoupon, "code" | "benefit" | "channels" | "minBill" | "endsAt" | "mine">;
+type ReplyCoupon = Pick<CustomerCoupon, "code" | "auto" | "benefit" | "channels" | "minBill" | "endsAt" | "mine">;
 
 function couponBlock(c: ReplyCoupon, n: number): string {
     const terms = [
-        c.code ? `Code: *${c.code}*` : "No code needed, applies by itself",
         c.minBill ? `Minimum bill ${formatInrLoose(c.minBill)}` : "",
         c.endsAt ? `Till ${couponLastDay(c.endsAt)}` : "",
     ].filter(Boolean).join(" · ");
-    return `*${n}. ${c.benefit}*${c.mine ? " (just for you)" : ""}\n${terms}\nUse at: ${couponUseAt(c.channels)}`;
+    return [
+        `*${n}. ${c.benefit}*${c.mine ? " (just for you)" : ""}`,
+        // The code stands alone — it is what the customer needs to find.
+        c.code ? `🎟️ CODE: *${c.code}*` : "No code needed, applies by itself",
+        c.code && c.auto ? "Also applies by itself" : "",
+        terms,
+        `Use at: ${couponUseAt(c.channels)}`,
+    ].filter(Boolean).join("\n");
 }
 
 /** The whole message: greeting, each coupon, then how to claim. Coupons that
  *  would pass WhatsApp's length limit are counted and left to the link. */
-export function buildOfferReply(d: { greeting: string; coupons: ReplyCoupon[]; link: string }): string {
+export function buildOfferReply(d: { greeting: string; coupons: ReplyCoupon[]; link: string; phone: string }): string {
     if (d.coupons.length === 0) {
         return `${d.greeting}\n\nNo coupon is running right now. Our team will reply here shortly and help you with the best price.`;
     }
@@ -35,7 +41,7 @@ export function buildOfferReply(d: { greeting: string; coupons: ReplyCoupon[]; l
         d.coupons.some((c) => c.channels !== "SHOP") ? "*At our counter:* show this message before billing." : "",
         d.coupons.some((c) => c.channels !== "POS") ? "*On our website or app:* add items to the cart and enter the code at checkout." : "",
     ].filter(Boolean).join("\n");
-    const tail = `${how}\n\nSee your coupons: ${d.link}`;
+    const tail = `${how}\n\nSee your coupons: ${d.link}\nNeed help? Call us at ${d.phone}`;
     const blocks: string[] = [];
     let size = d.greeting.length + tail.length + 60;
     for (const c of d.coupons) {
