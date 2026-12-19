@@ -346,7 +346,9 @@ export function AllocateVoucherDialog({
                                 </div>
                             ) : null}
 
-                            <TableScrollArea className="max-h-[60vh] min-h-0">
+                            {/* flex-col: the dialog has only a max height, so the viewport must shrink as a
+                                flex child; its own height:100% resolves to auto and clips the last rows. */}
+                            <TableScrollArea className="flex max-h-[60vh] flex-col">
                                 <Table>
                                     <TableHeader className="bg-muted/40 sticky top-0 z-10">
                                         <TableRow>
