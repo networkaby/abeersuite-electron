@@ -78,6 +78,42 @@ export function subtreeIds(rows: { id: number; parentId?: number | null }[] | Ma
     return out;
 }
 
+export type TreeTick = { state: "all" | "some" | "none"; picked: number; total: number };
+
+/**
+ * Three-state ticks for a tick-tree. `picked` ids each stand for their whole
+ * subtree, so a ticked parent needs no child ids beside it. `picked` / `total`
+ * on a row count its end nodes (the rows with no children) below it.
+ */
+export function treeTicks(rows: { id: number; parentId?: number | null }[], picked: number[]): Map<number, TreeTick> {
+    const kids = childrenMap(rows);
+    const on = new Set(picked.flatMap((id) => subtreeIds(kids, id)));
+    return new Map(rows.map((r) => {
+        const ends = subtreeIds(kids, r.id).filter((id) => !kids.has(id));
+        const n = ends.filter((id) => on.has(id)).length;
+        return [r.id, { state: n === 0 ? "none" : n === ends.length ? "all" : "some", picked: n, total: ends.length }];
+    }));
+}
+
+/**
+ * Click a tick: an "all" row clears its subtree, any other row fills it. Returns
+ * the shortest list for `treeTicks` — a fully ticked parent replaces its children.
+ */
+export function toggleTreeTick(rows: { id: number; parentId?: number | null }[], picked: number[], id: number): number[] {
+    const kids = childrenMap(rows);
+    const on = new Set(picked.flatMap((p) => subtreeIds(kids, p)));
+    const clear = treeTicks(rows, picked).get(id)?.state === "all";
+    for (const s of subtreeIds(kids, id)) {
+        if (clear) on.delete(s);
+        else on.add(s);
+    }
+    const ends = [...on].filter((s) => !kids.has(s));
+    const after = treeTicks(rows, ends);
+    return rows
+        .filter((r) => after.get(r.id)?.state === "all" && (r.parentId == null || after.get(r.parentId)?.state !== "all"))
+        .map((r) => r.id);
+}
+
 /** Ancestors nearest-first: [parent, grandparent, …] (not the id itself). Safe on a loop. */
 export function ancestorIds(id: number, parentOf: (id: number) => number | null | undefined): number[] {
     const out: number[] = [];

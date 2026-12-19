@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchableSelect } from "@/shared/components/SearchableSelect";
-import { treeSelectOptions } from "@/shared/lib/tree";
+import { TreeTickSelect } from "@/shared/components/TreeTickSelect";
 import { CouponHelpDialog } from "./CouponHelpDialog";
 import { extractApiError } from "@/shared/lib/api";
 import { parseDecimalInput, parseDigitsInput, toDateInput } from "@/shared/lib/format";
@@ -227,7 +227,7 @@ export function CouponForm({ initial, masters, onSaved, onCancel, embedded, full
             buyQty: type === "BOGO" ? optNum(buyQty) : null,
             getQty: type === "BOGO" ? optNum(getQty) : null,
             setPriceAmt: type === "SET_PRICE" ? optNum(setPriceAmt) : null,
-            rules: rules.filter((r) => r.productId != null || r.categoryId != null),
+            rules: rules.filter((r) => !ruleIsEmpty(r)),
             startsAt: fromDateInput(startsAt),
             endsAt: fromDateInput(endsAt),
             minBillValue: optNum(minBillValue),
@@ -640,7 +640,8 @@ type RuleField = (typeof RULE_FIELDS)[number];
 
 const ruleIsEmpty = (r: CouponRule) => RULE_FIELDS.every((f) => r[f] == null);
 
-/// Compose a rule across the four pickers, then "Add rule" commits it as one chip.
+/// Compose a rule across the pickers, then "Add rule" commits it as chips: one per
+/// ticked group (a rule holds one group), each with the same product / brand.
 /// Anything left blank is simply absent from the AND.
 function RuleEditor({ rules, setRules, masters, prodOpts }: {
     rules: CouponRule[];
@@ -650,6 +651,8 @@ function RuleEditor({ rules, setRules, masters, prodOpts }: {
 }) {
     const { categories, products, groups, brands } = masters;
     const [draft, setDraft] = useState<CouponRule>(EMPTY_RULE);
+    const [groupIds, setGroupIds] = useState<number[]>([]);
+    const parentIds = useMemo(() => new Set(groups.map((g) => g.parentId)), [groups]);
 
     const named = (list: NamedOpt[], id: number, fallback: string) => list.find((x) => x.id === id)?.name ?? `${fallback} #${id}`;
     const labelFor = (r: CouponRule, f: RuleField): string => {
@@ -657,23 +660,32 @@ function RuleEditor({ rules, setRules, masters, prodOpts }: {
         switch (f) {
             case "productId": { const p = products.find((x) => x.id === id); return p ? `${p.sku} — ${p.name}` : `#${id}`; }
             case "categoryId": return named(categories, id, "cat");
-            case "groupId": return named(groups, id, "group");
+            case "groupId": return `${named(groups, id, "group")}${parentIds.has(id) ? " (all)" : ""}`;
             case "brandId": return named(brands, id, "brand");
         }
     };
     /// "Samsung + Phones" — the AND of every field set on the rule.
     const ruleLabel = (r: CouponRule) => RULE_FIELDS.filter((f) => r[f] != null).map((f) => labelFor(r, f)).join(" + ");
 
-    const addDraft = () => { setRules([...rules, draft]); setDraft({ ...EMPTY_RULE, kind: draft.kind }); };
+    const sameRule = (a: CouponRule, b: CouponRule) => a.kind === b.kind && RULE_FIELDS.every((f) => a[f] === b[f]);
+    const addDraft = () => {
+        const added: CouponRule[] = groupIds.length ? groupIds.map((groupId) => ({ ...draft, groupId })) : [draft];
+        setRules([...rules, ...added.filter((a) => !rules.some((r) => sameRule(r, a)))]);
+        setDraft({ ...EMPTY_RULE, kind: draft.kind });
+        setGroupIds([]);
+    };
 
-    const pickers: { field: RuleField; placeholder: string; width: string; options: { value: number; label: string; leaf?: string }[] }[] = [
-        { field: "productId", placeholder: "+ product", width: "w-48", options: prodOpts },
-        // No collection picker: collections are shop-only (a product may sit in
-        // several), so item rules key on product / group / brand. A saved
-        // collection rule still shows as its chip.
-        { field: "groupId", placeholder: "+ group", width: "w-44", options: treeSelectOptions(groups) },
-        { field: "brandId", placeholder: "+ brand", width: "w-40", options: brands.map((b) => ({ value: b.id, label: b.name })) },
-    ];
+    const picker = (field: "productId" | "brandId", placeholder: string, width: string, options: { value: number; label: string; leaf?: string }[]) => (
+        <div className={width}>
+            <SearchableSelect<number>
+                value={draft[field]}
+                options={options}
+                onChange={(v) => setDraft({ ...draft, [field]: v })}
+                placeholder={placeholder}
+                triggerClassName="h-8 text-xs"
+            />
+        </div>
+    );
 
     return (
         <div className="space-y-2 rounded-md border border-border/60 p-2.5">
@@ -685,23 +697,20 @@ function RuleEditor({ rules, setRules, masters, prodOpts }: {
                         <SelectItem value="EXCLUDE">Exclude</SelectItem>
                     </SelectContent>
                 </Select>
-                {pickers.map((p) => (
-                    <div key={p.field} className={p.width}>
-                        <SearchableSelect<number>
-                            value={draft[p.field]}
-                            options={p.options}
-                            onChange={(v) => setDraft({ ...draft, [p.field]: v })}
-                            placeholder={p.placeholder}
-                            triggerClassName="h-8 text-xs"
-                        />
-                    </div>
-                ))}
-                <Button size="sm" variant="secondary" className="h-8 text-xs" disabled={ruleIsEmpty(draft)} onClick={addDraft}>
+                {/* No collection picker: collections are shop-only (a product may sit in
+                    several), so item rules key on product / group / brand. A saved
+                    collection rule still shows as its chip. */}
+                {picker("productId", "+ product", "w-48", prodOpts)}
+                <div className="w-44">
+                    <TreeTickSelect rows={groups} value={groupIds} onChange={setGroupIds} placeholder="+ group" noun="groups" triggerClassName="h-8 text-xs" />
+                </div>
+                {picker("brandId", "+ brand", "w-40", brands.map((b) => ({ value: b.id, label: b.name })))}
+                <Button size="sm" variant="secondary" className="h-8 text-xs" disabled={ruleIsEmpty(draft) && groupIds.length === 0} onClick={addDraft}>
                     Add rule
                 </Button>
             </div>
             <p className="text-[10px] text-muted-foreground">
-                Fields set on one rule must ALL match — brand + group = that brand&rsquo;s items in that group. A group also covers its sub-groups. Separate rules match independently.
+                Fields set on one rule must ALL match — brand + group = that brand&rsquo;s items in that group. Tick a whole group to cover all its sub-groups, new ones too. Separate rules match independently.
             </p>
             {rules.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">

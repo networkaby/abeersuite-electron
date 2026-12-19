@@ -17,10 +17,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
-import { useEscapeLayer } from "@/shared/hooks/useEscape";
-
-/// Room the popover needs below the trigger (search box + list) before it flips up.
-const DROP_SPACE_PX = 320;
+import { useSelectPopover } from "@/shared/hooks/useSelectPopover";
 
 export interface SearchableSelectOption<V extends string | number> {
     value: V;
@@ -60,14 +57,8 @@ export function SearchableSelect<V extends string | number>({
     onCreate,
     createLabel = "+ New",
 }: SearchableSelectProps<V>) {
-    const [open, setOpen] = useState(false);
-    const [query, setQuery] = useState("");
+    const { open, setOpen, toggle, query, setQuery, dropUp, wrapRef, inputRef } = useSelectPopover();
     const [highlight, setHighlight] = useState(0);
-    /// Open upwards when the trigger sits too near the bottom of the screen
-    /// (e.g. the last row of a dialog) — decided once, on open.
-    const [dropUp, setDropUp] = useState(false);
-    const wrapRef = useRef<HTMLDivElement | null>(null);
-    const inputRef = useRef<HTMLInputElement | null>(null);
     const listRef = useRef<HTMLUListElement | null>(null);
 
     const selected = options.find((o) => o.value === value) ?? null;
@@ -85,25 +76,6 @@ export function SearchableSelect<V extends string | number>({
         }
         return [...prefix, ...sub];
     }, [options, query]);
-
-    // Close on outside click.
-    useEffect(() => {
-        if (!open) return;
-        function onDoc(e: MouseEvent) {
-            if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-        }
-        document.addEventListener("mousedown", onDoc);
-        return () => document.removeEventListener("mousedown", onDoc);
-    }, [open]);
-    // Esc closes only this list — not the dialog around it, nor the page behind.
-    useEscapeLayer(open, () => setOpen(false));
-
-    // Focus the search input each time the popover opens. (Query + highlight are
-    // reset in the toggle/onChange handlers so we don't call setState in an effect.)
-    useEffect(() => {
-        if (!open) return;
-        requestAnimationFrame(() => inputRef.current?.focus());
-    }, [open]);
 
     useEffect(() => {
         if (!open || !listRef.current) return;
@@ -127,14 +99,7 @@ export function SearchableSelect<V extends string | number>({
         <div ref={wrapRef} className="relative">
             <button
                 type="button"
-                onClick={() => {
-                    if (!open) {
-                        setQuery(""); setHighlight(0);
-                        const r = wrapRef.current?.getBoundingClientRect();
-                        setDropUp(!!r && window.innerHeight - r.bottom < DROP_SPACE_PX && r.top > window.innerHeight - r.bottom);
-                    }
-                    setOpen((o) => !o);
-                }}
+                onClick={() => { setHighlight(0); toggle(); }}
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 aria-label={ariaLabel}
