@@ -462,7 +462,6 @@ export function PosBillSummary({
                         className="h-7 w-18 text-right text-xs"
                     />
                 </div>
-                {billDiscount && <BillDiscountInput {...billDiscount} />}
                 {/* Round-off */}
                 <div className="flex items-center gap-1">
                     <Label htmlFor="pos-roundoff" className="text-muted-foreground">
@@ -503,6 +502,7 @@ export function PosBillSummary({
                         }}
                     />
                 </div>
+                {billDiscount && <BillDiscountInput {...billDiscount} />}
             </div>
             {giftCardApplied > 0.005 && (
                 <div className="flex items-center justify-between text-xs font-medium">
