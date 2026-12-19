@@ -210,9 +210,9 @@ export default function AppCheckout() {
                             {c.couponDiscount > 0 && <Row k={`Coupon (${c.tierPreview?.coupon?.code})`} v={`−${formatRupeesFromPaise(c.couponDiscount)}`} good />}
                             {c.onTopDiscount > 0 && <Row k={`On top (${c.tierPreview?.onTop?.name})`} v={`−${formatRupeesFromPaise(c.onTopDiscount)}`} good />}
                             {c.loyaltyDiscount > 0 && <Row k={`Points (${c.tierPreview?.loyalty?.redeemPoints})`} v={`−${formatRupeesFromPaise(c.loyaltyDiscount)}`} good />}
-                            {(c.tierPreview?.freeGrant || c.tierPreview?.moneyGrant) && (
-                                <Row k={`${c.tierPreview.freeGrant?.productName ?? c.tierPreview.moneyGrant?.productName} (gift)`} v="FREE" good />
-                            )}
+                            {[c.tierPreview?.freeGrant, c.tierPreview?.moneyGrant].map((g) => g && (
+                                <Row key={g.code} k={`${g.productName}${g.freeQty > 1 ? ` × ${g.freeQty}` : ""} (gift)`} v="FREE" good />
+                            ))}
                             <Row k={`Delivery${c.selected ? ` · ${c.selected.label}` : ""}`} v={c.shipping === 0 ? "FREE" : formatRupeesFromPaise(c.shipping)} />
                             <div className="flex justify-between border-t pt-2 text-base font-semibold">
                                 <span>Total</span>

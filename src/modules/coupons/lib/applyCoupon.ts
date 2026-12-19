@@ -376,6 +376,31 @@ export async function selectCouponForCart(
     return { kind: "none" };
 }
 
+type OnTopSelection = Extract<CouponSelection, { kind: "free-grant" } | { kind: "on-top" }>;
+
+/// Both coupon places of an online order: the money coupon and the on-top one.
+/// The shop has a single code box, so a typed on-top code fills only its own place
+/// and the best AUTO money offer still applies (the POS has a box for each).
+/// `moneyTyped` = the customer typed the money coupon, so a clash is told to them.
+export async function selectCouponSlots(
+    tx: Tx,
+    args: Parameters<typeof selectCouponForCart>[1],
+): Promise<{ money: CouponSelection; onTop: OnTopSelection | null; moneyTyped: boolean }> {
+    let money = await selectCouponForCart(tx, args);
+    let moneyTyped = !!args.code?.trim();
+    let onTop: OnTopSelection | null = null;
+    if (money.kind === "free-grant" || money.kind === "on-top") {
+        onTop = money;
+        moneyTyped = false;
+        money = await selectCouponForCart(tx, { ...args, code: null });
+    }
+    if (!onTop) {
+        const auto = await selectAutoOnTopCoupon(tx, args);
+        if (auto.kind === "free-grant" || auto.kind === "on-top") onTop = auto;
+    }
+    return { money, onTop, moneyTyped };
+}
+
 /// Record a redemption inside the sale tx.
 export async function recordCouponRedemption(
     tx: Tx,

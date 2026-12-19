@@ -224,18 +224,12 @@ export default function ShopCartPage() {
                                     </span>
                                 </div>
                             )}
-                            {(tierPreview?.freeGrant || tierPreview?.moneyGrant) && (
-                                <div className="flex justify-between gap-4 text-emerald-600 dark:text-emerald-400">
-                                    <span>
-                                        {tierPreview.freeGrant?.productName ?? tierPreview.moneyGrant?.productName}
-                                        {(tierPreview.freeGrant?.freeQty ?? tierPreview.moneyGrant?.freeQty ?? 0) > 1
-                                            ? ` × ${tierPreview.freeGrant?.freeQty ?? tierPreview.moneyGrant?.freeQty}`
-                                            : ""}{" "}
-                                        FREE
-                                    </span>
+                            {[tierPreview?.freeGrant, tierPreview?.moneyGrant].map((g) => g && (
+                                <div key={g.code} className="flex justify-between gap-4 text-emerald-600 dark:text-emerald-400">
+                                    <span>{g.productName}{g.freeQty > 1 ? ` × ${g.freeQty}` : ""}</span>
                                     <span className="tabular-nums font-medium">FREE</span>
                                 </div>
-                            )}
+                            ))}
                             {tierPreview?.onTop && (
                                 <div className="flex justify-between gap-4 text-emerald-600 dark:text-emerald-400">
                                     <span>On top ({tierPreview.onTop.name})</span>

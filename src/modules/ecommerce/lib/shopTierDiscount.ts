@@ -3,8 +3,7 @@ import { resolveTierForAccount } from "@/shared/lib/pricing";
 import { resolveEffectiveCostMap } from "@/modules/pricing-strategy/lib/resolveCost";
 import { resolveProductTax } from "@/modules/inventory/lib/gstResolver";
 import {
-    selectCouponForCart,
-    selectAutoOnTopCoupon,
+    selectCouponSlots,
     finalizeCouponAmount,
     couponExclusionMask,
     type CartLineLite,
@@ -37,7 +36,7 @@ import { loadProtectedProductIds } from "@/modules/retention/lib/protection";
 //     clampRedemption). Points are only VALIDATED here — the invoice
 //     conversion burns the lots when it posts.
 //   • Coupon — explicit code or the best AUTO offer (channel SHOP), valued by
-//     the shared selectCouponForCart, then finalizeCouponAmount runs the POS
+//     the shared selectCouponSlots, then finalizeCouponAmount runs the POS
 //     stacking rules: a non-stackable coupon DROPS the tier and cannot combine
 //     with loyalty points (explicit code → hard error, like the POS counter;
 //     an AUTO offer is skipped silently — the customer chose their points).
@@ -243,6 +242,8 @@ export async function computeShopCartBenefits(
     let moneyGrant: ShopCartBenefits["moneyGrant"] = null;
     let couponError: string | null = null;
     let selected: CouponSelection = { kind: "none" };
+    /** The customer typed the money coupon (not just an on-top code). */
+    let moneyTyped = false;
     let couponConfig: { couponExpenseAccountId: number | null } | null = null;
     let couponLines: CartLineLite[] = [];
     let couponGoodsValue = 0;
@@ -295,53 +296,30 @@ export async function computeShopCartBenefits(
                 isNewCustomer: tierCtx.isNewCustomer,
                 now: new Date(),
             };
-            if (!noExpenseLedger) {
-                selected = await selectCouponForCart(db, {
-                    code: opts.couponCode, autoApply: opts.autoApply, channel: "SHOP", input,
-                    bill: {
-                        lineTierRupees: lines.map((l, i) => ((rawLineDisc.get(i) ?? 0) / 100) * (1 + (taxRateById.get(l.productId) ?? 0) / 100)),
-                        // Points are worked out after this; an exclusive AUTO offer
-                        // gives way to them in the finalize step below.
-                        loyaltyRupees: 0,
-                        maxTotalDiscountPct: tierCtx.totalCapPct,
-                        maxCouponDiscountPct: tierCtx.couponCapPct,
-                    },
-                });
-                if (selected.kind === "error") couponError = selected.reason;
-                // A typed independent FREE_ITEM / BOGO code isn't a money ₹ —
-                // route it to the on-top slot: fully free → the grant (rule 1),
-                // partial → the on-top ₹ (rule 2).
-                else if (selected.kind === "free-grant") {
-                    freeGrant = await toGrant(selected);
-                    selected = { kind: "none" };
-                } else if (selected.kind === "on-top") {
-                    onTop = {
-                        couponId: selected.coupon.id,
-                        code: selected.coupon.code,
-                        name: selected.coupon.name,
-                        discountPaise: Math.round(selected.discountRupees * 100),
-                    };
-                    selected = { kind: "none" };
-                } else if (selected.kind === "money-grant") {
-                    // Rule 3 — kept as the MONEY winner (exclusivity applies);
-                    // the grant is materialized after the tier interplay below.
-                }
-            }
-            // On-top slot: a typed independent code won above; otherwise the
-            // best eligible AUTO on-top offer fires on its own (POS parity). No
-            // expense ledger needed for a grant — but a partial's ₹ does need it
-            // (checked in the orders route, which freezes the charge).
-            if (!freeGrant && !onTop) {
-                const autoTop = await selectAutoOnTopCoupon(db, { channel: "SHOP", input, protectedProductIds });
-                if (autoTop.kind === "free-grant") freeGrant = await toGrant(autoTop);
-                else if (autoTop.kind === "on-top") {
-                    onTop = {
-                        couponId: autoTop.coupon.id,
-                        code: autoTop.coupon.code,
-                        name: autoTop.coupon.name,
-                        discountPaise: Math.round(autoTop.discountRupees * 100),
-                    };
-                }
+            // No expense ledger → no money coupon; a free on-top grant needs none. (A
+            // partial's ₹ does — the orders route checks it when freezing the charge.)
+            const slots = await selectCouponSlots(db, {
+                code: opts.couponCode, autoApply: opts.autoApply && !noExpenseLedger, channel: "SHOP", input, protectedProductIds,
+                bill: {
+                    lineTierRupees: lines.map((l, i) => ((rawLineDisc.get(i) ?? 0) / 100) * (1 + (taxRateById.get(l.productId) ?? 0) / 100)),
+                    // Points are worked out after this; an exclusive AUTO offer
+                    // gives way to them in the finalize step below.
+                    loyaltyRupees: 0,
+                    maxTotalDiscountPct: tierCtx.totalCapPct,
+                    maxCouponDiscountPct: tierCtx.couponCapPct,
+                },
+            });
+            selected = slots.money;
+            moneyTyped = slots.moneyTyped;
+            if (selected.kind === "error") couponError = selected.reason;
+            if (slots.onTop?.kind === "free-grant") freeGrant = await toGrant(slots.onTop);
+            else if (slots.onTop?.kind === "on-top") {
+                onTop = {
+                    couponId: slots.onTop.coupon.id,
+                    code: slots.onTop.coupon.code,
+                    name: slots.onTop.coupon.name,
+                    discountPaise: Math.round(slots.onTop.discountRupees * 100),
+                };
             }
         }
     }
@@ -413,7 +391,7 @@ export async function computeShopCartBenefits(
     };
     if (selected.kind === "ok" && couponConfig?.couponExpenseAccountId != null) {
         const redeeming = (loyalty?.redeemPoints ?? 0) > 0;
-        if (billScopeExclusive && redeeming && opts.couponCode?.trim()) {
+        if (billScopeExclusive && redeeming && moneyTyped) {
             // POS counter parity: an explicit non-stackable (whole-bill) code
             // cannot combine with points — surface the conflict, apply neither
             // (tier stays full, matching the pre-refactor `tierFactor` default).
@@ -457,7 +435,7 @@ export async function computeShopCartBenefits(
         // exclusivity interplay is real (a non-stackable grant still drops the
         // tier / blocks points). Grant materializes when it actually applies.
         const redeeming = (loyalty?.redeemPoints ?? 0) > 0;
-        if (billScopeExclusive && redeeming && opts.couponCode?.trim()) {
+        if (billScopeExclusive && redeeming && moneyTyped) {
             // Explicit code + points conflict — surface it, apply neither.
             couponError = "This coupon can't be combined with loyalty points. Remove the points to use it.";
             applyTierInFull();
