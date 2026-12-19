@@ -4,13 +4,15 @@ import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadShopProduct } from "@/shared/lib/shop/loadShopProduct";
-import { loadStorefrontProducts } from "@/shared/lib/shop/storefrontProducts";
-import { groupSubtreeIds, loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
+import { loadStorefrontProducts, loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { groupHref, groupSubtreeIds, loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { resolveShopSlugTarget, type ShopSlugTarget } from "@/shared/lib/shop/shopSlug";
 import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
 import ShopCatalogClient from "@/modules/external/shop/ShopCatalogClient";
 import ShopProductPage, { shopProductMetadata } from "@/modules/external/shop/ShopProductPage";
 import { loadShopAdContext } from "@/shared/lib/shop/adContext";
+import { adCandidateProducts } from "@/shared/lib/shop/ads";
+import { buildRelatedGroups } from "@/shared/lib/shop/relatedGroups";
 import { ChevronRight } from "lucide-react";
 import JsonLd from "@/shared/components/JsonLd";
 import { buildBreadcrumbLd } from "@/shared/lib/seo/jsonLd";
@@ -83,13 +85,27 @@ export default async function ShopSlugPage({
 
     const target = await resolveShopSlugTarget(slug);
     if (!target) notFound();
-    const [products, adContext, tiles, groupIndex] = await Promise.all([
+    const [products, adContext, tiles, groupIndex, catalogue] = await Promise.all([
         loadListing(target),
         loadShopAdContext(sp),
         loadBrowseTiles(),
         loadShopGroupIndex(),
+        loadStorefrontProductsCached(),
     ]);
     const related = relatedTiles(target, products, tiles, groupIndex);
+
+    // This page lists only its own products, so a short one has nothing left to
+    // fill its space with: related groups and ad products come from the whole
+    // (cached) catalogue, and only the few that can show are sent.
+    const fillerGroups = buildRelatedGroups(products, catalogue).map((g) => {
+        const groupId = g.items[0].groupId;
+        const slug = groupId != null ? groupIndex.get(groupId)?.slug ?? null : null;
+        return { ...g, href: groupHref({ name: g.category, slug }) };
+    });
+    const adProducts = adCandidateProducts(adContext, catalogue, [
+        ...products.map((p) => p.id),
+        ...fillerGroups.flatMap((g) => g.items.map((p) => p.id)),
+    ]);
 
     const allCategories = [...new Set(products.map((p) => p.category))];
 
@@ -154,6 +170,8 @@ export default async function ShopSlugPage({
                     initialQuery=""
                     initialCategory="all"
                     adContext={adContext}
+                    adProducts={adProducts}
+                    fillerGroups={fillerGroups}
                 />
             )}
         </main>

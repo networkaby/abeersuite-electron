@@ -309,6 +309,28 @@ function productCandidates(ad: ShopAd, products: ShopProductPublic[], exclude: S
     }
 }
 
+/**
+ * The few products the live product ads could show on a page that lists only
+ * part of the shop (a category, brand or collection): enough per ad for every
+ * spot, so the page does not carry the whole catalogue to the browser.
+ */
+export function adCandidateProducts(
+    { ads, adSeed, todayIso }: ShopAdContext,
+    catalogue: ShopProductPublic[],
+    onPageProductIds: Iterable<number>,
+): ShopProductPublic[] {
+    const exclude = new Set(onPageProductIds);
+    const out = new Map<number, ShopProductPublic>();
+    for (const ad of ads) {
+        if (ad.kind !== "product" || !isAdLive(ad, todayIso)) continue;
+        const list = productCandidates(ad, catalogue, exclude);
+        // A category ad takes turns through its whole category, so its few start at the visit's seed.
+        const start = ad.rule === "category" && list.length > 0 ? adSeed % list.length : 0;
+        for (const p of [...list.slice(start), ...list.slice(0, start)].slice(0, MAX_ADS_PER_PAGE)) out.set(p.id, p);
+    }
+    return [...out.values()];
+}
+
 // ── The picker ───────────────────────────────────────────────────────────────
 
 /** What a shop page hands its picker — built server-side by `loadShopAdContext`, or fetched by `useShopAdContext`. */
