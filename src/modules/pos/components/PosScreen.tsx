@@ -251,6 +251,7 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     accountId: number | null;
                     type: string | null;
                     reference: string;
+                    shippingAmt: string | number | null;
                     bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
                     lines: { productId: number; description: string | null; note: string | null; quantity: string | number; rate: string | number; taxRate: string | number; mrpPaise: number | null; savedSalePricePaise: number | null; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null; product: { sku: string; name: string } }[];
                     redemptionHolds?: { rewardType: "LOYALTY" | "COUPON" | "GIFT_CARD"; rewardRef: string | null; points: number | null; amount: number }[];
@@ -279,6 +280,9 @@ export default function PosScreen({ editId, fromId }: { editId?: number; fromId?
                     bundleId: l.bundleId ?? null,
                     bundleName: l.bundleName ?? null,
                 })));
+                // The freight the customer was quoted.
+                const shippingAmt = Number(data.shippingAmt ?? 0);
+                if (shippingAmt > 0) b.setShippingAmtStr(String(shippingAmt));
                 // Rewards held on the order: the sale must redeem exactly these, so
                 // pre-fill them. Codes still need the cashier's Apply (it checks them).
                 const holds = data.redemptionHolds ?? [];
