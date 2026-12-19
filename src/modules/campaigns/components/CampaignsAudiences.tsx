@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2, UsersRound } from "lucide-react";
+import { Pencil, Plus, Trash2, UserSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -114,7 +114,7 @@ export default function CampaignsAudiences() {
     <ScrollArea className="h-full" type="always">
       <div className="space-y-3 p-4">
         <CampaignsHeader
-          icon={UsersRound}
+          icon={UserSearch}
           title="Audiences"
           description="Segments sort every customer — automatic ones and your own. Build an audience from segments and filters when you need to send; Broadcast picks one. People who said no on a channel are left out when sending."
           actions={

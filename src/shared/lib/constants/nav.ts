@@ -165,6 +165,7 @@ import {
     Upload,
     UserCog,
     UserMinus,
+    UserSearch,
     Users,
     UsersRound,
     Voicemail,
@@ -728,7 +729,7 @@ export const MODULE_SECTIONS: ModuleSection[] = [
             { label: "Newsletter", icon: Newspaper, href: "/office/campaigns/newsletter" },
             { label: "Automations", icon: Zap, href: "/office/campaigns/automations" },
             // sidebarKey keeps the old ui:sidebar:campaigns:segments grants.
-            { label: "Audiences", sidebarKey: "segments", icon: UsersRound, href: "/office/campaigns/audiences" },
+            { label: "Audiences", sidebarKey: "segments", icon: UserSearch, href: "/office/campaigns/audiences" },
             { label: "Consent", icon: BellOff, href: "/office/campaigns/consent" },
             { label: "Reports", icon: ChartNoAxesCombined, href: "/office/campaigns/reports", disabled: true },
             { label: "Product Feeds", icon: Rss, href: "/office/campaigns/feeds" },

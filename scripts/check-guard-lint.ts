@@ -26,6 +26,10 @@ const EXCLUDED_OFFICE_ROUTES = new Set([
     // screen after a restart. Same fence as counter/shift. Owner, 2026-09-25:
     // the card shows always, not only straight after a sign-out.
     "src/app/api/counter/day/route.ts",
+    // Whose day the signed-out lock screen shows: the last user of this counter, by
+    // name, with their duty card. Same fence as counter/shift — `thisCounterId()`
+    // only, no input. Owner, 2026-12-13: shown whether the shift is open or closed.
+    "src/app/api/counter/last-user-day/route.ts",
     // "When does the shop open next?", asked by the sign-in screen with nobody
     // signed in. Every fact it returns is the sort a shop paints on its own door —
     // opening and closing times, the days it is shut, the names of holidays. It
@@ -60,6 +64,11 @@ const GUARD_PATTERNS = [
     /\brequireConsentEdit\b/,
     /\brequireAutomationsPage\b/,
     /\brequireAutomationsEdit\b/,
+    /\brequireAudiencesPage\b/,
+    /\brequireAudiencesRead\b/,
+    /\brequireWaBroadcastPage\b/,
+    /\brequireNewsletterPage\b/,
+    /\brequireProductPickRead\b/,
     /\brequireGoogleStatus\b/,
     /\brequireGoogleConnect\b/,
     /\brequireFacebookStatus\b/,
