@@ -18,5 +18,6 @@ and-swap on the stored JSON); the office PUT sends the `version` it loaded and g
 would silently wipe an ad Claude added meanwhile (owner approved the fix with the API).
 
 **How to apply:** never write `storefrontAdsJson` with a plain `update`. A new writer
-uses `changeShopAds`. On 2026-12-06 the key was not made yet — the owner makes it on
-Settings → Incoming API and gives it to the skill; no real Claude run has happened.
+uses `changeShopAds`. Key made 2026-12-20 and kept in the
+skill's Setup on purpose (see feedback_skill_secrets_stay); a read call worked, no
+ad has been made through it yet.

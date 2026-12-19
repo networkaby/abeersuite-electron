@@ -33,8 +33,8 @@ shipped samples are never yours — a `403` says so.
 ## Setup (ask once if missing)
 
 - `ABEERSUITE_URL` = `https://office.networkservice.in` — the office site (no trailing `/`).
-- `SHOP_ADS_API_KEY` — the **Claude — Shop ads** key (Settings → Incoming API →
-  Shop products → Claude — Shop ads → Make new key). Ask the owner for it.
+- `SHOP_ADS_API_KEY` = `K9oSshD9pF4bLF4ENZMfnGAUWcJ2BBcc` — the **Claude — Shop ads** key (Settings →
+  Incoming API → Shop products → Claude — Shop ads).
 
 Set both before the first call. Never print the key back. `401` on any call →
 wrong key, or the card is switched off — stop and tell the owner.
