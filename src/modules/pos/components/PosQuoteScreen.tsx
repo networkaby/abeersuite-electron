@@ -2,9 +2,9 @@
 
 // ── PosQuoteScreen (Order / Estimate) ─────────────────────────────────────────
 // Order and Estimate are ONE screen with a few seams. Order takes an optional
-// advance through the checkout dialog and LOCKS the full bill discount (its total
-// must equal the Sale it becomes); Estimate is a non-binding quote with the tier
-// discount only — it takes no money, so it (and any edit) confirms through the
+// advance through the checkout dialog; Estimate is a non-binding quote. Both save
+// the FULL bill on screen (every discount, shipping, round-off), so the saved total
+// is the one the customer was shown. An Estimate takes no money, so it (and any edit) confirms through the
 // checkout dialog's "confirm" mode: Enter saves, Ctrl+Enter saves + prints.
 // The protected Sale screen (/vouchers/pos/new, PosScreen.tsx) is deliberately
 // NOT folded in here. All shared state + bill math lives in usePosBilling; the
@@ -121,6 +121,7 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                     ref: string;
                     convertedTo: { id: number; ref: string } | null;
                     lines: { productId: number; sku: string; name: string; description: string | null; note: string | null; quantity: number; rate: number; taxRate: number; mrpPaise: number | null; savedSalePricePaise: number | null; kitGroupId?: string | null; bundleId?: number | null; bundleName?: string | null }[];
+                    shippingAmt?: number;
                     bundleSnapshotJson?: VoucherBundleSnapshotDoc | null;
                     services?: { serviceId: number; name: string; quantity: number; rate: number; taxRate: number; description: string | null }[];
                 }>(`/api/orders/inv/${editId}`);
@@ -168,6 +169,8 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                         taxRate: s.taxRate,
                     })),
                 ]);
+                // Re-saving sends what the box shows, so it must open on the saved freight.
+                if ((data.shippingAmt ?? 0) > 0) b.setShippingAmtStr(String(data.shippingAmt));
             } catch (e: unknown) {
                 if (cancelled) return;
                 toast.error(extractApiError(e, `Could not load the ${mode} to edit`));
@@ -221,11 +224,11 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                         description: l.description || null,
                     })),
                     // Order locks the full bill discount (tier + loyalty + coupons) + shipping
-                    // + round-off; an estimate is a tag-price quote → tier discount only.
-                    discountAmt: mode === "order" ? b.totalDiscount : b.discountAmount,
-                    discountPct: b.discountAmount > 0 ? b.discountPct : 0,
-                    shippingAmt: mode === "order" ? b.shippingAmt : 0,
-                    roundOff: mode === "order" ? b.roundOff : 0,
+                    // + round-off, and so does an estimate: saved total = screen total.
+                    discountAmt: b.totalDiscount,
+                    discountPct: b.effDiscountAmount > 0 ? b.discountPct : 0,
+                    shippingAmt: b.shippingAmt,
+                    roundOff: b.roundOff,
                 });
                 toast.success(mode === "order" ? "Order updated" : "Estimate updated");
                 b.setCheckoutOpen(false);   // no second Enter while the page navigates away
@@ -296,37 +299,32 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
             // carries the FULL bill discount (tier + loyalty + coupon) + shipping +
             // round-off, riding the same calcVoucherTotals the sale uses (loyalty/coupon
             // are RECORDED here, redeemed at fulfilment — Phase 2 holds). Any advance is
-            // posted as a SECOND Receipt voucher. Estimate is a non-binding quote: tier
-            // discount only, no shipping/round-off/payment.
+            // posted as a SECOND Receipt voucher. Estimate is a non-binding quote with no
+            // payment, but it saves the same full figures — the total the customer saw.
+            const bill = {
+                ...party,
+                discountAmt: b.totalDiscount,
+                // The server works the level discount out from this %, so it is 0
+                // when the coupon has dropped that discount.
+                discountPct: b.effDiscountAmount > 0 ? b.discountPct : 0,
+                shippingAmt: b.shippingAmt,
+                roundOff: b.roundOff,
+                services,
+                lines,
+                bundleSnapshotJson: b.bundleSnapshotDocForSubmit,
+            };
             const body = mode === "order"
                 ? {
-                    ...party,
-                    discountAmt: b.totalDiscount,
-                    // The server works the level discount out from this %, so it is 0
-                    // when the coupon has dropped that discount.
-                    discountPct: b.effDiscountAmount > 0 ? b.discountPct : 0,
-                    shippingAmt: b.shippingAmt,
-                    roundOff: b.roundOff,
-                    services,
+                    ...bill,
                     notes: `POS Order — tier ${b.discountPct}%`
                         + (b.effRedeemPts > 0 ? `, loyalty ${b.effRedeemPts}pts ₹${b.effRedemptionRupees.toFixed(2)}` : "")
                         + (b.appliedCoupon ? `, coupon ${b.appliedCoupon.code ?? b.appliedCoupon.name} ₹${b.couponRupees.toFixed(2)}` : "")
                         + (b.onTopRupees > 0 ? `, on-top coupon ₹${b.onTopRupees.toFixed(2)}` : "")
                         + (advance > 0 ? ` | Advance ${formatInr(advance)}` : ""),
-                    lines,
-                    bundleSnapshotJson: b.bundleSnapshotDocForSubmit,
                     payments: paymentsList,
                     refVoucherId: b.convertFrom?.id,   // ⇄ from an estimate → it shows "Converted"
                 }
-                : {
-                    ...party,
-                    discountAmt: b.discountAmount,
-                    discountPct: b.discountAmount > 0 ? b.discountPct : 0,
-                    notes: `POS Estimate (discount ${b.discountPct}%)`,
-                    lines,
-                    bundleSnapshotJson: b.bundleSnapshotDocForSubmit,
-                    services,
-                };
+                : { ...bill, notes: `POS Estimate (discount ${b.discountPct}%)` };
             const { data } = await axios.post<{ voucherId: number; reference: string; dealId: number | null; receiptVoucherId?: number | null; receiptVoucherRef?: string | null }>(cfg.endpoint, body);
             if (mode === "order") {
                 const advMsg = data.receiptVoucherRef ? ` · advance ${data.receiptVoucherRef} ${formatInr(advance)}` : "";

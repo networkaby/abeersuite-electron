@@ -37,7 +37,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ source:
             select: {
                 id: true, partyJson: true,
                 universalVoucher: { select: { partyAccountId: true, voucherNo: true, type: true, links: { where: { kind: "ORDER_STATUS" }, select: { targetId: true } } } },   // 5D-4 party + 5D-6 ref + 5D-11 type
-                subtotal: true, taxAmount: true, discountAmt: true, discountPct: true, totalAmount: true,
+                subtotal: true, taxAmount: true, discountAmt: true, discountPct: true, totalAmount: true, shippingAmt: true,
                 universalVoucherId: true, settlementJson: true, bundleSnapshotJson: true,
             },
         });
@@ -69,7 +69,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ source:
             address,
             // Estimates are GL-silent quotes → always editable; orders only at New / Under-Review.
             editable: v.universalVoucher?.type === "POS_ESTIMATE" ? true : (orderStatusId != null && EDITABLE_STAGES.includes(orderStatusId)),
-            subtotal: toNumber(v.subtotal), taxAmount: toNumber(v.taxAmount), discountAmt: v.discountAmt != null ? toNumber(v.discountAmt) : 0, discountPct: v.discountPct != null ? toNumber(v.discountPct) : null, totalAmount: toNumber(v.totalAmount),
+            subtotal: toNumber(v.subtotal), taxAmount: toNumber(v.taxAmount), discountAmt: v.discountAmt != null ? toNumber(v.discountAmt) : 0, discountPct: v.discountPct != null ? toNumber(v.discountPct) : null, totalAmount: toNumber(v.totalAmount), shippingAmt: toNumber(v.shippingAmt),
             // Service rows, re-shaped as the cart carries them. Stored as charges
             // (a quote posts no GL), so they come out of settlementJson.
             services: readSettlement(v.settlementJson).charges

@@ -184,10 +184,12 @@ async function buildInvSample(id: number): Promise<VoucherReceiptData> {
     // real discounted price is revealed instead. POS_ORDER always prints the real
     // (discounted) price. (Per-line discount itemisation needs the rich POS ladder
     // — the generic slip only toggles tag-vs-net.)
+    let tagPricesOnly = false;
     if (v.universalVoucher?.type === "POS_ESTIMATE") {
         const vis = await loadEstimateDiscountVisibility();
         const revealDiscounts = vis.tier || vis.loyalty || vis.coupon || vis.manual;
         if (!revealDiscounts) {
+            tagPricesOnly = true;
             lines = v.lines.map((l) => {
                 const qty = toNumber(l.quantity);
                 const tagUnit = l.savedSalePricePaise != null ? l.savedSalePricePaise / 100 : toNumber(l.rate);
@@ -312,7 +314,7 @@ async function buildInvSample(id: number): Promise<VoucherReceiptData> {
     // Ledger rows, in the order Tally stacks them: bill discount, then income
     // charges, then freight. GST and round-off are appended by the renderer.
     const charges: { label: string; amount: number; taxAmount?: number; taxRate?: number }[] = [];
-    if (billDiscount > 0.005) charges.push({ label: "Less : Discount on bill", amount: -billDiscount });
+    if (billDiscount > 0.005 && !tagPricesOnly) charges.push({ label: "Less : Discount on bill", amount: -billDiscount });
     for (const c of settlement.charges) {
         if (Math.abs(c.amount) < 0.005) continue;
         const name = settleNames.get(c.accountId) ?? "Charges";
@@ -325,12 +327,17 @@ async function buildInvSample(id: number): Promise<VoucherReceiptData> {
             label: c.isService && c.description
                 ? c.description
                 : c.description ? `${name} — ${c.description}` : name,
-            amount: c.amount,
-            ...(c.taxAmount ? { taxAmount: c.taxAmount } : {}),
-            ...(c.taxRate   ? { taxRate:   c.taxRate   } : {}),
+            ...(tagPricesOnly ? { amount: c.amount + (c.taxAmount ?? 0) } : {
+                amount: c.amount,
+                ...(c.taxAmount ? { taxAmount: c.taxAmount } : {}),
+                ...(c.taxRate   ? { taxRate:   c.taxRate   } : {}),
+            }),
         });
     }
-    if (shippingNet > 0.005) charges.push({ label: "Shipping", amount: shippingNet });
+    if (shippingNet > 0.005) charges.push({ label: "Shipping", amount: tagPricesOnly ? shippingGross : shippingNet });
+    // The tag-price copy prices goods at their tag, all-in: services and freight
+    // are still payable on top, so its total carries the rows printed above it.
+    if (tagPricesOnly) total = round2(total + charges.reduce((s, c) => s + c.amount, 0));
 
     // Received in · Balance due · the party's running account — one reader
     // shared with the POS counter print (billSettlementPrint.ts).
@@ -362,14 +369,15 @@ async function buildInvSample(id: number): Promise<VoucherReceiptData> {
         taxAmount: taxAmount || null,
         total,
         notes,
-        taxBreakdown: goodsTax + shippingTax > 0.005
+        // The tag-price copy shows no GST or round-off: both belong to the real price.
+        taxBreakdown: !tagPricesOnly && goodsTax + shippingTax > 0.005
             ? (split.kind === "INTRA"
                 ? { kind: "INTRA", cgst: split.cgst, sgst: split.sgst, placeOfSupplyName: stateNameForCode(buyerStateCode) }
                 : { kind: "INTER", igst: split.igst, placeOfSupplyName: stateNameForCode(buyerStateCode) })
             : null,
-        hsnSummary: hsnSummary.length ? hsnSummary : null,
+        hsnSummary: hsnSummary.length && !tagPricesOnly ? hsnSummary : null,
         charges:    charges.length ? charges : null,
-        roundOff:   roundOff || null,
+        roundOff:   tagPricesOnly ? null : roundOff || null,
         receipts:   paid.receipts,
         balanceDue: paid.balanceDue,
         paymentTerms: creditDays > 0 ? `Credit — ${creditDays} days` : null,

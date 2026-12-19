@@ -64,9 +64,9 @@ export type PosQuoteBody = {
     partyPhone?: string | null;
     notes?: string | null;
     date?: string | null;
-    /// Bill-level discount, already computed on the cashier screen. For an ORDER
-    /// this is the FULL discount (tier + loyalty + coupon) so the locked total
-    /// matches the POS sale it will become; for an ESTIMATE it's the tier discount.
+    /// Bill-level discount, already computed on the cashier screen: the FULL discount
+    /// (tier + loyalty + coupons), so the saved total is the one shown there. An
+    /// older counter sends an ESTIMATE's tier discount alone.
     discountAmt?: number | null;
     discountPct?: number | null;
     /// Shipping + round-off so the saved total matches the cashier screen exactly
@@ -167,9 +167,8 @@ export async function createPosQuoteVoucher(opts: {
 
     // Inclusive rupee effect of the per-line tier discount (gross incl − net incl).
     const tierInclusive = computedLines.reduce((s, l) => s + (l.grossAmount - l.amount), 0);
-    // ORDER bodies carry the FULL discount (tier + loyalty + coupon); the tier part is
-    // now on the lines, so only the remainder (loyalty + coupon) rides voucher-level.
-    // ESTIMATE bodies carry the tier alone → remainder ≈ 0. Legacy callers that sent
+    // Bodies carry the FULL discount (tier + loyalty + coupon); the tier part is
+    // now on the lines, so only the remainder (loyalty + coupon) rides voucher-level. Legacy callers that sent
     // only a % (no discountAmt) → tier only → remainder 0.
     const requestedDiscount = body.discountAmt != null && Number(body.discountAmt) > 0
         ? Number(body.discountAmt)
