@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/table";
 import { CouponForm, type Coupon, type RuleMasters } from "./CouponForm";
 import {
-    couponHeadline, couponLastDay, couponShareBlock, couponValueText, couponWhatsappUrl, couponWhatsappWebUrl, couponEmailUrl, type CouponShareInfo,
+    couponHeadline, couponLastDay, couponShareBlock, couponValueText, couponEmailUrl, type CouponShareInfo,
 } from "@/modules/coupons/lib/couponShare";
 import { SendCouponDialog } from "./SendCouponDialog";
 import { hasPermissionWithScope } from "@/shared/lib/auth/permissionScope";
@@ -162,23 +162,7 @@ export function CouponList({ masters, brandName }: { masters: RuleMasters; brand
             const url = URL.createObjectURL(file);
             const a = document.createElement("a"); a.href = url; a.download = file.name; a.click(); URL.revokeObjectURL(url);
             toast.info("Image downloaded — attach it to your message.");
-            window.open(couponWhatsappUrl(shareInfo(c)), "_blank", "noopener");
         } catch (e) { if (e instanceof DOMException && e.name === "AbortError") return; toast.error("Couldn't share the image"); }
-    }
-    async function shareWhatsappWebImage(c: Coupon) {
-        const blobPromise = fetch(`/api/coupons/${c.id}/image`).then((r) => { if (!r.ok) throw new Error("image"); return r.blob(); });
-        let copied = false;
-        try {
-            if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-                await navigator.clipboard.write([new ClipboardItem({ "image/png": blobPromise })]); copied = true;
-            }
-        } catch { /* fall back */ }
-        if (!copied) {
-            try { const blob = await blobPromise; const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `coupon-${c.code}.png`; a.click(); URL.revokeObjectURL(url); }
-            catch { toast.error("Couldn't generate the image"); return; }
-        }
-        window.open(couponWhatsappWebUrl(shareInfo(c)), "_blank", "noopener");
-        toast.info(copied ? "Image copied — press Ctrl+V in the WhatsApp chat to attach it. The text is prefilled." : "Image downloaded — drag it into the WhatsApp chat. The text is prefilled.");
     }
     async function downloadImage(c: Coupon) {
         try { const file = await fetchCouponImage(c); const url = URL.createObjectURL(file); const a = document.createElement("a"); a.href = url; a.download = file.name; a.click(); URL.revokeObjectURL(url); }
@@ -207,12 +191,8 @@ export function CouponList({ masters, brandName }: { masters: RuleMasters; brand
                 )}
                 {c.code && (<>
                 <DropdownMenuItem onSelect={() => shareCouponImage(c)}><ImageIcon size={14} className="mr-2" /> Share with image</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => shareWhatsappWebImage(c)}><MessageCircle size={14} className="mr-2" /> WhatsApp Web (image)</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => downloadImage(c)}><Download size={14} className="mr-2" /> Download image</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                    <a href={couponWhatsappUrl(shareInfo(c))} target="_blank" rel="noopener noreferrer"><MessageCircle size={14} className="mr-2" /> WhatsApp (text)</a>
-                </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                     <a href={couponEmailUrl(shareInfo(c))}><Mail size={14} className="mr-2" /> Email (text)</a>
                 </DropdownMenuItem>

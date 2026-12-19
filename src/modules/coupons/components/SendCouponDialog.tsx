@@ -7,6 +7,7 @@ import { Loader2, SendHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PartySearchAndCreate } from "@/shared/components/PartySearchAndCreate";
+import WaText from "@/shared/components/WaText";
 import { extractApiError } from "@/shared/lib/api";
 import { formatDate, formatInr } from "@/shared/lib/format";
 import type { CouponSendPreview } from "@/modules/coupons/lib/couponSendTypes";
@@ -77,7 +78,7 @@ export function SendCouponDialog({ coupon, accountId: fixedAccountId, onClose }:
                 {preview && (
                     <div className="space-y-2">
                         <p className="text-xs text-muted-foreground">To {preview.customer}{preview.phone ? ` · ${preview.phone}` : ""}</p>
-                        <p className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-3 text-sm">{preview.text}</p>
+                        <p className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-3 text-sm"><WaText text={preview.text} /></p>
                         {preview.problem ? (
                             <p className="text-sm text-red-600">{preview.problem}</p>
                         ) : (

@@ -1,7 +1,5 @@
-// Pure builders for sharing a COUPON over WhatsApp / email — mirrors
-// giftCardShare. No DB, no React (client-safe). WhatsApp/email have no media-via-
-// link API, so the image is delivered separately (clipboard / share sheet); these
-// just carry the text. Only coupons WITH a code are shareable.
+// Coupon wording, shared by every screen and message, plus the email share link.
+// No DB, no React (client-safe). WhatsApp goes through the API (sendCoupon.ts).
 
 import { formatInrLoose } from "@/shared/lib/format/moneyInr";
 import { BUSINESS_TIME_ZONE } from "@/shared/lib/constants/business";
@@ -96,32 +94,18 @@ export function couponUseAt(channels: "POS" | "SHOP" | "BOTH"): string {
     return channels === "SHOP" ? "our website or app" : "our shop counter, website or app";
 }
 
-/// The shared human-readable message body used by every channel.
-export function couponMessage(info: CouponShareInfo, whatsapp = false): string {
+/// The email body.
+export function couponMessage(info: CouponShareInfo): string {
     const lines = [
         `🎟️ ${info.brandName} coupon — ${info.name}`,
         ``,
         info.value,
-        // Stars are WhatsApp's bold; an email would show them as typed.
-        `🎟️ CODE: ${whatsapp ? `*${info.code}*` : info.code}`,
+        `🎟️ CODE: ${info.code}`,
     ];
     if (info.minBill && info.minBill > 0) lines.push(`Min bill: ${fmtINR(info.minBill)}`);
     if (info.validUntil) lines.push(`Valid till: ${couponLastDay(info.validUntil)}`);
     lines.push(``, `Use this code at checkout.`);
     return lines.join("\n");
-}
-
-/// wa.me deep link (opens app on mobile, WhatsApp Web/desktop on desktop).
-export function couponWhatsappUrl(info: CouponShareInfo, phone?: string | null): string {
-    const num = (phone ?? "").replace(/\D/g, "");
-    return `https://wa.me/${num}?text=${encodeURIComponent(couponMessage(info, true))}`;
-}
-
-/// WhatsApp Web compose link with the message prefilled (image pasted separately).
-export function couponWhatsappWebUrl(info: CouponShareInfo, phone?: string | null): string {
-    const num = (phone ?? "").replace(/\D/g, "");
-    const base = num ? `https://web.whatsapp.com/send?phone=${num}&text=` : "https://web.whatsapp.com/send?text=";
-    return base + encodeURIComponent(couponMessage(info, true));
 }
 
 /// mailto deep link.

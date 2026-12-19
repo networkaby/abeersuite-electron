@@ -34,6 +34,7 @@ const API = "/api/settings/whatsapp-templates";
 import type { WaTemplateView } from "@/shared/lib/whatsapp/waTemplateStore";
 import type { WaNumberView } from "@/shared/lib/whatsapp/waNumbers";
 import { WaAccountOptions } from "./WhatsAppNumbersPanel";
+import WaText from "@/shared/components/WaText";
 import { useValueChange } from "@/shared/hooks/useValueChange";
 
 const STATUS_LABEL: Record<string, { text: string; className: string }> = {
@@ -437,8 +438,7 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                                     <QrCode className="size-3/4 text-[#111b21]" strokeWidth={1.25} aria-label="UPI QR photo" />
                                 </div>
                             )}
-                            <p className="whitespace-pre-wrap break-words">{/* *text* is bold on WhatsApp. */}
-                                {fillBody(draft.body, sampleValuesFor(kind)).split(/\*([^*\n]+)\*/).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))}</p>
+                            <p className="whitespace-pre-wrap break-words"><WaText text={fillBody(draft.body, sampleValuesFor(kind))} /></p>
                             {kind === "TICKET_AUTO_REPLY" && (
                                 <div className="mt-2.5 pt-2 border-t border-dashed border-gray-200 dark:border-gray-700 text-xs space-y-1.5 opacity-90">
                                     <p>
