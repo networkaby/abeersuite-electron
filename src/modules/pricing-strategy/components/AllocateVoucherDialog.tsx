@@ -53,6 +53,21 @@ function daysBefore(isoDate: string, days: number): string {
     d.setUTCDate(d.getUTCDate() - (days - 1));
     return d.toISOString().slice(0, 10);
 }
+/// One row per product. A bill can carry the same product on two lines, but the
+/// inputs and the saved draws are per product, so the quantities are added and
+/// the rate becomes the average (total value stays the same).
+function mergeByProduct(lines: VoucherLine[]): VoucherLine[] {
+    const byProduct = new Map<number, VoucherLine>();
+    for (const l of lines) {
+        const cur = byProduct.get(l.productId);
+        if (!cur) { byProduct.set(l.productId, l); continue; }
+        const quantity = cur.quantity + l.quantity;
+        const rate = (cur.quantity * cur.rate + l.quantity * l.rate) / quantity;
+        // Quantities carry 3 decimals; rounding drops float noise like 0.30000000000000004.
+        byProduct.set(l.productId, { ...cur, quantity: Number(quantity.toFixed(3)), rate });
+    }
+    return [...byProduct.values()];
+}
 const DEFAULT_DAYS = 7;
 const paiseToStr = (paise: number): string => (paise / 100).toFixed(2);
 
@@ -128,7 +143,7 @@ export function AllocateVoucherDialog({
                 name: l.product?.name ?? `#${l.productId}`,
                 sku: l.product?.sku ?? "",
             })).filter((l: VoucherLine) => l.productId && l.quantity > 0);
-            setLines(vl);
+            setLines(mergeByProduct(vl));
             resetInputs();
             // Earlier freight legs already allocated to this same inward (sum per
             // product). Keyed by the spine id now (the `invVoucherId` param carries it).
@@ -166,11 +181,10 @@ export function AllocateVoucherDialog({
     const voucherOptions = useMemo(
         () => vouchers.map((v) => ({
             value: v.id,
-            // How many product lines the bill carries — that is what the courier
-            // cost gets spread across.
+            // Lines as billed; the table below joins a product billed twice.
             label: `${v.reference} · ${v.date.slice(0, 10)}${v.partyName ? " · " + v.partyName : ""} · ${(v.lineCount ?? 0) === 0
-                ? "no item"
-                : `${v.lineCount} item${v.lineCount === 1 ? "" : "s"}`
+                ? "no lines"
+                : `${v.lineCount} line${v.lineCount === 1 ? "" : "s"}`
                 }`,
             searchText: `${v.reference} ${v.partyName ?? ""}`,
         })),
@@ -198,6 +212,10 @@ export function AllocateVoucherDialog({
         () => lines.reduce((s, l) => s + drawPaise(l), 0),
         [lines, drawPaise],
     );
+    const totalQty = useMemo(
+        () => Number(lines.reduce((s, l) => s + l.quantity, 0).toFixed(3)),
+        [lines],
+    );
     const overBudget = entry != null && totalPaise > entry.remainingPaise;
 
     // Auto-distribute a target amount across the lines, by value or by qty.
@@ -208,7 +226,6 @@ export function AllocateVoucherDialog({
         const nextPu: Record<number, string> = {};
         const nextAmt: Record<number, string> = {};
         if (mode === "qty") {
-            const totalQty = lines.reduce((s, l) => s + l.quantity, 0);
             if (totalQty <= 0) return;
             const puPaise = Math.floor(target / totalQty); // floor so the sum never exceeds target
             for (const l of lines) {
@@ -320,6 +337,14 @@ export function AllocateVoucherDialog({
                                     fills per-unit + line draw across lines (rounded down)
                                 </span>
                             </div>
+
+                            {!linesLoading && lines.length > 0 ? (
+                                <div className="text-xs text-muted-foreground">
+                                    <span className="font-semibold text-foreground">{lines.length}</span> product{lines.length === 1 ? "" : "s"}
+                                    {" · total qty "}
+                                    <span className="font-semibold text-foreground">{totalQty}</span>
+                                </div>
+                            ) : null}
 
                             <TableScrollArea className="max-h-[60vh] min-h-0">
                                 <Table>
