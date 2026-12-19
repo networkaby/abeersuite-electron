@@ -2,7 +2,7 @@
 export type CouponSendPreview = {
     customer: string;
     phone: string | null;
-    /** The message, filled in. */
+    /** The message under the coupon card, filled in. */
     text: string;
     /** The customer wrote in the last 24 hours — goes as plain text, no charge. */
     free: boolean;

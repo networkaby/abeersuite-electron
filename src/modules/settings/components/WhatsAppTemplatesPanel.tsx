@@ -320,7 +320,11 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                     <div className="space-y-1.5">
                         <Label htmlFor="wa-body">Message</Label>
                         {hasImageHeader(kind) && (
-                            <p className="text-xs text-muted-foreground">The bill&apos;s UPI QR goes on top as a photo, made fresh for each request.</p>
+                            <p className="text-xs text-muted-foreground">
+                                {kind === "COUPON"
+                                    ? "The coupon card goes on top as a photo: offer, code, minimum bill and last date. Write only what the card does not show."
+                                    : "The bill's UPI QR goes on top as a photo, made fresh for each request."}
+                            </p>
                         )}
                         <div className="flex flex-wrap gap-1.5">
                             {fieldsFor(kind).map((f) => (
@@ -433,7 +437,11 @@ export function WhatsAppTemplatesPanel({ initialTemplates, numbers, templateApiR
                     <p className="text-sm font-medium">Preview</p>
                     <div className="rounded-lg bg-[#e5ddd5] p-3 dark:bg-[#0b141a]">
                         <div className="max-w-[300px] rounded-lg rounded-tl-none bg-white p-2.5 text-sm text-[#111b21] shadow-sm dark:bg-[#202c33] dark:text-[#e9edef]">
-                            {hasImageHeader(kind) && (
+                            {kind === "COUPON" && (
+                                // eslint-disable-next-line @next/next/no-img-element -- drawn by our own route
+                                <img src="/portal/coupon-card/sample" alt="Sample coupon card" width={1200} height={628} className="mb-2 h-auto w-full rounded-md" />
+                            )}
+                            {hasImageHeader(kind) && kind !== "COUPON" && (
                                 <div className="mb-2 flex aspect-square items-center justify-center rounded-md bg-white">
                                     <QrCode className="size-3/4 text-[#111b21]" strokeWidth={1.25} aria-label="UPI QR photo" />
                                 </div>

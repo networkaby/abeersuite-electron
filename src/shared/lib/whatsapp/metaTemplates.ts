@@ -124,6 +124,13 @@ async function sampleQrPng(): Promise<Uint8Array> {
     return new Uint8Array(buf);
 }
 
+/** The example photo of a photo-header kind. */
+async function samplePhoto(kind: WaAnyKind): Promise<Uint8Array> {
+    if (kind !== "COUPON") return sampleQrPng();
+    const { sampleCouponCard } = await import("@/modules/coupons/lib/couponCard");
+    return new Uint8Array(await (await sampleCouponCard()).arrayBuffer());
+}
+
 /** Meta's component list for a draft — optional photo header, body, the
  *  optional URL buttons and a Call us button (last, so the View button
  *  stays index 0 when sending). */
@@ -132,7 +139,7 @@ async function components(kind: WaAnyKind, draft: WaTemplateDraft) {
     const samples = sampleValuesFor(kind);
     const list: unknown[] = [];
     if (hasImageHeader(kind)) {
-        const handle = await uploadHeaderSample(await sampleQrPng(), "image/png");
+        const handle = await uploadHeaderSample(await samplePhoto(kind), "image/png");
         list.push({ type: "HEADER", format: "IMAGE", example: { header_handle: [handle] } });
     }
     list.push({
@@ -253,9 +260,10 @@ export async function sendTextMessage(mobile10: string, text: string, fromNumber
  * A free text with an "Open in app" button under it. Outside a template WhatsApp
  * allows one link button and no call button. A text past the button message's
  * 1024 characters, or one Meta refuses, goes as plain text; an unclear result is
- * thrown — the customer may already have it.
+ * thrown — the customer may already have it. `photo` goes on top; its `plainText`
+ * is what goes when the photo cannot, so it must say what the photo says.
  */
-export async function sendTextWithAppButton(mobile10: string, text: string, fromNumberId?: string | null): Promise<string> {
+export async function sendTextWithAppButton(mobile10: string, text: string, fromNumberId?: string | null, photo?: { link: string; plainText: string }): Promise<string> {
     if (text.length <= 1024) {
         try {
             return await sendFrom(fromNumberId, {
@@ -265,6 +273,7 @@ export async function sendTextWithAppButton(mobile10: string, text: string, from
                 type: "interactive",
                 interactive: {
                     type: "cta_url",
+                    ...(photo ? { header: { type: "image", image: { link: photo.link } } } : {}),
                     body: { text },
                     action: { name: "cta_url", parameters: { display_text: "Open in app", url: WA_APP_LINK } },
                 },
@@ -274,7 +283,7 @@ export async function sendTextWithAppButton(mobile10: string, text: string, from
             console.error("[whatsapp] button message refused, sending plain text", e);
         }
     }
-    return sendTextMessage(mobile10, text, fromNumberId);
+    return sendTextMessage(mobile10, photo?.plainText ?? text, fromNumberId);
 }
 
 export type WaMenuOption = { id: string; title: string; description?: string };

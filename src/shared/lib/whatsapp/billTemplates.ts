@@ -159,10 +159,10 @@ export function waSendHint(state: WaSendState | undefined): string | null {
 }
 
 /** Kinds whose template carries a photo header — the UPI QR of a payment
- *  request (served by /portal/b/<code>/qr). Fixed per kind, not part of the
+ *  request (/portal/b/<code>/qr) or the coupon card (/portal/coupon-card/<code>). Fixed per kind, not part of the
  *  editable draft. */
 export function hasImageHeader(kind: WaAnyKind): boolean {
-    return kind === "PAY_REQUEST";
+    return kind === "PAY_REQUEST" || kind === "COUPON";
 }
 
 /** The coupon template carries WhatsApp's one-tap "Copy code" button. */
@@ -208,10 +208,11 @@ export const WA_FIELDS = [
     { key: "minBill", label: "Minimum bill", sample: "₹2,000" },
     { key: "validTill", label: "Valid till", sample: "31 Dec 2026" },
     { key: "useAt", label: "Where to use", sample: "our shop counter, website or app" },
+    { key: "terms", label: "Other conditions", sample: "One use per customer · Not with level discount or points" },
 ] as const;
 export type WaFieldKey = (typeof WA_FIELDS)[number]["key"];
 /** Only a coupon fills these; every other message leaves them out. */
-type CouponFieldKey = "offer" | "code" | "minBill" | "validTill" | "useAt";
+type CouponFieldKey = "offer" | "code" | "minBill" | "validTill" | "useAt" | "terms";
 export type WaFieldValues = Record<Exclude<WaFieldKey, CouponFieldKey>, string> & Partial<Record<CouponFieldKey, string>>;
 
 const VOUCHER_ONLY = new Set<string>(["amount", "prevBalance", "balance"]);
@@ -222,7 +223,7 @@ const HELP_FIELDS = new Set<string>(["customer", "subject", "billNo", "shop", "l
 const AUTO_REPLY_FIELDS = new Set<string>(["customer", "shop"]);
 /** A UPI payment request: {billNo} is the bill / note the cashier typed, may be blank. */
 const PAY_FIELDS = new Set<string>(["customer", "amount", "billNo", "shop"]);
-const COUPON_ONLY = new Set<string>(["offer", "code", "minBill", "validTill", "useAt"]);
+const COUPON_ONLY = new Set<string>(["offer", "code", "minBill", "validTill", "useAt", "terms"]);
 const COUPON_FIELDS = new Set<string>(["customer", "shop", "app", ...COUPON_ONLY]);
 /** A custom template has no document behind it — only what every customer has. */
 const CUSTOM_FIELDS = new Set<string>(["customer", "shop", "app"]);
@@ -415,8 +416,9 @@ export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, WaTemplateDraft> = {
     COUPON: {
         body:
             "Dear {customer}, here is a coupon for you from {shop}.\n\n" +
-            "*Offer: {offer}*\n🎟️ CODE: *{code}*\n\nMinimum bill: {minBill}\nValid till: {validTill}\n\n" +
-            "Use it at {useAt}. Show this message at the counter, or enter the code at checkout." +
+            // Offer, code, minimum bill and last date are on the picture; not said twice.
+            "Use it at {useAt}. Show this message at the counter, or enter the code at checkout.\n\n" +
+            "T&C: {terms}." +
             HELP_LINE,
         viewButton: null,
         appButton: "Open in app",

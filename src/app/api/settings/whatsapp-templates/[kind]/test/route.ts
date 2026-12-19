@@ -4,6 +4,7 @@ import { requirePermission } from "@/shared/lib/auth/permissions";
 import { validateRequest } from "@/shared/lib/api";
 import { normalizeMobile10 } from "@/shared/lib/auth/portalIdentifier";
 import { WA_BILL_LINK_BASE, hasCopyCodeButton, hasImageHeader, isWaKind, sampleValuesFor } from "@/shared/lib/whatsapp/billTemplates";
+import { SAMPLE_CARD_URL } from "@/modules/coupons/lib/couponCard";
 import { encodeUpiPayCode } from "@/modules/pos/lib/upiPayLink";
 import { listWaTemplates } from "@/shared/lib/whatsapp/waTemplateStore";
 import { billWabaId, isBillSendConfigured, sendBillTemplate } from "@/shared/lib/whatsapp/metaTemplates";
@@ -43,8 +44,8 @@ export async function POST(req: Request, { params }: RouteCtx) {
         if (!fromNumberId) return NextResponse.json({ error: "No number of ours is in that account to test from." }, { status: 422 });
     }
 
-    // A photo-header kind (UPI payment request) needs a real, signed sample QR.
-    const payCode = hasImageHeader(kind) ? encodeUpiPayCode({ vpa: "shop@upi", amount: 1250, note: "" }) : null;
+    // A photo-header kind needs a real photo: a sample QR, or the sample coupon card.
+    const payCode = hasImageHeader(kind) && kind !== "COUPON" ? encodeUpiPayCode({ vpa: "shop@upi", amount: 1250, note: "" }) : null;
     try {
         await sendBillTemplate({
             mobile10,
@@ -53,7 +54,7 @@ export async function POST(req: Request, { params }: RouteCtx) {
             values: sampleValuesFor(kind),
             linkCode: payCode ?? "0",
             copyCode: hasCopyCodeButton(kind) ? sampleValuesFor(kind).code : undefined,
-            headerImage: payCode ? `${WA_BILL_LINK_BASE}${payCode}/qr` : undefined,
+            headerImage: kind === "COUPON" ? SAMPLE_CARD_URL : payCode ? `${WA_BILL_LINK_BASE}${payCode}/qr` : undefined,
             fromNumberId,
         });
         return NextResponse.json({ ok: true });

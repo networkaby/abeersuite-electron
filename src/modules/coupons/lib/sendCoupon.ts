@@ -13,7 +13,8 @@ import { getApprovedWaTemplate, getWaTemplateDraft, waSendState } from "@/shared
 import { isBillSendConfigured, sendTextWithAppButton } from "@/shared/lib/whatsapp/metaTemplates";
 import { isSupplierAccount, sendPushAndWhatsApp } from "@/shared/lib/whatsapp/notifyBill";
 import { sendWithFallback, type WaOutcome } from "@/shared/lib/whatsapp/waSendOutcome";
-import { couponLastDay, couponShareBlock, couponUseAt, couponValueText } from "./couponShare";
+import { couponCardUrl } from "./couponCard";
+import { couponLastDay, couponShareBlock, couponTerms, couponUseAt, couponValueText } from "./couponShare";
 import { isNewCustomer } from "./offerReplyServer";
 import type { CouponSendPreview } from "./couponSendTypes";
 
@@ -25,6 +26,7 @@ import type { CouponSendPreview } from "./couponSendTypes";
  */
 const KIND = "COUPON" as const;
 
+const named = { select: { name: true } };
 const phonesSelect = { select: { phone: true }, orderBy: [{ isPrimary: "desc" as const }, { id: "asc" as const }] };
 
 async function prepare(couponId: number, accountId: number) {
@@ -35,6 +37,7 @@ async function prepare(couponId: number, accountId: number) {
             include: {
                 freeProduct: { select: { name: true } },
                 buyProduct: { select: { name: true } },
+                rules: { orderBy: { id: "asc" }, select: { kind: true, product: named, brand: named, group: named, category: named } },
                 _count: { select: { redemptions: { where: { reversedAt: null } } } },
             },
         }),
@@ -47,7 +50,7 @@ async function prepare(couponId: number, accountId: number) {
     if (!c || !party) return null;
 
     const phone = party.phones.map((p) => normalizeMobile10(p.phone)).find((p) => p) ?? null;
-    const [window, sendState, configured, supplier, optedOut, pricing, usedByCustomer, last] = await Promise.all([
+    const [window, sendState, configured, supplier, optedOut, pricing, usedByCustomer, last, config] = await Promise.all([
         phone ? replyWindowOpen(phone) : null,
         waSendState(KIND),
         isBillSendConfigured(),
@@ -62,7 +65,9 @@ async function prepare(couponId: number, accountId: number) {
                 select: { occurredAt: true },
             })
             : null,
+        prisma.couponConfig.findUnique({ where: { id: 1 }, select: { maxTotalDiscountPct: true, maxCouponDiscountPct: true } }),
     ]);
+    const caps = [config?.maxTotalDiscountPct, config?.maxCouponDiscountPct].flatMap((p) => (p == null ? [] : [Number(p)]));
     const free = window?.open ?? false;
 
     const why = async (): Promise<string | null> => {
@@ -96,6 +101,7 @@ async function prepare(couponId: number, accountId: number) {
         minBill: Number(c.minBillValue ?? 0) > 0 ? formatInrLoose(Number(c.minBillValue)) : "No minimum",
         validTill: c.endsAt ? couponLastDay(c.endsAt) : "No end date",
         useAt: couponUseAt(c.channels),
+        terms: couponTerms(c, caps.length ? Math.min(...caps) : null),
         billNo: "", amount: "", date: "", device: "", subject: "", prevBalance: "", balance: "", link: "",
     };
     const draft = (await getApprovedWaTemplate(KIND))?.draft ?? (await getWaTemplateDraft(KIND));
@@ -108,7 +114,9 @@ async function prepare(couponId: number, accountId: number) {
         problem: await why(),
         sentAt: last?.occurredAt.toISOString() ?? null,
     };
-    return { preview, values, fromNumberId: window?.fromNumberId ?? null };
+    // The picture in words: for our own chat copy, and when the picture cannot go.
+    const inWords = `*Offer: ${values.offer}*\n🎟️ CODE: *${values.code}*\nMinimum bill: ${values.minBill}\nValid till: ${values.validTill}\n\n${preview.text}`;
+    return { preview, values, card: couponCardUrl(c), inWords, fromNumberId: window?.fromNumberId ?? null };
 }
 
 /** What would go out, and why it cannot; null = no such coupon or customer. */
@@ -121,15 +129,15 @@ export type SendCouponResult = { ok: true; wa: WaOutcome } | { ok: false; status
 export async function sendCoupon(couponId: number, accountId: number, again: boolean): Promise<SendCouponResult> {
     const p = await prepare(couponId, accountId);
     if (!p) return { ok: false, status: 404, error: "Coupon or customer not found" };
-    const { preview, values } = p;
+    const { preview, values, card, inWords } = p;
     if (preview.problem || !preview.phone) return { ok: false, status: 409, error: preview.problem ?? "This customer has no mobile number" };
     if (preview.sentAt && !again) return { ok: false, status: 409, error: "This coupon was already sent to this customer" };
     const phone = preview.phone;
 
     if (preview.free) {
-        const wa = await sendWithFallback(() => sendTextWithAppButton(phone, preview.text, p.fromNumberId));
+        const wa = await sendWithFallback(() => sendTextWithAppButton(phone, preview.text, p.fromNumberId, { link: card, plainText: inWords }));
         if (wa.messageId) {
-            await recordBillMessage({ mobile10: phone, externalId: wa.messageId, billKind: KIND, billRefId: couponId, body: preview.text });
+            await recordBillMessage({ mobile10: phone, externalId: wa.messageId, billKind: KIND, billRefId: couponId, body: inWords });
         }
         return { ok: true, wa };
     }
@@ -137,7 +145,7 @@ export async function sendCoupon(couponId: number, accountId: number, again: boo
     const { wa } = await sendPushAndWhatsApp({
         kind: KIND, refId: couponId, linkCode: "", personId: null,
         phones: [{ phone, isPrimary: true, verifiedAt: null }],
-        values, push: { title: "", body: "" }, summary: preview.text,
+        values, push: { title: "", body: "" }, summary: inWords, headerImage: card,
     });
     return { ok: true, wa };
 }

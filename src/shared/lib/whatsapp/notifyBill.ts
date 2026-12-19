@@ -672,7 +672,7 @@ export async function notifyTicketTemplate(kind: WaAnyKind, ticketId: number, mo
     if (!sendsHere()) return askOffice({ what: "ticket-wa", kind, id: ticketId }, { staffWaiting: mode.manual });
     try {
         // The picker lists every template; what cannot work from a ticket is refused here, with the reason.
-        if (hasImageHeader(kind)) return { status: "skipped", reason: "a UPI payment request needs its own QR — send it from POS" };
+        if (hasImageHeader(kind)) return { status: "skipped", reason: kind === "COUPON" ? "a coupon is sent from Coupons or a POS offer" : "a UPI payment request needs its own QR — send it from POS" };
         const approved = await getApprovedWaTemplate(kind);
         if (!approved) return { status: "skipped", reason: "template not approved or switched off" };
         const c = await loadTicketCustomer(ticketId);

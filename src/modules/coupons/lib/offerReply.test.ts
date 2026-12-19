@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildOfferReply, isOfferRequest } from "./offerReply";
-import { couponLastDay, couponShareBlock, couponValueText } from "./couponShare";
+import { couponLastDay, couponShareBlock, couponValueText, couponTerms, couponCardTitle } from "./couponShare";
 import { WA_OFFER_REPLY_MAX_CHARS } from "@/shared/lib/constants/whatsapp";
 import { builtInCategory, checkBody, fieldsFor, toMetaBody, WA_TEMPLATE_DEFAULTS } from "@/shared/lib/whatsapp/billTemplates";
 
@@ -59,6 +59,25 @@ test("free-item and buy-get wording names the item", () => {
     assert.equal(couponValueText({ type: "FREE_ITEM", freeQty: 1, freeProduct: { name: "Mouse" } }), "Free Mouse");
     assert.equal(couponValueText({ type: "BOGO", buyQty: 2, getQty: 1, buyProduct: { name: "Cable" } }), "Buy 2 Cable get 1 Cable free");
     assert.equal(couponValueText({ type: "BOGO", buyQty: 1, getQty: 1, freeDiscountPct: 50 }), "Buy 1 get 1 at 50% off");
+});
+
+test("T&C: only what the card does not show, on one line", () => {
+    const base = { type: "PERCENT", applyMode: "CODE", code: "A", eligibility: "ANY", ownerAccountId: null, perCustomerLimit: null, totalUsageLimit: null, stackable: true, stackScope: "BILL", independent: false, rules: [] } as const;
+    assert.equal(couponTerms({ ...base, rules: [] }, null), "No other condition");
+    assert.equal(
+        couponTerms({ ...base, stackable: false, perCustomerLimit: 1, rules: [{ kind: "INCLUDE", brand: { name: "Samsung" }, category: { name: "Phones" } }, { kind: "EXCLUDE", product: { name: "Cover" } }] }, 5),
+        "Only on Samsung Phones · Not on Cover · One use per customer · Not with level discount or points · Total discount on a bill is up to 5%",
+    );
+    // A free gift on top keeps the other discounts and is outside the cap.
+    assert.equal(couponTerms({ ...base, type: "FREE_ITEM", independent: true, stackable: false, rules: [] }, 5), "No other condition");
+    const many = ["A", "B", "C", "D"].map((name) => ({ kind: "INCLUDE", product: { name } }));
+    assert.equal(couponTerms({ ...base, rules: many }, null), "Only on A, B, C and more");
+});
+
+test("the card shows the offer big and the item under it", () => {
+    assert.deepEqual(couponCardTitle({ type: "PERCENT", percentOff: 10, maxDiscountAmt: 500 }), { big: "10% off", small: "up to ₹500" });
+    assert.deepEqual(couponCardTitle({ type: "FREE_ITEM", freeQty: 1, freeProduct: { name: "Laptop Bag" } }), { big: "Free gift", small: "Laptop Bag" });
+    assert.deepEqual(couponCardTitle({ type: "BOGO", buyQty: 2, getQty: 1, buyProduct: { name: "Cable" } }), { big: "Buy 2 get 1", small: "Cable free" });
 });
 
 test("the coupon template passes our Meta checks and fills every field", () => {

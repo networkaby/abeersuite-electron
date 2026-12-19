@@ -78,7 +78,11 @@ export function SendCouponDialog({ coupon, accountId: fixedAccountId, onClose }:
                 {preview && (
                     <div className="space-y-2">
                         <p className="text-xs text-muted-foreground">To {preview.customer}{preview.phone ? ` · ${preview.phone}` : ""}</p>
-                        <p className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-3 text-sm"><WaText text={preview.text} /></p>
+                        <div className="max-h-[60vh] overflow-y-auto rounded-md border bg-muted/30 p-1.5">
+                            {/* eslint-disable-next-line @next/next/no-img-element -- drawn fresh by our own API */}
+                            <img src={`/api/coupons/${coupon.id}/image`} alt={`Coupon card: ${coupon.name}`} width={1200} height={628} className="h-auto w-full rounded" />
+                            <p className="whitespace-pre-wrap break-words p-1.5 text-sm"><WaText text={preview.text} /></p>
+                        </div>
                         {preview.problem ? (
                             <p className="text-sm text-red-600">{preview.problem}</p>
                         ) : (

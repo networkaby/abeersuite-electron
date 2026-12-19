@@ -5,6 +5,7 @@ import { getOrganisation } from "@/shared/lib/org/getOrganisation";
 import { STAFF_USER_SELECT, shapeStaffUser } from "@/shared/lib/users/staffSelect";
 import { STAFF_PROFILE_INCLUDE, toStaffProfileDto } from "@/modules/hr/lib/staffProfileServer";
 import { toStaffIdCardData } from "@/modules/hr/lib/staffIdCard";
+import { SATORI_FONT_FAMILY, loadSatoriFonts } from "@/shared/lib/print/satoriFonts";
 import type { StaffIdCardData } from "@/shared/components/print/StaffIdCard";
 
 // GET /api/hr/staff/[userId]/id-card-image?side=front|back — the identity card
@@ -47,52 +48,6 @@ const LINE = "#e2e8f0";
 
 function initials(name: string) {
     return name.trim().split(/\s+/).slice(0, 2).map((w) => (w[0] ?? "").toUpperCase()).join("");
-}
-
-// next/og ships ONE font face, Geist Regular, so every `fontWeight: 700` below
-// would come out at normal weight and in a different typeface from the card on
-// screen — the name on an ID card reading no heavier than the tagline. Arimo is
-// fetched instead: it is metric-compatible with the Arial the screen card asks
-// for, and it has a real bold, so the artwork and the card are one design.
-//
-// Fetched once per server process and kept. If it cannot be had — no network on
-// a counter machine, Google unreachable — the card is still drawn, with the
-// built-in face at one weight, rather than failing to print at all.
-const FONT_FAMILY = "Arimo";
-const FONT_WEIGHTS = [400, 700] as const;
-// Asking as an old browser gets woff or ttf back instead of woff2, which Satori
-// cannot read. Whichever of the two arrives is fine, so the url is taken as it
-// comes rather than insisting on one format.
-const OLD_BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; rv:10.0) Gecko/20100101 Firefox/10.0";
-
-type LoadedFont = { name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal" };
-let fontsPromise: Promise<LoadedFont[]> | null = null;
-
-async function oneFont(weight: 400 | 700): Promise<LoadedFont | null> {
-    try {
-        const cssRes = await fetch(
-            `https://fonts.googleapis.com/css2?family=${FONT_FAMILY}:wght@${weight}`,
-            { headers: { "User-Agent": OLD_BROWSER_UA } },
-        );
-        if (!cssRes.ok) return null;
-        const url = (await cssRes.text()).match(/src:\s*url\((.+?)\)/)?.[1];
-        if (!url) return null;
-        const fontRes = await fetch(url);
-        if (!fontRes.ok) return null;
-        return { name: FONT_FAMILY, data: await fontRes.arrayBuffer(), weight, style: "normal" };
-    } catch {
-        return null;
-    }
-}
-
-function loadFonts(): Promise<LoadedFont[]> {
-    fontsPromise ??= Promise.all(FONT_WEIGHTS.map(oneFont))
-        .then((all) => all.filter((f): f is LoadedFont => f !== null))
-        // A half-loaded pair is worse than none: one weight for both would print
-        // the bold lines at normal and look like a bug rather than a fallback.
-        .then((all) => (all.length === FONT_WEIGHTS.length ? all : []))
-        .catch(() => []);
-    return fontsPromise;
 }
 
 /** The shop's wordmark as a data URL — Satori embeds SVG reliably this way. */
@@ -153,7 +108,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ userId: 
         ? <Front data={data} org={org} logo={logo} mm={mm} bleed={bleed} />
         : <Back data={data} org={org} mm={mm} bleed={bleed} />;
 
-    const fonts = await loadFonts();
+    const fonts = await loadSatoriFonts();
     const png = new ImageResponse(node, { width, height, ...(fonts.length ? { fonts } : {}) });
 
     const name = shaped.name.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
@@ -184,7 +139,7 @@ function Front({ data, org, logo, mm, bleed }: {
     return (
         <div style={{
             display: "flex", flexDirection: "column", width: "100%", height: "100%",
-            background: "#ffffff", color: INK, fontFamily: `${FONT_FAMILY}, Arial, sans-serif`,
+            background: "#ffffff", color: INK, fontFamily: `${SATORI_FONT_FAMILY}, Arial, sans-serif`,
         }}>
             {/* Strip — runs into the bleed at the top and both sides. */}
             <div style={{
@@ -275,7 +230,7 @@ function Back({ data, org, mm, bleed }: { data: StaffIdCardData; org: Org; mm: M
     return (
         <div style={{
             display: "flex", flexDirection: "column", width: "100%", height: "100%",
-            background: "#ffffff", color: INK, fontFamily: `${FONT_FAMILY}, Arial, sans-serif`,
+            background: "#ffffff", color: INK, fontFamily: `${SATORI_FONT_FAMILY}, Arial, sans-serif`,
             paddingTop: mm(bleed + 2.8), paddingBottom: mm(bleed + 2.8),
             paddingLeft: mm(bleed + 3.4), paddingRight: mm(bleed + 3.4),
             fontSize: mm(2.4),

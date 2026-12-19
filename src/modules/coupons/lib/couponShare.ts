@@ -65,6 +65,62 @@ export function couponValueText(c: CouponValueFields): string {
     }
 }
 
+/// The two lines of the coupon card: the offer big, the rest of it under.
+export function couponCardTitle(c: CouponValueFields): { big: string; small: string } {
+    switch (c.type) {
+        case "PERCENT": return { big: `${num(c.percentOff)}% off`, small: num(c.maxDiscountAmt) > 0 ? `up to ${fmtINR(num(c.maxDiscountAmt))}` : "" };
+        case "FLAT":    return { big: `${fmtINR(num(c.flatAmt))} off`, small: "" };
+        case "SET_PRICE": return { big: `${fmtINR(num(c.setPriceAmt))} each`, small: "Special price" };
+        case "FREE_ITEM": {
+            const qty = num(c.freeQty ?? 1);
+            return { big: isFree(c) ? "Free gift" : `${num(c.freeDiscountPct)}% off`, small: `${qty > 1 ? `${qty} × ` : ""}${c.freeProduct?.name ?? "item"}` };
+        }
+        case "BOGO": return {
+            big: `Buy ${num(c.buyQty ?? 1)} get ${num(c.getQty ?? 1)}`,
+            small: `${c.freeProduct?.name ?? c.buyProduct?.name ?? ""} ${isFree(c) ? "free" : `at ${num(c.freeDiscountPct)}% off`}`.trim(),
+        };
+    }
+}
+
+export interface CouponTermFields {
+    type: CouponValueFields["type"];
+    applyMode: "CODE" | "AUTO";
+    code: string | null;
+    eligibility: "ANY" | "NEW" | "RETURNING";
+    ownerAccountId: number | null;
+    perCustomerLimit: number | null;
+    totalUsageLimit: number | null;
+    stackable: boolean;
+    stackScope: "BILL" | "LINE";
+    independent: boolean;
+    rules: { kind: string; product?: { name: string } | null; brand?: { name: string } | null; group?: { name: string } | null; category?: { name: string } | null }[];
+}
+
+/// The conditions the card does not show, on one line (WhatsApp refuses a line
+/// break inside a template field). `capPct` = the shop's limit on a bill's discount.
+export function couponTerms(c: CouponTermFields, capPct: number | null): string {
+    const names = (kind: string) => {
+        const all = [...new Set(c.rules.filter((r) => r.kind === kind)
+            .map((r) => r.product?.name ?? [r.brand?.name, r.group?.name, r.category?.name].filter(Boolean).join(" ")).filter(Boolean))];
+        return all.length > 3 ? `${all.slice(0, 3).join(", ")} and more` : all.join(", ");
+    };
+    const only = names("INCLUDE"), not = names("EXCLUDE");
+    // A free gift on top of the bill leaves the other discounts alone.
+    const onTop = c.independent && (c.type === "FREE_ITEM" || c.type === "BOGO");
+    return [
+        only && `Only on ${only}`,
+        not && `Not on ${not}`,
+        c.ownerAccountId != null && "Only for you",
+        c.eligibility === "NEW" && "For new customers only",
+        c.eligibility === "RETURNING" && "For returning customers only",
+        c.perCustomerLimit != null && (c.perCustomerLimit === 1 ? "One use per customer" : `${c.perCustomerLimit} uses per customer`),
+        c.totalUsageLimit != null && "Limited offer, first come first served",
+        !onTop && !c.stackable && (c.stackScope === "BILL" ? "Not with level discount or points" : "No level discount or points on the items it covers"),
+        !onTop && capPct != null && `Total discount on a bill is up to ${capPct}%`,
+        c.applyMode === "AUTO" && c.code && "Also applies by itself",
+    ].filter(Boolean).join(" · ") || "No other condition";
+}
+
 const isFree = (c: CouponValueFields) => c.freeDiscountPct == null || num(c.freeDiscountPct) >= 99.5;
 
 /// The last day a coupon works, shop time: "31 Dec 2026". An end saved as
