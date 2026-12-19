@@ -266,6 +266,8 @@ export default function PosQuoteScreen({ mode, editId }: { mode: QuoteMode; edit
                     note: cleanLineNote(l.description),
                     quantity: l.qty,
                     unitPrice: l.unitPrice,
+                    // Same rule as the Sale: the level discount stops at the lowest price.
+                    applyFloor: (l.salePaise ?? 0) > 0,
                     taxRate: l.taxRate,
                     mrpPaise: l.mrpPaise ?? null,
                     savedSalePricePaise: l.barcodePaise ?? null,

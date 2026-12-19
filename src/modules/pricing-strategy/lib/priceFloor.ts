@@ -20,6 +20,22 @@ export function capToFloorExcl(discExcl: number, qty: number, unitPrice: number,
     return Math.max(0, Math.min(discExcl, qty * (unitPrice - floorExcl)));
 }
 
+/**
+ * One line's level (tier) discount in pre-tax rupees: pct of its cost, never more
+ * than the line and never below its lowest price. A kit line's own discount comes
+ * off both its price and its lowest price first. No cost or no % = 0.
+ */
+export function levelDiscountExcl(l: {
+    qty: number; unitPrice: number; bundleDisc: number;
+    costExcl: number | null; pct: number; floorExcl: number | null;
+}): number {
+    if (l.costExcl == null || l.pct <= 0 || l.qty <= 0) return 0;
+    const kitCut = l.bundleDisc / l.qty;
+    const unit = Math.max(0, l.unitPrice - kitCut);
+    const floor = l.floorExcl == null ? null : Math.max(0, l.floorExcl - kitCut);
+    return capToFloorExcl(Math.min((l.pct / 100) * l.costExcl * l.qty, l.qty * unit), l.qty, unit, floor);
+}
+
 export type FloorRoomLine = { qty: number; unitPrice: number; taxRate: number; floorExcl: number | null };
 
 /**

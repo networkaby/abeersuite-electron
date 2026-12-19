@@ -16,6 +16,7 @@ import { buildPartyJson } from "@/shared/lib/accountancy/partySnapshot";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { invNextRef, calcLineTotals, calcVoucherTotals } from "@/modules/inventory/lib/stock";
 import { resolveEffectiveCostMap } from "@/modules/pricing-strategy/lib/resolveCost";
+import { floorExclFromPaise, levelDiscountExcl } from "@/modules/pricing-strategy/lib/priceFloor";
 import { loadProtectedProductIds } from "@/modules/retention/lib/protection";
 import { engineCreateSpine } from "@/modules/accountancy/lib/transactionEngine";
 import { syncVoucherLinks, syncVoucherLink } from "@/modules/accountancy/lib/voucherLinks";
@@ -49,6 +50,10 @@ export type PosQuoteLine = {
     bundleId?: number | null;
     bundleName?: string | null;
     bundleDiscountAmt?: number | null;
+    /// The line has a lowest price: the level discount stops at the product's
+    /// effective sale price (read here, never from the client), as on the POS
+    /// sale. Converted / reopened lines come without it and keep their prices.
+    applyFloor?: boolean;
 };
 
 export type PosQuoteBody = {
@@ -121,7 +126,7 @@ export async function createPosQuoteVoucher(opts: {
     // — same basis + mechanism as the POS sale, so a quote's numbers match the sale it
     // becomes. Server resolves each line's GST-exclusive cost by the product's
     // effective method; discount = discount% × costExcl × qty, clamped to the line
-    // gross (no margin floor). No cost basis → no discount on that line.
+    // gross and, on a floored line, to its lowest price (priceFloor.ts). No cost basis → no discount on that line.
     const discountPct = body.discountPct != null ? Number(body.discountPct) : 0;
     const bundleRes = await resolveAndValidateBundleLines(prisma, lines, body.bundleSnapshotJson);
     const costPaiseById = await resolveEffectiveCostMap(bundleRes.lines.map((l) => l.productId));
@@ -132,14 +137,22 @@ export async function createPosQuoteVoucher(opts: {
     // on a quote/order either (they still carry the negotiated unit price).
     const protectedProductIds = await loadProtectedProductIds(prisma);
 
+    const floorIds = [...new Set(lines.filter((l) => l.applyFloor).map((l) => l.productId))];
+    const floorPaiseById = new Map(floorIds.length === 0 ? [] : (await prisma.invProduct.findMany({
+        where: { id: { in: floorIds } }, select: { id: true, effectiveSalePricePaise: true },
+    })).map((p) => [p.id, p.effectiveSalePricePaise]));
+
     const computedLines = bundleRes.lines.map((l) => {
         const rate = Number(l.unitPrice) || 0;
         const bundleDisc = l.bundleDiscountAmt ?? 0;
-        const cost = costExclById.get(l.productId) ?? null;
-        const effLineGross = Math.max(0, l.quantity * rate - bundleDisc);
-        const tierDisc = cost == null || discountPct <= 0 || protectedProductIds.has(l.productId)
-            ? 0
-            : Math.min((discountPct / 100) * cost * l.quantity, effLineGross);
+        const tierDisc = protectedProductIds.has(l.productId) ? 0 : levelDiscountExcl({
+            qty: l.quantity,
+            unitPrice: rate,
+            bundleDisc,
+            costExcl: costExclById.get(l.productId) ?? null,
+            pct: discountPct,
+            floorExcl: l.applyFloor ? floorExclFromPaise(floorPaiseById.get(l.productId), l.taxRate ?? 0) : null,
+        });
         const { discountAmt, taxAmount, amount } = calcLineTotals({
             quantity: l.quantity,
             rate,
