@@ -646,6 +646,8 @@ export function PosScreenShell({
                                 appliedCoupon={b.appliedCoupon}
                                 setAppliedCoupon={b.setAppliedCoupon}
                                 autoCoupon={b.autoCoupon}
+                                autoCouponSkipped={b.autoCouponSkipped}
+                                setAutoCouponSkipped={b.setAutoCouponSkipped}
                                 couponRupees={b.couponRupees}
                                 couponDroppedTier={b.tierRow.struck}
                                 couponItemsOnly={b.couponItemsOnly}

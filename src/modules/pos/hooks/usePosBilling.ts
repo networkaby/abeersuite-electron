@@ -209,6 +209,8 @@ export function usePosBilling(opts: {
     const [appliedCoupon, setAppliedCoupon] = useState<CouponHit | null>(null);
     // Best auto-apply offer (no code) — used only when no manual coupon is applied.
     const [autoCoupon, setAutoCoupon] = useState<CouponHit | null>(null);
+    // The cashier pressed ✕ on the auto offer: this bill goes without one.
+    const [autoCouponSkipped, setAutoCouponSkipped] = useState(false);
     const [couponBusy, setCouponBusy] = useState(false);
     // Best auto-apply FREE-GRANT offer (independent FREE_ITEM / BOGO, no code) —
     // previews the granted free lines as rows in the item list the moment the
@@ -1002,7 +1004,9 @@ export function usePosBilling(opts: {
     // Auto-apply: when there's no manual coupon, surface the best eligible AUTO
     // offer. The server re-applies it at checkout via the autoApply flag. The
     // moment it stops applying it is cleared, while rendering.
-    const autoCouponApplies = appliedCoupon == null && !!snapshot?.account && cart.length > 0;
+    // ✕ lasts for this bill only: another customer, or an emptied cart, starts over.
+    if (useValueChange(cart.length > 0 ? snapshot?.account?.id ?? null : null) && autoCouponSkipped) setAutoCouponSkipped(false);
+    const autoCouponApplies = appliedCoupon == null && !autoCouponSkipped && !!snapshot?.account && cart.length > 0;
     if (useValueChange(autoCouponApplies) && !autoCouponApplies) setAutoCoupon(null);
     useEffect(() => {
         if (!autoCouponApplies) return;
@@ -1012,7 +1016,7 @@ export function usePosBilling(opts: {
             .catch(() => { if (!cancelled) setAutoCoupon(null); });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on couponSig (the bill's content) and the coupon key, not on object identity
-    }, [couponSig, appliedCouponKey, snapshot?.account?.id, cart.length]);
+    }, [couponSig, autoCouponApplies, appliedCouponKey, snapshot?.account?.id, cart.length]);
 
     // Re-validate the applied FREE-GRANT coupon when the cart changes — its
     // BOGO buy side can drop out of range (then the free items are no longer
@@ -2053,7 +2057,7 @@ export function usePosBilling(opts: {
         adjustmentsOpen, setAdjustmentsOpen, shippingAmt, shippingAmtStr, setShippingAmtStr,
         billDiscountOn: !!opts.billDiscount, billDiscount, billDiscountMax, billDiscountStr, setBillDiscountStr,
         redeemPointsStr, setRedeemPointsStr, redeemOn, setRedeemOn,
-        couponCodeStr, setCouponCodeStr, appliedCoupon, setAppliedCoupon, autoCoupon,
+        couponCodeStr, setCouponCodeStr, appliedCoupon, setAppliedCoupon, autoCoupon, autoCouponSkipped, setAutoCouponSkipped,
         couponBusy, applyCoupon, applyOffer, applyOfferById, offers, crossSell: crossSellPriced,
         // Independent free-grant coupon (FREE_ITEM / BOGO) — applies on top.
         appliedFree, setAppliedFree, applyFreeCoupon, clearFreeCoupon, freeBusy,

@@ -108,6 +108,9 @@ export type PosBillSummaryProps = {
     appliedCoupon: CouponHit | null;
     setAppliedCoupon: Dispatch<SetStateAction<CouponHit | null>>;
     autoCoupon: CouponHit | null;
+    /** ✕ on the auto coupon: this bill goes without it. */
+    autoCouponSkipped: boolean;
+    setAutoCouponSkipped: (skipped: boolean) => void;
     couponRupees: number;
     couponDroppedTier: boolean;
     /** Item-only coupon: only its own items lose the tier discount and points. */
@@ -169,7 +172,7 @@ export function PosBillSummary({
     subtotal, tax, totalDiscount, totalGapRupees, discountPct, synthDiscountPct, discountAmount, tier,
     snapshot, rates, canRedeem, loyaltyBalance, redeemBlocked, maxRedeemablePts,
     redeemOn, setRedeemOn, redeemPointsStr, setRedeemPointsStr, effRedemptionRupees,
-    appliedCoupon, setAppliedCoupon, autoCoupon, couponRupees, couponDroppedTier, couponItemsOnly,
+    appliedCoupon, setAppliedCoupon, autoCoupon, autoCouponSkipped, setAutoCouponSkipped, couponRupees, couponDroppedTier, couponItemsOnly,
     couponBlockedLoyalty, couponCodeStr, setCouponCodeStr, applyCoupon, couponBusy,
     appliedFree, autoFree, clearFreeCoupon,
     giftCard, setGiftCard, giftCardCodeStr, setGiftCardCodeStr, applyGiftCard, gcBusy,
@@ -355,6 +358,15 @@ export function PosBillSummary({
                                 {autoCoupon && (
                                     <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
                                         <Sparkles size={11} /> {autoCoupon.code ? ` ${autoCoupon.code}` : ""} · − {formatInr(autoCoupon.rupees)}
+                                        <Button size="icon" variant="ghost" className="h-4 w-4" title="Skip the auto coupon on this bill" aria-label="Skip the auto coupon on this bill" onClick={() => setAutoCouponSkipped(true)}>
+                                            <X size={11} />
+                                        </Button>
+                                    </span>
+                                )}
+                                {autoCouponSkipped && (
+                                    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                                        Auto coupon off
+                                        <Button size="sm" variant="link" className="h-5 px-1 text-[11px]" onClick={() => setAutoCouponSkipped(false)}>Undo</Button>
                                     </span>
                                 )}
                                 <Input
