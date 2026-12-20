@@ -86,6 +86,8 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                             i === active ? "opacity-100" : "pointer-events-none opacity-0",
                         )}
                         aria-hidden={i !== active}
+                        // Hidden slides keep their links out of the Tab order too.
+                        inert={i !== active}
                     >
                         <ShopRemoteImage
                             src={s.imageUrl}

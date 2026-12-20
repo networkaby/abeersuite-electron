@@ -226,7 +226,7 @@ export default async function StoreHomePage({
     };
 
     return (
-        <>
+        <main>
             {/* Organization + WebSite + Store, emitted once for the whole site. */}
             <JsonLd data={buildSiteLd()} />
 
@@ -236,6 +236,6 @@ export default async function StoreHomePage({
             {winners.map((inst) => (
                 <Fragment key={inst.id}>{renderSection(inst, data, todayIso)}</Fragment>
             ))}
-        </>
+        </main>
     );
 }

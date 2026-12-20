@@ -23,6 +23,19 @@ const CONTEXT_JS = `var cc=navigator.userAgent.indexOf('${SHOP_NATIVE_UA}')>-1?'
  * - `app_install_click` — any "Get it on Google Play" link for our app, with
  *   the page it was on. One click listener covers the banner, footer and /app.
  */
+/**
+ * `__later(fn)` runs fn on the visitor's first tap, scroll or key, or 4 s after
+ * the page has loaded, whichever comes first. The tag libraries (Google, Meta,
+ * TikTok, Clarity) are fetched through it, so they never compete with the shop
+ * page for the phone's first seconds. Their small inline stubs still start at
+ * once and queue every event (PageView, Purchase, …), so nothing is lost.
+ */
+const LATER_JS = `window.__later=window.__later||function(f){var d=0,go=function(){if(d)return;d=1;['pointerdown','keydown','scroll','touchstart'].forEach(function(t){removeEventListener(t,go,true)});f()};['pointerdown','keydown','scroll','touchstart'].forEach(function(t){addEventListener(t,go,{capture:true,passive:true,once:true})});var w=function(){setTimeout(go,4000)};document.readyState==='complete'?w():addEventListener('load',w)};`;
+
+/** Adds an async <script src> through __later. */
+const laterScript = (src: string) =>
+    `__later(function(){var t=document.createElement('script');t.async=true;t.src=${src};document.head.appendChild(t)});`;
+
 const ga4EventsJs = () =>
     `if(cc==='app'){try{if(!localStorage.getItem('${FIRST_OPEN_KEY}')){var u=navigator.userAgent,i=u.indexOf('${SHOP_NATIVE_UA}/'),b=i>-1?parseInt(u.slice(i+${SHOP_NATIVE_UA.length + 1}),10):NaN;gtag('event','app_first_open',{app_build:isNaN(b)?'unknown':String(b)});localStorage.setItem('${FIRST_OPEN_KEY}','1')}}catch(e){}}` +
     `document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href*="${SHOP_APP_PLAY_URL}"]'):null;if(a)gtag('event','app_install_click',{link_page:location.pathname})},true);`;
@@ -57,9 +70,8 @@ export default async function StorefrontTracking() {
             {c.verifyPinterest && <meta name="p:domain_verify" content={c.verifyPinterest} />}
             {ga4 && (
                 <>
-                    <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga4}`} strategy="afterInteractive" />
                     <Script id="tc-ga4" strategy="afterInteractive">
-                        {`${CONTEXT_JS}window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('set','user_properties',{customer_channel:cc});gtag('config','${ga4}',uid?{customer_channel:cc,user_id:uid}:{customer_channel:cc});${ga4EventsJs()}`}
+                        {`${LATER_JS}${laterScript(`'https://www.googletagmanager.com/gtag/js?id=${ga4}'`)}${CONTEXT_JS}window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('set','user_properties',{customer_channel:cc});gtag('config','${ga4}',uid?{customer_channel:cc,user_id:uid}:{customer_channel:cc});${ga4EventsJs()}`}
                     </Script>
                 </>
             )}
@@ -81,17 +93,17 @@ export default async function StorefrontTracking() {
             )}
             {meta && (
                 <Script id="tc-meta" strategy="afterInteractive">
-                    {`!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${meta}');fbq('track','PageView');`}
+                    {`${LATER_JS}!function(f,n){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[]}(window);${laterScript("'https://connect.facebook.net/en_US/fbevents.js'")}fbq('init','${meta}');fbq('track','PageView');`}
                 </Script>
             )}
             {tiktok && (
                 <Script id="tc-tiktok" strategy="afterInteractive">
-                    {`!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{};ttq._i[e]=[];ttq._i[e]._u=i;ttq._t=ttq._t||{};ttq._t[e]=+new Date;ttq._o=ttq._o||{};ttq._o[e]=n||{};var o=d.createElement("script");o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+e+"&lib="+t;var a=d.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};ttq.load('${tiktok}');ttq.page();}(window,document,'ttq');`}
+                    {`${LATER_JS}!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{};ttq._i[e]=[];ttq._i[e]._u=i;ttq._t=ttq._t||{};ttq._t[e]=+new Date;ttq._o=ttq._o||{};ttq._o[e]=n||{};var o=d.createElement("script");o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+e+"&lib="+t;var a=d.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};__later(function(){ttq.load('${tiktok}')});ttq.page();}(window,document,'ttq');`}
                 </Script>
             )}
             {clarity && (
                 <Script id="tc-clarity" strategy="afterInteractive">
-                    {`(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script","${clarity}");`}
+                    {`${LATER_JS}window.clarity=window.clarity||function(){(window.clarity.q=window.clarity.q||[]).push(arguments)};${laterScript(`'https://www.clarity.ms/tag/${clarity}'`)}`}
                 </Script>
             )}
             {custom && <CustomTrackingHtml head={c.customHead} body={c.customBody} />}

@@ -115,7 +115,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
         const initialCategory = categoryParam.join("|") || "all";
         const cats = [...new Set(products.map((p) => p.category))];
         return (
-            <>
+            <main>
                 <ShopPageBanner
                     productCount={products.length}
                     collectionCount={tiles.collections.length}
@@ -130,7 +130,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                     initialCollection={sp.collection?.trim() || undefined}
                     adContext={adContext}
                 />
-            </>
+            </main>
         );
     }
 
@@ -143,7 +143,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     const { deals, picks } = buildHubTopRows(products, todayIso);
 
     return (
-        <>
+        <main>
             <ShopPageBanner
                 productCount={products.length}
                 collectionCount={tiles.collections.length}
@@ -186,7 +186,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                 brands={brands.map(toBrand)}
                 moreHref={tiles.brands.length > brands.length ? "/shop?view=brands" : undefined}
             />
-        </>
+        </main>
     );
 }
 

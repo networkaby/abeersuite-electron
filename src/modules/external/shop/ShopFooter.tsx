@@ -68,7 +68,7 @@ export default function ShopFooter() {
                     </p>
                 </div>
                 <div>
-                    <h4 className="text-sm font-semibold uppercase tracking-wide">Shop</h4>
+                    <h3 className="text-sm font-semibold uppercase tracking-wide">Shop</h3>
                     <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                         <li>
                             {/* Same business, different hostname — a plain anchor, not
@@ -105,7 +105,7 @@ export default function ShopFooter() {
                     </ul>
                 </div>
                 <div>
-                    <h4 className="text-sm font-semibold uppercase tracking-wide">Account</h4>
+                    <h3 className="text-sm font-semibold uppercase tracking-wide">Account</h3>
                     <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                         <li>
                             <Link href="/login" className="hover:text-foreground">
@@ -125,7 +125,7 @@ export default function ShopFooter() {
                     </ul>
                 </div>
                 <div>
-                    <h4 className="text-sm font-semibold uppercase tracking-wide">{COMPANY_DETAILS.brandName}</h4>
+                    <h3 className="text-sm font-semibold uppercase tracking-wide">{COMPANY_DETAILS.brandName}</h3>
                     <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                         {COMPANY_LINKS.map((link) => (
                             <li key={link.path}>
@@ -137,7 +137,7 @@ export default function ShopFooter() {
                     </ul>
                 </div>
                 <div>
-                    <h4 className="text-sm font-semibold uppercase tracking-wide">Contact</h4>
+                    <h3 className="text-sm font-semibold uppercase tracking-wide">Contact</h3>
                     <ul className="mt-3 space-y-3 text-sm text-muted-foreground">
                         <li className="flex gap-2">
                             <MapPin className="size-4 shrink-0 mt-0.5" />

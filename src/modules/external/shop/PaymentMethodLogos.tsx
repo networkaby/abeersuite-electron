@@ -61,7 +61,7 @@ function UpiBadge() {
 
 export default function PaymentMethodLogos({ className = "" }: { className?: string }) {
     return (
-        <span className={`inline-flex items-center gap-1.5 ${className}`} aria-label="Accepted payment methods: cards, UPI, netbanking via Razorpay">
+        <span role="img" className={`inline-flex items-center gap-1.5 ${className}`} aria-label="Accepted payment methods: cards, UPI, netbanking via Razorpay">
             <VisaBadge />
             <MastercardBadge />
             <RuPayBadge />
