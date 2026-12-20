@@ -136,7 +136,7 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Cost methods: FIFO + Last Inward only](project_cost_method_open_issues.md) — WA/SA/MA retired, FIFO default (2026-12-13); move live's WA rows to FIFO in the app BEFORE the counter release.
 - [Lock screen shows the last user's day](project_lock_screen_last_user_day.md) — newest attendance span on this counter; replaced the 2026-10-14 general-only rule (2026-12-13).
 - [Program Files counters need an admin to update](project_program_files_update_loop.md) — all-users install looped on 1.20.1 (Counter 21); needsAdmin prompt + per-user-only installer + main.prev.log since 2026-12-13.
-- [Google Ads appeal waits for photos](project_google_ads_suspension_appeal.md) — suspended for business practices; fake team + stock photos on networkservice.in; stock photos replaced 2026-12-20, appeal waits for staff portraits + deploy.
+- [Google Ads appeal waits for photos](project_google_ads_suspension_appeal.md) — suspended for business practices; fake team + stock photos on networkservice.in; stock photos replaced 2026-12-20, team section added, appeal waits for staff consent + deploy.
 - [Product photo naming + meta](project_product_photo_naming.md) — brand-name-sku-xxxx + Cloudinary alt/caption/credit for saved products since 2026-12-15; old photos not renamed.
 - [DB switch: lock, compare, copy by hand](project_db_switch_lock_then_copy.md) — Lock stays even when not matching; Copy into standby now, then Check match; no auto copy (2026-12-16).
 - [Coupon offer auto-reply rules](project_coupon_offer_auto_reply.md) — English words only, only the offers (no menu), silent after a bill; Coupon template needs Meta approval (2026-12-19).
