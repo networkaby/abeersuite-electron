@@ -26,7 +26,7 @@ import {
     ChevronDown,
 } from "lucide-react";
 import { cn } from "@/shared/lib/format/utils";
-import { buildPriceBands, discountPct, DISCOUNT_OPTIONS, matchesQuery } from "@/shared/lib/shop/catalogFilters";
+import { buildPriceBands, categoriesUnder, discountPct, DISCOUNT_OPTIONS, matchesQuery } from "@/shared/lib/shop/catalogFilters";
 import { didYouMean, searchRelevance } from "@/shared/lib/shop/searchRank";
 import { buildRelatedGroups, RELATED_FILL, type RelatedGroup } from "@/shared/lib/shop/relatedGroups";
 // Leaf import, NOT the inventory barrel — the barrel re-exports the Dexie
@@ -336,10 +336,16 @@ function ShopCatalogInner({
         setQ(initialQuery);
     }
     const [departments, setDepartments] = useState<Set<string>>(new Set());
-    const [cats, setCats] = useState<Set<string>>(
-        // "A|B" = several categories ticked at once (a combined home-page tile).
-        () => new Set(initialCategory && initialCategory !== "all" ? initialCategory.split("|") : [])
-    );
+    // `branch` = a parent category opened by a link ("Printer Consumables"): it
+    // stands for everything under it, as one chip and one URL value, until the
+    // shopper changes a tick. "A|B" = several categories at once (a combined tile).
+    const [categoryPick, setCategoryPick] = useState<{ branch: string | null; own: Set<string> }>(() => {
+        const names = initialCategory && initialCategory !== "all" ? initialCategory.split("|") : [];
+        const own = new Set(names.flatMap((n) => categoriesUnder(products, n)));
+        return { branch: names.length === 1 && own.size > 1 ? names[0] : null, own };
+    });
+    const { branch, own: cats } = categoryPick;
+    const setCats = (next: (s: Set<string>) => Set<string>) => setCategoryPick((s) => ({ branch: null, own: next(s.own) }));
     const [collections, setCollections] = useState<Set<string>>(
         () => new Set(initialCollection ? [initialCollection] : [])
     );
@@ -568,7 +574,7 @@ function ShopCatalogInner({
         setPillCollection(initialCollection);
         if (initialCollection && !(collections.size === 1 && collections.has(initialCollection))) {
             setDepartments(new Set());
-            setCats(new Set());
+            setCats(() => new Set());
             setPriceIds(new Set());
             setDiscountMin(null);
             setCollections(new Set([initialCollection]));
@@ -582,7 +588,8 @@ function ShopCatalogInner({
             const url = new URL(window.location.href);
             if (q) url.searchParams.set("q", q);
             else url.searchParams.delete("q");
-            if (cats.size === 1) url.searchParams.set("category", [...cats][0]);
+            if (branch) url.searchParams.set("category", branch);
+            else if (cats.size === 1) url.searchParams.set("category", [...cats][0]);
             else url.searchParams.delete("category");
             if (collections.size === 1) url.searchParams.set("collection", [...collections][0]);
             else url.searchParams.delete("collection");
@@ -593,11 +600,13 @@ function ShopCatalogInner({
             if (next !== window.location.pathname + window.location.search) router.replace(next, { scroll: false });
         }, 400);
         return () => clearTimeout(t);
-    }, [q, cats, collections, router]);
+    }, [q, branch, cats, collections, router]);
 
     const activeChips = [
         ...[...departments].map((v) => ({ key: `dep-${v}`, label: v, clear: () => setDepartments((s) => toggle(s, v)) })),
-        ...[...cats].map((v) => ({ key: `cat-${v}`, label: v, clear: () => setCats((s) => toggle(s, v)) })),
+        ...(branch
+            ? [{ key: `branch-${branch}`, label: branch, clear: () => setCats(() => new Set()) }]
+            : [...cats].map((v) => ({ key: `cat-${v}`, label: v, clear: () => setCats((s) => toggle(s, v)) }))),
         ...[...collections].map((v) => ({ key: `col-${v}`, label: v, clear: () => setCollections((s) => toggle(s, v)) })),
         ...[...priceIds].map((id) => ({
             key: `price-${id}`,
@@ -612,7 +621,7 @@ function ShopCatalogInner({
 
     const clearAll = () => {
         setDepartments(new Set());
-        setCats(new Set());
+        setCats(() => new Set());
         setCollections(new Set());
         setPriceIds(new Set());
         setDiscountMin(null);
@@ -972,7 +981,7 @@ function ShopCatalogInner({
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    setCats(new Set([category]));
+                                                    setCats(() => new Set([category]));
                                                     setCollections(new Set());
                                                     window.scrollTo({ top: 0, behavior: "smooth" });
                                                 }}

@@ -90,3 +90,15 @@ export function buildPriceBands(products: ShopProductPublic[]): PriceBand[] {
 }
 
 export const DISCOUNT_OPTIONS = [10, 20, 30, 50];
+
+/**
+ * The categories a category link covers: the named one and every one under it.
+ * A product's `category` is its OWN group ("Ink"), so a parent's name
+ * ("Printer Consumables") matches no product by itself. Nothing listed → the
+ * name alone, which shows an honest empty list.
+ */
+export function categoriesUnder(products: ShopProductPublic[], name: string): string[] {
+    const found = new Set<string>();
+    for (const p of products) if (p.category === name || p.categoryPath.includes(name)) found.add(p.category);
+    return found.size > 0 ? [...found] : [name];
+}

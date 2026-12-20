@@ -8,7 +8,7 @@ import AppBottomSheet from "@/modules/external/shopApp/AppBottomSheet";
 import { AppProductTile } from "@/modules/external/shopApp/AppProductRail";
 import { useCartCount } from "@/modules/external/shopApp/CustomerAppShell";
 import { APP } from "@/modules/external/shopApp/appPaths";
-import { buildPriceBands, discountPct, DISCOUNT_OPTIONS, matchesQuery } from "@/shared/lib/shop/catalogFilters";
+import { buildPriceBands, categoriesUnder, discountPct, DISCOUNT_OPTIONS, matchesQuery } from "@/shared/lib/shop/catalogFilters";
 import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
 
 const SORTS = [
@@ -40,7 +40,10 @@ export default function AppProductList({
 }) {
     const cartCount = useCartCount();
     const [sort, setSort] = useState<SortId>("relevance");
-    const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, categories: initialCategory ? [initialCategory] : [] });
+    const [filters, setFilters] = useState<Filters>({
+        ...NO_FILTERS,
+        categories: initialCategory ? categoriesUnder(products, initialCategory) : [],
+    });
     const [draft, setDraft] = useState<Filters>(filters);
     const [sheet, setSheet] = useState<"sort" | "filter" | null>(null);
 
