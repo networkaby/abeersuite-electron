@@ -16,8 +16,8 @@ export const DEFAULT_TRUST_ITEMS: TrustContentItem[] = [
     },
     {
         icon: "support",
-        title: "24×7 support",
-        desc: COMPANY_DETAILS.contact.phone,
+        title: `Call ${COMPANY_DETAILS.contact.phone}`,
+        desc: COMPANY_DETAILS.hours,
     },
     {
         icon: "shield",
@@ -44,7 +44,7 @@ export default function TrustStrip({ items }: { items?: TrustContentItem[] }) {
                             </span>
                             <div className="min-w-0 leading-tight">
                                 <p className="text-sm font-semibold">{title}</p>
-                                <p className="line-clamp-2 text-xs text-muted-foreground sm:truncate sm:line-clamp-none">{desc}</p>
+                                <p className="line-clamp-2 text-xs text-muted-foreground">{desc}</p>
                             </div>
                         </li>
                     );

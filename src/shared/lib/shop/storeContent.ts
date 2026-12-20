@@ -1,12 +1,12 @@
 /**
  * Central registry of marketing imagery used across the storefront homepage.
  *
- * All URLs are verified live during development; replace with your own
- * Cloudinary / S3 assets before production. The shape is intentionally simple
- * so any field can be swapped without touching components.
+ * The banners are only the starting set: once Customize Home is saved, the live
+ * ones come from the database. Say only what the shop really sells and does.
  *
  * Image hosts in use:
- *   - images.pexels.com  → hero, category, promo banners (direct CDN; free to use per Pexels license)
+ *   - /public/banners  → hero and promo banners (our own shop and product photos)
+ *   - images.pexels.com  → category tiles (direct CDN; free to use per Pexels license)
  *   - cdn.simpleicons.org  → brand logos (electronics manufacturers)
  */
 
@@ -69,41 +69,35 @@ export function shopHref(href: string): string {
 export const HERO_SLIDES: HeroSlide[] = [
     {
         id: "laptops",
-        eyebrow: "Limited time",
-        title: "Up to 30% off Laptops",
-        subtitle:
-            "Latest 13th-gen ultrabooks, gaming rigs and business notebooks — with GST invoice and Razorpay-secured checkout.",
-        imageUrl:
-            "https://images.pexels.com/photos/1229861/pexels-photo-1229861.jpeg?auto=compress&cs=tinysrgb&w=1600",
-        imageAlt: "Open laptop on a wooden desk in soft daylight",
-        ctaLabel: "Shop laptops",
-        ctaHref: "/shop?q=laptop",
+        eyebrow: "Laptop care",
+        title: "Make your old laptop fast again",
+        subtitle: "RAM, SSDs and adapters, with GST invoice.",
+        imageUrl: "/banners/laptop-care.webp",
+        imageAlt: "Network Service technician repairing an open laptop",
+        ctaLabel: "Shop upgrades",
+        ctaHref: "/pc-upgrade-repair",
         accent: "primary",
     },
     {
         id: "cctv",
-        eyebrow: "New bundles",
-        title: "Smart-home CCTV that just works",
-        subtitle:
-            "4-channel & 8-channel kits with NVR, cabling and bullet/dome cameras. Live view from your phone.",
-        imageUrl:
-            "https://images.pexels.com/photos/8463140/pexels-photo-8463140.jpeg?auto=compress&cs=tinysrgb&w=1600",
-        imageAlt: "White security camera mounted on a wall",
-        ctaLabel: "Shop CCTV kits",
-        ctaHref: "/shop?q=camera",
+        eyebrow: "Home & shop security",
+        title: "CP PLUS CCTV for home and shop",
+        subtitle: "Cameras, power supplies and fittings. Installation in and around Abhayapuri.",
+        imageUrl: "/banners/cctv.webp",
+        imageAlt: "CP PLUS bullet and dome CCTV cameras",
+        ctaLabel: "Shop CCTV",
+        ctaHref: "/cctv-starter-kit",
         accent: "violet",
     },
     {
         id: "components",
-        eyebrow: "Build season",
-        title: "Build your dream PC",
-        subtitle:
-            "Genuine RAM, NVMe SSDs, gold-rated PSUs, AM5 boards, and RTX-tier graphics. We dispatch from metro warehouses.",
-        imageUrl:
-            "https://images.pexels.com/photos/325229/pexels-photo-325229.jpeg?auto=compress&cs=tinysrgb&w=1600",
-        imageAlt: "Memory module and PC components in close-up",
-        ctaLabel: "Shop components",
-        ctaHref: "/shop?q=motherboard",
+        eyebrow: "PC build & upgrade",
+        title: "Build or upgrade your PC",
+        subtitle: "Motherboards, RAM, SSDs and power supplies, sent from our Abhayapuri store.",
+        imageUrl: "/banners/pc-build.webp",
+        imageAlt: "Motherboard, RAM module and SSD",
+        ctaLabel: "Shop PC parts",
+        ctaHref: "/new-pc-build",
         accent: "emerald",
     },
 ];
@@ -155,25 +149,23 @@ export const PROMO_BANNERS_TOP: PromoBanner[] = [
     {
         id: "office-bundle",
         eyebrow: "For business",
-        title: "Office bundle savings",
-        subtitle: "Desktop + monitor + printer combos — fleet pricing built in.",
-        imageUrl:
-            "https://images.pexels.com/photos/442150/pexels-photo-442150.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        imageAlt: "Modern office workspace with desks and monitors",
-        ctaLabel: "Browse office",
-        ctaHref: "/shop?q=desktop",
+        title: "Office supplies in one place",
+        subtitle: "Ink, toner, copier paper, keyboards and mice, with GST invoice.",
+        imageUrl: "/banners/office.webp",
+        imageAlt: "Shelves of computer accessories at the Network Service store",
+        ctaLabel: "Shop office",
+        ctaHref: "/office-business",
         height: "md",
     },
     {
         id: "build-day",
-        eyebrow: "Build day",
-        title: "Components week — 20% off",
-        subtitle: "RAM, SSDs, PSUs and motherboards from trusted brands.",
-        imageUrl:
-            "https://images.pexels.com/photos/3862139/pexels-photo-3862139.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        imageAlt: "Custom built PC with RGB lights",
-        ctaLabel: "Shop components",
-        ctaHref: "/shop?q=motherboard",
+        eyebrow: "In stock",
+        title: "PC parts for every repair",
+        subtitle: "RAM, SSDs, SMPS and motherboards.",
+        imageUrl: "/banners/pc-parts.webp",
+        imageAlt: "Hard drive being fitted at the Network Service repair bench",
+        ctaLabel: "Shop parts",
+        ctaHref: "/pc-upgrade-repair",
         height: "md",
     },
 ];
@@ -184,9 +176,8 @@ export const PROMO_BANNERS_BOTTOM: PromoBanner[] = [
         id: "monitor-sale",
         eyebrow: "Display week",
         title: "Bigger screens, sharper work",
-        imageUrl:
-            "https://images.pexels.com/photos/1181244/pexels-photo-1181244.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        imageAlt: "Large monitor on a clean desk",
+        imageUrl: "/banners/monitors.webp",
+        imageAlt: "MSI 22-inch Full HD monitor",
         ctaLabel: "Shop monitors",
         ctaHref: "/shop?q=monitor",
         height: "sm",
@@ -194,21 +185,19 @@ export const PROMO_BANNERS_BOTTOM: PromoBanner[] = [
     {
         id: "print-smarter",
         eyebrow: "Print smarter",
-        title: "Ink & laser, ready to ship",
-        imageUrl:
-            "https://images.pexels.com/photos/1714341/pexels-photo-1714341.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        imageAlt: "Workplace printer with paper output",
-        ctaLabel: "Shop printers",
-        ctaHref: "/shop?q=printer",
+        title: "Ink & toner, ready to ship",
+        imageUrl: "/banners/ink-toner.webp",
+        imageAlt: "Epson ink bottles in black, cyan, magenta and yellow",
+        ctaLabel: "Shop ink",
+        ctaHref: "/shop?category=Ink",
         height: "sm",
     },
     {
         id: "storage-upgrade",
         eyebrow: "Storage upgrade",
         title: "Faster boot, more space",
-        imageUrl:
-            "https://images.pexels.com/photos/4302071/pexels-photo-4302071.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        imageAlt: "Server storage racks",
+        imageUrl: "/banners/storage.webp",
+        imageAlt: "SCUDA and MSI 2.5-inch SATA SSDs",
         ctaLabel: "Shop storage",
         ctaHref: "/shop?q=ssd",
         height: "sm",
