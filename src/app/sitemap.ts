@@ -8,22 +8,15 @@ import { productPath } from "@/shared/lib/shop/productPublic";
 import { loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 
 /**
- * One sitemap for the whole business.
- *
- * The company site and the store are deployed separately for technical reasons,
- * but to a search engine they are one website — so both are listed here rather
- * than pretending they are unrelated properties.
- *
- * Cross-hostname entries are legitimate because both hostnames sit under the
- * same registrable domain, verified as a single Search Console **Domain
- * property**. If that verification is ever removed, Google will ignore the
- * company-site entries rather than trust them.
+ * The store's sitemap — shop hostname only. The company site
+ * (networkservice.in) publishes its own sitemap; each hostname lists only
+ * its own pages.
  *
  * Only public pages belong here. The customer portal and checkout are
  * signed-in or transactional, so they are deliberately left out.
  */
 
-const { company, shop } = COMPANY_DETAILS.sites;
+const { shop } = COMPANY_DETAILS.sites;
 
 // Rebuilt at most hourly — it reads the catalogue.
 export const revalidate = 3600;
@@ -64,20 +57,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const now = new Date();
 
     return [
-        // ── Company site — the home page of the business ──
-        {
-            url: company,
-            lastModified: now,
-            changeFrequency: "monthly",
-            priority: 1,
-        },
-
-        // ── Store ──
         {
             url: shop,
             lastModified: now,
             changeFrequency: "daily",
-            priority: 0.9,
+            priority: 1,
         },
         {
             url: `${shop}/shop`,
