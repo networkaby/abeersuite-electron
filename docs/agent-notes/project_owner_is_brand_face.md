@@ -12,7 +12,7 @@ Full guide, 30-day calendar, posts, video scripts and weekly score: the Social M
 - **Mix:** about 60% at work, 40% outside work (river, banyan tree, fair). The outside side carries a thought, never a sale.
 - **Where:** social media, ads and events. On the company website he stays neutral, one among the staff photos ([owner-photo-neutral](feedback_owner_photo_neutral.md)), unless he changes that.
 - **One feeling per piece:** relief, trust, pride, care, hope or safety.
-- **Casual photos:** seven full-size ones on the shop PC, `social-media-branding\shared\photos\akramul`, not in git. Crop only; do not state the place or date unless he tells us.
+- **Photos:** 85 full-size files (owner, shop, work, team, products) on the shop PC in `social-media-branding\media`, not in git; pick from its `index.csv`, which carries permission and notes. Crop only; do not state the place or date unless he tells us.
 - **Never:** an invented story, customer, quote or number; an acted scene shown as a real customer; an AI or stock picture shown as him, staff, shop or customer; a customer's face or name without their yes; family or children unless he picked that exact photo; party politics.
 - **PR activities in the guide are ideas.** Announce none until he decides it.
 - **Not answered yet, do not guess:** whether he founded the shop himself (only then "Founder"), why he started it, his own stories, and which signature line he chose.
