@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import ProductCard from "@/modules/external/shop/ProductCard";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import { toCardProduct, type ShopCardProduct } from "@/shared/lib/shop/productPublic";
 import { cn } from "@/shared/lib/format/utils";
+
+/** The card width below (`w-[280px]`) — photos are asked for at this size. */
+const CARD_WIDTH = 280;
 
 /**
  * One horizontally-scrolling row of product cards.
@@ -33,7 +36,7 @@ export default function ProductRail({
     eyebrow?: string;
     title: string;
     subtitle?: string;
-    products: ShopProductPublic[];
+    products: ShopCardProduct[];
     accent?: "primary" | "violet" | "emerald";
     seeAllHref?: string | null;
     seeAllLabel?: string;
@@ -50,7 +53,13 @@ export default function ProductRail({
               : "text-primary";
 
     return (
-        <section id={id} className={cn(bordered && "border-b border-border/60", "scroll-mt-24 sm:scroll-mt-20", className)}>
+        <section id={id} className={cn(
+                // A page section is laid out and painted only when scrolled near. In-page
+                // rails are left alone: their row reaches past the section and would be clipped.
+                bordered && "border-b border-border/60 [contain-intrinsic-size:auto_600px] [content-visibility:auto]",
+                "scroll-mt-24 sm:scroll-mt-20",
+                className,
+            )}>
             <div className={cn("mx-auto max-w-6xl", bordered && "px-3 py-10 sm:px-4 sm:py-12")}>
                 <div className="mb-5 flex flex-wrap items-end justify-between gap-4 sm:mb-6">
                     <div className="min-w-0">
@@ -78,7 +87,7 @@ export default function ProductRail({
                                 key={p.id}
                                 className="flex w-[min(85vw,280px)] shrink-0 snap-start flex-col sm:w-[280px]"
                             >
-                                <ProductCard product={p} className="min-h-0 flex-1" />
+                                <ProductCard product={toCardProduct(p)} imageWidth={CARD_WIDTH} className="min-h-0 flex-1" />
                             </li>
                         ))}
                     </ul>

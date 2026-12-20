@@ -17,7 +17,7 @@ import { ChevronRight } from "lucide-react";
 import JsonLd from "@/shared/components/JsonLd";
 import { buildBreadcrumbLd } from "@/shared/lib/seo/jsonLd";
 import { loadBrowseTiles, type BrowseTile } from "@/shared/lib/shop/browseTiles";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import { toCardProduct, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 
 /**
  * Every root-level shop page, Flipkart-style — one flat URL space:
@@ -100,7 +100,7 @@ export default async function ShopSlugPage({
     const fillerGroups = buildRelatedGroups(products, catalogue).map((g) => {
         const groupId = g.items[0].groupId;
         const slug = groupId != null ? groupIndex.get(groupId)?.slug ?? null : null;
-        return { ...g, href: groupHref({ name: g.category, slug }) };
+        return { ...g, items: g.items.map(toCardProduct), href: groupHref({ name: g.category, slug }) };
     });
     const adProducts = adCandidateProducts(adContext, catalogue, [
         ...products.map((p) => p.id),

@@ -7,7 +7,7 @@ import { Heart, GitCompare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import type { ShopCardProduct } from "@/shared/lib/shop/productPublic";
 import { productPath, productPreviewPath } from "@/shared/lib/shop/productPublic";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { cn } from "@/shared/lib/format/utils";
@@ -20,8 +20,9 @@ export default function ProductCard({
     product,
     className,
     preview = false,
+    imageWidth,
 }: {
-    product: ShopProductPublic;
+    product: ShopCardProduct;
     className?: string;
     /**
      * Office-side use only: point the card's links at the staff full-page
@@ -29,6 +30,11 @@ export default function ProductCard({
      * pages there). Never set on the storefront.
      */
     preview?: boolean;
+    /**
+     * Card width in px when it never changes (a row of cards). The photo then
+     * offers two sizes (normal and sharp screens) instead of a list for every width.
+     */
+    imageWidth?: number;
 }) {
     const add = useShopCartStore((s) => s.add);
     const interest = useShowInterest();
@@ -59,10 +65,12 @@ export default function ProductCard({
                             <ShopRemoteImage
                                 src={mainImg}
                                 alt={product.displayName}
-                                fill
+                                {...(imageWidth
+                                    ? { width: imageWidth, height: Math.round((imageWidth * 3) / 4) }
+                                    : // The space before each size matters: without it next/image lists all its widths.
+                                      { fill: true, sizes: "(max-width: 640px) 100vw, (max-width: 1279px) 50vw, 300px" })}
                                 frame="card"
-                                sizes="(max-width:640px)100vw,(max-width:1024px)50vw,33vw"
-                                className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                                className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                             />
                         </Link>
                     ) : (

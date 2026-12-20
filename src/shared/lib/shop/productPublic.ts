@@ -79,6 +79,35 @@ export type ShopProductPublic = {
   bundleItems?: ShopBundleItemPublic[];
 };
 
+/** What a product tile or list row draws — nothing else needs to reach the browser for it. */
+export type ShopCardProduct = Pick<
+  ShopProductPublic,
+  | "id" | "slug" | "displayName" | "category" | "pricePaise" | "mrpPaise" | "badge" | "imageUrl" | "galleryUrls"
+  | "stockStatus" | "orderable" | "isBundle" | "bundleSavePaise" | "bundleItems"
+>;
+
+/**
+ * Cut a product down to its card. A server page hands its products to client
+ * cards, and every field is written into the page: descriptions, specs and whole
+ * galleries made a page of rows several times heavier than what it shows.
+ */
+export function toCardProduct(p: ShopCardProduct): ShopCardProduct {
+  return {
+    id: p.id,
+    slug: p.slug,
+    displayName: p.displayName,
+    category: p.category,
+    pricePaise: p.pricePaise,
+    mrpPaise: p.mrpPaise,
+    badge: p.badge,
+    imageUrl: p.galleryUrls[0] ?? p.imageUrl,
+    galleryUrls: [],
+    stockStatus: p.stockStatus,
+    orderable: p.orderable,
+    ...(p.isBundle ? { isBundle: true, bundleSavePaise: p.bundleSavePaise, bundleItems: p.bundleItems } : {}),
+  };
+}
+
 export type ShopBundleItemPublic = {
   productId: number;
   name: string;

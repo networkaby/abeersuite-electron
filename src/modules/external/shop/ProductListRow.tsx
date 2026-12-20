@@ -7,7 +7,7 @@ import { Heart, GitCompare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import type { ShopCardProduct } from "@/shared/lib/shop/productPublic";
 import { productPath } from "@/shared/lib/shop/productPublic";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { cn } from "@/shared/lib/format/utils";
@@ -16,7 +16,7 @@ import { useShopWishlistStore } from "@/store/external/shopWishlistStore";
 import { useShopCompareStore, SHOP_COMPARE_MAX } from "@/store/external/shopCompareStore";
 import { toast } from "sonner";
 
-export default function ProductListRow({ product, className }: { product: ShopProductPublic; className?: string }) {
+export default function ProductListRow({ product, className }: { product: ShopCardProduct; className?: string }) {
     const add = useShopCartStore((s) => s.add);
     const interest = useShowInterest();
     const toggleWish = useShopWishlistStore((s) => s.toggle);
@@ -45,7 +45,7 @@ export default function ProductListRow({ product, className }: { product: ShopPr
                             alt={product.displayName}
                             fill
                             frame="card"
-                            sizes="(max-width:640px)100vw,192px"
+                            sizes="(max-width: 640px) 100vw, 192px"
                             className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                         />
                     </Link>

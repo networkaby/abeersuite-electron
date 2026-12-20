@@ -60,7 +60,7 @@ export default function ProductGallery({ urls, alt }: { urls: string[]; alt: str
                         priority
                         frame="square"
                         className="object-cover"
-                        sizes="(max-width:1024px)100vw,45vw"
+                        sizes="(max-width: 1024px) 100vw, 45vw"
                     />
                 ) : null}
                 <span className="absolute bottom-3 right-3 flex size-9 items-center justify-center rounded-full bg-background/85 text-foreground shadow-sm opacity-80 transition-opacity group-hover:opacity-100">

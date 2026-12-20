@@ -1,14 +1,14 @@
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import type { ShopCardProduct, ShopProductPublic } from "@/shared/lib/shop/productPublic";
 
 /** A listing smaller than this gets "You may also like" groups below it. */
 export const RELATED_FILL = 12;
 /** Most products one related group shows before its "See all". */
 const RELATED_PER_GROUP = 6;
 
-export type RelatedGroup = {
+export type RelatedGroup<P extends ShopCardProduct = ShopCardProduct> = {
     category: string;
     total: number;
-    items: ShopProductPublic[];
+    items: P[];
     /** The group's own page — set when its products are not in the listing being filtered. */
     href?: string;
 };
@@ -26,7 +26,7 @@ const inStockFirst = (a: ShopProductPublic, b: ShopProductPublic) =>
  * category / brand / collection page runs it on the server over the whole
  * cached catalogue, because its own products are all it lists.
  */
-export function buildRelatedGroups(shown: ShopProductPublic[], pool: ShopProductPublic[]): RelatedGroup[] {
+export function buildRelatedGroups(shown: ShopProductPublic[], pool: ShopProductPublic[]): RelatedGroup<ShopProductPublic>[] {
     if (shown.length === 0 || shown.length >= RELATED_FILL) return [];
     const shownIds = new Set(shown.map((p) => p.id));
     const shownCats = new Set(shown.map((p) => p.category));
@@ -41,7 +41,7 @@ export function buildRelatedGroups(shown: ShopProductPublic[], pool: ShopProduct
         e.items.push(p);
         byCat.set(p.category, e);
     }
-    const out: RelatedGroup[] = [];
+    const out: RelatedGroup<ShopProductPublic>[] = [];
     let room = RELATED_FILL - shown.length;
     for (const [category, e] of [...byCat].sort(
         (a, b) => a[1].rank - b[1].rank || b[1].items.length - a[1].items.length
