@@ -17,7 +17,7 @@ Red flags found on networkservice.in (repo D:\AbeerSuite\networkservice) the sam
 - Business started 2004 (owner); the 2010/2018 milestones were unverified and removed.
 - Fixed 2026-12-15: fake team removed, claims toned down, contact form works via the shop's /api/shop/contact, GSTIN in footer. Stock photos replaced 2026-12-20 (committed in networkservice, live only after the owner pushes).
 - Site photos are real ones in networkservice public/photos; no stock or AI images. /life and /community redirect (temporary) to /visit and /services until real photos exist.
-- Still needed before the appeal: inside view with staff (shot 4), owner portrait (6), staff portraits (7).
+- Still needed before the appeal: inside view with staff (shot 4), staff portraits (7). Owner portrait added 2026-12-20. Missing photos show an open "Photo coming soon" tile (PhotoFiller), never stock.
 
 **Why:** Ads reviewers treat fake people/photos and inconsistent identity as misrepresentation.
 
