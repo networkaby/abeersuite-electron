@@ -119,7 +119,7 @@ The server keeps the list on the product (staff see it under Product image), **n
 The server tags each line with its part ("Part 3 · …") and **a part that runs again replaces its own earlier lines** — so write the full set each run, never "as before".
 - **One point per line, about 20 words.** Say **what, where, what to do**: "Photo 3 shows the 2-port model — remove it", not "Some photos may be wrong".
 - **`staff`** = a human must act. **`notes`** = information staff gain from (where a fact came from, what you changed). Nothing else.
-- **No "OK" / "no problem" / "looks good" lines**, no repeating what the server writes itself (photo list lines, Model No filled, weight source, Last run).
+- **No "OK" / "no problem" / "looks good" lines**, no repeating what the server writes itself (photo list lines, Model No filled, EAN / UPC filled, weight source, Last run).
 - Our own stamp on a non-main photo is never a note (see "The photo list").
 
 ## 3. Check
@@ -129,6 +129,7 @@ The server tags each line with its part ("Part 3 · …") and **a part that runs
 | **Earlier notes** | Each line in `prep.problems` (Remove this photo, copy model no. X, create brand Y, fix group…) — not carried out |
 | **Text** | Title / description / specs say something not on the label or an accepted saved page; a spec contradicts a photo; our support period shown as the maker's warranty (warranty: see its own row). A maker's SKU code and a different model number / name for the same product (Foxin FOXCOM0033 = FGK-9991) is **not** a mismatch, and needs no saved search to pass |
 | **Warranty** | Title, description and specs give **different** warranties (period or who gives it), or the box / label prints a warranty that differs from ours, or our support period is shown as the maker's warranty. A warranty **not printed on the box is never pending and never a note** (owner, 2026-11-27) — most boxes don't print it. A warranty in the title / description but missing from the specs → pending "add Warranty row to specs" |
+| **EAN / UPC** | The saved number differs from the one clearly printed on the box photo. **Empty is never pending** — but when the box photo prints it clearly, save it: `POST …/api/agent/products/<id>/barcode` (product-prep "Barcode only"; a verify run needs no separate yes). Our own shop sticker is never the maker's number |
 | **Brand** | Empty or wrong while the label shows a brand that is now in `masters.brands` |
 | **Collections** | None, or plainly wrong for who buys it |
 | **Group** | Plainly wrong (GST) — always pending until staff fix it |

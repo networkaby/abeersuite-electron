@@ -1,6 +1,6 @@
 ---
 name: product-prep
-description: Prepare AbeerSuite shop products as Claude in a loop of parts — Part 1 cleans our own data and checks it is enough to search, Part 2 does the ONE internet search and saves it, Part 3 writes everything from the saved pages (copy, brand, collections, shipping, photos) and moves the product to Draft. Part 5 (photos only, default Touchup) runs Part 1 + Part 5 — main photo, backgrounds, covered MRP, order; no search, no text; skips treated photos unless "redo". A major problem parks the product in Attention; the next run resumes where it stopped. Use when the owner says "prep products", "product prep", "run the prep loop", "prepare SKU … step by step", "fix the photos of SKU …", "part 5", "redo the photos", or runs /product-prep. Not product-copy (one-shot) or product-recheck (Part 4) — though "part 6" runs that check here when asked.
+description: Prepare AbeerSuite shop products as Claude in a loop of parts — Part 1 cleans our own data and checks it is enough to search, Part 2 does the ONE internet search and saves it, Part 3 writes everything from the saved pages (copy, brand, collections, shipping, photos) and moves the product to Draft. Part 5 (photos only, default Touchup) runs Part 1 + Part 5 — main photo, backgrounds, covered MRP, order; no search, no text; skips treated photos unless "redo". A major problem parks the product in Attention; the next run resumes where it stopped. Use when the owner says "prep products", "product prep", "run the prep loop", "prepare SKU … step by step", "fix the photos of SKU …", "part 5", "redo the photos", "find the EANs", "add barcodes", or runs /product-prep. Not product-copy (one-shot) or product-recheck (Part 4) — though "part 6" runs that check here when asked.
 ---
 
 > **Talk in SKUs.** To the owner and staff, name every product by its **SKU** (and barcode where useful) plus its name — in messages, notes and reports. The product `id` is internal to the database: use it only in API calls, never in what you say or write for people. The owner gives SKUs; look them up with `sku=`. No SKU → say so and use the name.
@@ -234,9 +234,9 @@ The server keeps the list on the product (staff see it under Product image), **n
 The server tags each line with its part ("Part 3 · …") and **a part that runs again replaces its own earlier lines** — so write the full set each run, never "as before".
 - **One point per line, about 20 words.** Say **what, where, what to do**: "Photo 3 shows the 2-port model — remove it", not "Some photos may be wrong".
 - **`staff`** = a human must act. **`notes`** = information staff gain from (where a fact came from, what you changed). Nothing else.
-- **The server raises by itself** as open problems: data warnings (`dataFlags`) and a Model No that differs from the box or page — do not repeat them in `staff`.
+- **The server raises by itself** as open problems: data warnings (`dataFlags`) and a Model No or EAN / UPC that differs from the box or page, a barcode already on another SKU — do not repeat them in `staff`.
 - **Shipping never blocks** (owner, 2026-11-23): fill weight / parcel size when the box or a kept page gives it (Part 3 / Part 5 `shipping`); empty or doubtful → no `staff` / `pending` line. The shop readiness gate already holds a product without shipping. An old shipping line left on a product → clear it with `/fixed`.
-- **No "OK" / "no problem" / "looks good" lines**, no repeating what the server writes itself (photo list lines, Model No filled, weight source, Last run).
+- **No "OK" / "no problem" / "looks good" lines**, no repeating what the server writes itself (photo list lines, Model No filled, EAN / UPC filled, weight source, Last run).
 - Our own stamp on a non-main photo is never a note (see "The photo list").
 
 ## Part 1 — Prepare the seed (remove only, add nothing)
@@ -282,6 +282,21 @@ curl -sS -X POST -H "x-api-key: $PRODUCT_COPY_API_KEY" -H "content-type: applica
 `why` is one of `photoRemoveReasons`. Answer: `{ result: "part1" | "attention", removed, notes, findOnline }`. Fine → the product stays where it is (send `then` only when the owner says).
 - `attention` → stop this product (staff fix, then run again).
 - `part1` → go on to Part 2 (or Part 5, on that path) now.
+
+## Barcode only (owner says "find the EANs", "add barcodes")
+
+For products whose text and photos are done: only the EAN / UPC, nothing else on the product changes — no stage, no note, no part runs.
+
+1. Products: the SKUs given, or those whose `barcodes` is empty. Look at the box photos, then the saved search's accepted pages, then the maker's page (one search). Same rules as Part 3's "EAN / UPC" in `search-and-write.md`.
+2. **Check first, save nothing:**
+
+```bash
+curl -sS -X POST -H "x-api-key: $PRODUCT_COPY_API_KEY" -H "content-type: application/json" \
+  "$PRODUCT_COPY_WRITE_URL/api/agent/products/<id>/barcode" -d '{ "value": "8904336812035", "source": "label", "check": true }'
+```
+
+   Answer: `{ result: "would-save" | "saved" | "already" | "not-saved", reason? }`. `source` may be a page url; add `"labelWebsite"` when the box prints the maker's site.
+3. Show the owner the list — SKU, name, number, where it was seen, and each `not-saved` with its reason. **Save (the same call without `check`) only after the owner's yes.**
 
 ## Part 6 — Verify in the same run (only when the owner says "part 6")
 

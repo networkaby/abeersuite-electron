@@ -211,7 +211,8 @@ Only this exact model and colour; no watermark, no other brand's logo, sharp. **
 Go through this list for every product and write each problem as one short line in `notes`:
 
 - **Name**: spelling ("8-in1 HUB-C" → "8-in-1 USB-C"), wrong order, missing model code, a better shop name.
-- **Model No / barcode** empty while the box prints them — give the exact value to copy in (the in-app AI fills them itself). A printed barcode that is already on another product → say which SKU (same product twice?).
+- **Model No** empty while the box prints it — give the exact value to copy in (the in-app AI fills it itself).
+- **EAN / UPC** empty (`barcodes`) — save it yourself, no note: after §9, `POST $ABEERSUITE_URL/api/agent/products/<id>/barcode` with `{ "value": "8904336812035", "source": "label" }` (read every digit off the box; never our own shop sticker) or an accepted page url as `source`. The server saves it only when ours is empty and the number is proven; `not-saved` with "already on SKU …" → one note (same product twice?). Not found → nothing.
 - **Brand / collections**: missing from masters (say what to create), or the set one looks wrong.
 - **Collections**: none set, a customer segment or Setup Kit missed (e.g. CCTV parts not in "CCTV & Security Setup"), or one picked only because it repeats the product type.
 - **Group** looks wrong for the product (GST!) — say which fits; never change it yourself.

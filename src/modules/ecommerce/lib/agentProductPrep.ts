@@ -20,6 +20,7 @@ import { applyPublished } from "@/modules/ecommerce/lib/applyPublished";
 import { uploadToCloudinary } from "@/shared/lib/cloudinary";
 import { isCloudinaryUrl } from "@/shared/lib/cloudinaryImage";
 import { regenerateProductNamesSafe } from "@/modules/inventory/lib/regenerateNames";
+import { barcodeSchema, judgeBarcode, writeBarcode, type BarcodeFind } from "@/modules/ecommerce/lib/makerBarcode";
 import { AgentCopyError, pickableMasters, productForAgent, specsOf } from "@/modules/ecommerce/lib/agentProductCopy";
 
 /**
@@ -790,6 +791,23 @@ function sourceOf(src: string, facts: Facts, trusted: PageRead[]): { site: strin
     return trusted.find((x) => x.url === t) ?? null;
 }
 
+/** The same source as plain text — `norm` has lost the spaces that keep two numbers apart. */
+function sourceText(src: string, facts: Facts, trusted: PageRead[]): { site: string; text: string } | null {
+    if (src.trim().toLowerCase() === "label") return { site: "the label", text: [...Object.values(facts.labelFacts), ...Object.values(facts.seen)].join(" | ") };
+    const pg = trusted.find((x) => x.url === src.trim());
+    return pg ? { site: pg.site, text: pg.text } : null;
+}
+
+/** The maker's EAN / UPC for Part 3 / 5: a problem goes to `fix`, the rest to `notes`; the number to write, or null. */
+async function barcodeToFill(id: number, b: BarcodeFind | undefined, facts: Facts, trusted: PageRead[], notes: string[], fix: string[]) {
+    if (!b) return null;
+    const j = await judgeBarcode(id, b, sourceText(b.source, facts, trusted));
+    if (j.problem) fix.push(j.problem);
+    if (j.note) notes.push(j.note);
+    if (j.save) notes.push(`${j.save.kind} filled: ${j.save.value} (from the ${b.source.toLowerCase() === "label" ? "box" : "page " + b.source}).`);
+    return j.save ?? null;
+}
+
 /** Shipping: fill only when empty, and say where it came from; a filled one only gets a note. */
 function applyShipping(sh: Shipping | undefined, p: ProductRow, facts: Facts, trusted: PageRead[], patch: ShopProductPatch, notes: string[]) {
     if (!sh) return;
@@ -909,6 +927,8 @@ export const part3Schema = z.object({
     collectionIds: z.array(z.number().int().positive()).min(1).max(10),
     shipping: shippingSchema.optional(),
     modelNo: modelNoSchema.optional(),
+    /** The maker's EAN / UPC ("label" or a kept page url) — saved only when ours is empty. */
+    barcode: barcodeSchema.optional(),
     photos: photoPlanSchema,
     /** The photo list after your changes — tags may name the page photos you add. */
     photoCheck: photoCheckSchema,
@@ -974,6 +994,7 @@ export async function savePart3(id: number, b: z.infer<typeof part3Schema>, run?
     const fix = [...checked.copy.flags];
     applyShipping(b.shipping, p, facts, checked.trusted, patch, notes);
     const fillModelNo = modelNoToFill(b.modelNo, p, facts, checked.trusted, notes, fix);
+    const fillBarcode = await barcodeToFill(id, b.barcode, facts, checked.trusted, notes, fix);
     const ph = await applyPhotos(id, b.photos, p, checked.trusted, patch, notes, b.photoCheck.tags);
     const list = await photoListOf(3, id, b.photoCheck, ph.gallery, ph.remove, ph.alias, ph.wrong);
     patch.photoChecklist = list.checklist;
@@ -995,8 +1016,9 @@ export async function savePart3(id: number, b: z.infer<typeof part3Schema>, run?
     );
     await adviseLeftovers(id, [...(run?.removed ?? []), ...ph.sure]);
     if (fillModelNo) await writeModelNo(id, p, fillModelNo);
-    // Model No is part of the identity the search was saved for — keep it matching.
-    await writeState(id, { ...state, fix: undefined, part: 3, at: new Date().toISOString(), ...(fillModelNo && { identity: await currentIdentity(id) }) }, run);
+    if (fillBarcode) await writeBarcode(id, fillBarcode);
+    // Model No and barcode are part of the identity the search was saved for — keep it matching.
+    await writeState(id, { ...state, fix: undefined, part: 3, at: new Date().toISOString(), ...((fillModelNo || fillBarcode) && { identity: await currentIdentity(id) }) }, run);
     return {
         result: open.length ? ("attention" as const) : ("part3" as const), shopStatus, staff: open,
         kept: { specs: checked.copy.specs, highlights: checked.copy.highlights, warranty: checked.copy.warranty },
@@ -1017,6 +1039,8 @@ export const part5Schema = z.object({
      * catches missing shipping). Left out when nothing is printed.
      */
     shipping: shippingSchema.optional(),
+    /** The maker's EAN / UPC printed on the box ("label") or on a kept page — saved only when ours is empty. */
+    barcode: barcodeSchema.optional(),
     /** Information only — never blocks. One line per photo: what was done, or why it was left. */
     notes: lines,
     /** What only staff can do (a reshoot, a revised-MRP sticker) — any line → Attention. */
@@ -1058,6 +1082,9 @@ export async function savePart5(id: number, b: z.infer<typeof part5Schema>, run?
         ? Object.fromEntries([["Weight", b.shipping.weight], ["Dimensions", b.shipping.dimensions]].filter((e): e is [string, string] => !!e[1]))
         : {};
     applyShipping(b.shipping, p, { labelFacts: { ...(search?.labelFacts ?? {}), ...sentLabel }, seen: search?.seen ?? {} }, trusted, patch, notes);
+    const fix: string[] = [];
+    const sentBarcode: Record<string, string> = b.barcode?.source.toLowerCase() === "label" ? { Barcode: b.barcode.value } : {};
+    const fillBarcode = await barcodeToFill(id, b.barcode, { labelFacts: { ...(search?.labelFacts ?? {}), ...sentBarcode }, seen: search?.seen ?? {} }, trusted, notes, fix);
 
     const ph = await applyPhotos(id, b.photos, p, trusted, patch, notes, b.photoCheck.tags);
     if (!trusted.length && (b.photos.add.length || b.photos.suggest.length)) notes.push("No saved search for this product — photos can only be added by hand.");
@@ -1072,7 +1099,7 @@ export async function savePart5(id: number, b: z.infer<typeof part5Schema>, run?
     const carried = ((await draftNow(id))?.problems ?? [])
         .filter((x) => !x.source && blocks(x) && !SERVER_PHOTO_LINE.test(x.text) && !fixed.has(problemKey(x.text)))
         .map((x) => `${x.level === "stop" ? "PENDING" : "NOTE"} (Part ${x.part}) — ${x.text}`);
-    const open = oneEach([...list.lines, ...carried.filter(notPhotoRestatement(list.lines)), ...b.staff.filter(notPhotoRestatement(list.lines)), ...(state.fix ?? []).map(noteLine(1))]).filter(notAside(await asideKeys(id)));
+    const open = oneEach([...list.lines, ...carried.filter(notPhotoRestatement(list.lines)), ...b.staff.filter(notPhotoRestatement(list.lines)), ...(state.fix ?? []).map(noteLine(1)), ...fix.map(noteLine(5))]).filter(notAside(await asideKeys(id)));
 
     await leaveAt(id, open.length ? "attention" : b.then ?? "draft", patch, (info) => {
         const ai = info?.aiCopy;
@@ -1090,12 +1117,48 @@ export async function savePart5(id: number, b: z.infer<typeof part5Schema>, run?
         };
     }, open.length ? await forStaff(id, 5, open, AFTER_FIX.recheck) : undefined, "AI part 5");
     await adviseLeftovers(id, [...(run?.removed ?? []), ...ph.sure]);
-    await writeState(id, { ...state, fix: undefined, photosDone: { at: new Date().toISOString(), urls: ph.gallery } }, run);
+    if (fillBarcode) await writeBarcode(id, fillBarcode);
+    await writeState(id, { ...state, fix: undefined, photosDone: { at: new Date().toISOString(), urls: ph.gallery }, ...(fillBarcode && { identity: await currentIdentity(id) }) }, run);
     return {
         result: open.length ? ("attention" as const) : ("part5" as const),
         photos: { removed: ph.removed, added: ph.added, ordered: ph.ordered, suggested: ph.suggested.length },
         staff: open, notes,
     };
+}
+
+// ── Barcode only ──────────────────────────────────────────────────────────────
+
+export const barcodeOnlySchema = barcodeSchema.extend({
+    /** The website printed on the box, so the maker's page is known as the maker's. */
+    labelWebsite: z.string().trim().max(200).default(""),
+    /** Judge only, save nothing — the list the owner checks first. */
+    check: z.boolean().default(false),
+});
+
+/**
+ * Only the maker's EAN / UPC, for a product whose text and photos are done
+ * (owner, 2026-12-20). No stage, note or problem is written: many of these are
+ * live, and a problem would take them to Attention — the answer says it instead.
+ * A page is read again by the server; "label" is Claude's reading of the box photo.
+ */
+export async function saveBarcodeOnly(id: number, b: z.infer<typeof barcodeOnlySchema>) {
+    const p = await prismaWhereSaved().invProduct.findUnique({ where: { id }, select: { name: true, modelNo: true, brand: { select: { name: true } } } });
+    if (!p) throw new AgentCopyError("Product not found");
+    let src: { site: string; text: string } | null = { site: "the label", text: b.value };
+    if (b.source.toLowerCase() !== "label") {
+        const read = await readGivenPages({ urls: [b.source], brand: p.brand?.name || p.name.split(/\s+/)[0] || "", labelSite: b.labelWebsite, codes: p.modelNo ? [p.modelNo] : [] });
+        const pg = read.pages[0];
+        if (!pg) return { result: "not-saved" as const, reason: read.dropped[0] ?? read.searchNote ?? "The page could not be read" };
+        src = { site: pg.site, text: pg.text };
+    }
+    const j = await judgeBarcode(id, b, src);
+    if (!j.save) return j.problem || j.note ? { result: "not-saved" as const, reason: j.problem ?? j.note } : { result: "already" as const };
+    if (b.check) return { result: "would-save" as const, ...j.save };
+    // The barcode is part of the identity the saved search belongs to — keep it matching.
+    const { state } = isR2Configured() ? await liveState(id) : { state: null };
+    if (!(await writeBarcode(id, j.save))) return { result: "not-saved" as const, reason: `Barcode ${j.save.value} was saved on another product just now.` };
+    if (state) await writeState(id, { ...state, identity: await currentIdentity(id) });
+    return { result: "saved" as const, ...j.save };
 }
 
 // ── One call: Part 1 + 2 + 3, or Part 1 + 5 ───────────────────────────────────

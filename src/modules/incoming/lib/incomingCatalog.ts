@@ -73,6 +73,7 @@ export const INCOMING_APIS: Record<IncomingId, IncomingDef> = {
             "POST /api/agent/products/{id}/copy",
             "POST /api/agent/products/{id}/notes",
             "POST /api/agent/products/{id}/compatibility",
+            "POST /api/agent/products/{id}/barcode",
             "POST /api/agent/read-page",
             // Product prep (the /product-prep and /product-recheck skills) — same key.
             "GET /api/agent/prep/{id}",

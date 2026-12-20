@@ -38,7 +38,13 @@ Read the product again (`GET /api/agent/prep/<id>`); work only from `prep.pages`
 3. **Collections — set fresh.** `collectionIds` replaces the current set, main first. Same picking rules as product-copy §5 (Shop by Need + Setup Kits, never Offers, the live `masters.collections` list wins). At least one; nothing fits → a note.
 4. **Shipping** — **try to fill it, never block on it** (owner, 2026-11-20): package weight / size quoted exactly as a saved page prints it, `source` = that page url. No page gives it → leave it empty, with no `staff` line and no note — after publishing, a product with no weight goes to Pending by itself and staff weigh it then. The server fills it **only when ours is empty**, and adds the note "taken from the internet, not weighed — add wrapper and packing weight". Ours already filled → it only notes a big difference.
 5. **Model No** — when ours is empty, send `"modelNo": { "value": "POR 3046", "source": "label" }` (the maker's model / part code exactly as printed, or a kept page url). The server fills it only when ours is empty and the code is really on that source, then rebuilds the office name like an inventory edit — taking the code out of the custom part first, so the name never shows it twice (a custom part that is only the code is left alone, name unchanged). Ours already set and different → it only notes it. **Local goods** (Unbranded / Premium Unbranded): never sent — their codes are one-off, staff decide.
-6. **Photos**:
+6. **EAN / UPC (the maker's barcode)** — when `barcodes` is empty, look for it every time (owner, 2026-12-20: Google matches us to other sellers by it). Order: **the box / label photo first**, then a kept page. Send `"barcode": { "value": "8904336812035", "source": "label" }` (or the kept page url). Put a number read off the box into Part 2's `labelFacts` too (`"Barcode": "8904336812035"`) — the server checks it there.
+   - Read **every digit** off the photo; one digit unclear → do not send it. Never from memory, a search snippet or a barcode website.
+   - **Our own sticker is not it**: our shop label's number is ours, never the maker's.
+   - A page counts only for this exact model, colour and pack size. Unbranded goods: the box only.
+   - The server saves it only when ours is empty, the last digit checks out, the source really shows it (a page showing several barcodes is refused) and no other product has it. It writes the note itself; a different saved number, or one on another SKU, becomes an open problem by itself.
+   - Not found → leave it out, no `staff` line, no note. It never blocks.
+7. **Photos**:
    - `add`: photos from the saved pages you are **sure** show this exact model and colour (maker's first, sharp, no other brand's logo or watermark) → copied into our photo storage and added to the gallery now (a copy that fails is offered to staff instead). Do not also keep our own lower-quality copy of the same image — put it in `remove`. **Size first:** download it (`curl -o`) and run `photo-edit.mjs size` — under 500 px on the short side never goes in (page thumbnails often are); prefer the largest copy the page offers (owner, 2026-11-27).
    - `suggest`: the ones you are not sure about → offered to staff.
    - `remove` / `suggestRemove`: same as Part 1 for anything still wrong.
@@ -66,6 +72,7 @@ curl -sS -X POST -H "x-api-key: $PRODUCT_COPY_API_KEY" -H "content-type: applica
   "brandId": 12,
   "collectionIds": [34, 51],
   "shipping": { "weight": "250 g", "dimensions": "12 x 8 x 4 cm", "source": "https://www.portronics.com/…" },
+  "barcode": { "value": "8904336812035", "source": "label" },
   "photos": {
     "add": [ { "url": "https://www.portronics.com/cdn/…/M8_-_1.png", "kind": "front" } ],
     "suggest": [], "remove": [], "suggestRemove": [],
