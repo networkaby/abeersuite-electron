@@ -247,5 +247,5 @@ export const ABOUT_APP: AboutApp = {
         },
     ],
     signInNote:
-        "You can sign in with a one-time code sent to your mobile or email, with a password, or with your Google account. If you choose Google, we receive only your name and email address — enough to create your customer account and sign you in. We never see your Google password, and we do not read your contacts, Drive, Gmail or any other Google data.",
+        "You can sign in with a one-time code sent to your mobile or email, with a password, or with your Google account. If you choose Google, we receive only your name, email address and profile picture — enough to create your customer account and sign you in. We never see your Google password, and we do not read your contacts, Drive, Gmail or any other Google data.",
 };
