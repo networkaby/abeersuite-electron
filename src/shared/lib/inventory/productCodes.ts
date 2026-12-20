@@ -27,6 +27,24 @@ export function primaryBarcode(
     return codes.find((c) => c.kind === "BARCODE")?.value ?? codes[0]?.value ?? null;
 }
 
+/** A real EAN-8 / UPC-A / EAN-13: right length, right check digit, and not a 2… / 02… / 04… number shops print for themselves. */
+export function isValidGtin(value: string): boolean {
+    if (!/^(\d{8}|\d{12}|\d{13})$/.test(value) || /^0+$/.test(value)) return false;
+    const thirteen = value.padStart(13, "0");
+    if (value.length === 8 ? /^[02]/.test(value) : /^(2|02|04)/.test(thirteen)) return false;
+    const sum = [...thirteen].reduce((t, d, i) => t + Number(d) * (i % 2 ? 3 : 1), 0);
+    return sum % 10 === 0;
+}
+
+/** The maker's barcode for Google / Meta: the first valid EAN, else UPC. A BARCODE-kind code is our own and never counts. */
+export function makerGtin(codes: readonly { kind: string; value: string }[]): string | null {
+    for (const kind of ["EAN", "UPC"]) {
+        const hit = codes.find((c) => c.kind === kind && isValidGtin(c.value.replace(/[\s-]/g, "")));
+        if (hit) return hit.value.replace(/[\s-]/g, "");
+    }
+    return null;
+}
+
 /**
  * Set / replace / clear the primary barcode within a code set without disturbing
  * the other codes (EANs, UPCs, secondary barcodes). Used by single-field editors

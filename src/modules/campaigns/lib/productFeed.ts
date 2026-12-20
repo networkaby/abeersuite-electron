@@ -9,6 +9,7 @@ import { chargeableUnitGrams, DEFAULT_ITEM_WEIGHT_GRAMS } from "@/modules/delive
 import { loadDeliveryMethod, type ShiprocketConfig } from "@/modules/delivery/lib/deliveryMethods";
 import { bundleChargeableGrams, loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { googleStoreCode } from "@/modules/campaigns/lib/googleBusiness";
+import { makerGtin } from "@/shared/lib/inventory/productCodes";
 import { appSetting } from "@/shared/lib/settings/appSettings.server";
 
 /**
@@ -47,7 +48,7 @@ export type FeedKind = keyof typeof FEED_FILES;
 
 const STATE_KEY = `${PREFIX}state.json`;
 /** Bump when a rebuild starts writing a new file or a new field, so a stored state from before is rebuilt once. */
-const FEED_VERSION = 3;
+const FEED_VERSION = 4;
 /** How long the signed link Google / Meta are redirected to stays valid. */
 const LINK_SECONDS = 3600;
 
@@ -83,7 +84,9 @@ async function inputsHash(): Promise<string> {
             p."shopCategory", p."shopBadge", p."groupId", p."categoryId", b.name, p."modelNo",
             p."allowBackorder", p.stock IS NULL, p.stock - p.reserved > 0,
             coalesce(p."weightGrams"::text, ''), coalesce(p."lengthCm"::text, ''),
-            coalesce(p."breadthCm"::text, ''), coalesce(p."heightCm"::text, '')
+            coalesce(p."breadthCm"::text, ''), coalesce(p."heightCm"::text, ''),
+            coalesce((SELECT string_agg(c.value, ',' ORDER BY c."sortOrder", c.id) FROM inv_product_codes c
+                WHERE c."productId" = p.id AND c.kind IN ('EAN', 'UPC')), '')
         ), '|' ORDER BY p.id), '')) AS h
         FROM "InvProduct" p LEFT JOIN "InvBrand" b ON b.id = p."brandId"
         WHERE p."isListedInShop" = true`;
@@ -123,12 +126,14 @@ type FeedItem = {
     sale: number | null;
     brand: string | null;
     mpn: string | null;
+    /** The maker's EAN / UPC — never our own shop barcode. */
+    gtin: string | null;
     type: string;
     /** Chargeable grams — the weight the checkout quotes on, so Google's by-weight charges match it. */
     grams: number;
 };
 
-type FeedExtra = { brand: string | null; mpn: string | null; grams: number };
+type FeedExtra = { brand: string | null; mpn: string | null; gtin: string | null; grams: number };
 
 function toItem(p: ShopProductPublic, extra: FeedExtra | undefined): FeedItem | null {
     const image = p.imageUrl ?? p.galleryUrls[0];
@@ -146,6 +151,7 @@ function toItem(p: ShopProductPublic, extra: FeedExtra | undefined): FeedItem | 
         sale: discounted ? p.pricePaise : null,
         brand: extra?.brand ?? null,
         mpn: extra?.mpn ?? null,
+        gtin: extra?.gtin ?? null,
         type: [...p.categoryPath].reverse().concat(p.category).join(" > "),
         grams: extra?.grams ?? DEFAULT_ITEM_WEIGHT_GRAMS,
     };
@@ -167,8 +173,11 @@ function googleXml(items: FeedItem[]): string {
                 ...(i.sale != null ? [`<g:sale_price>${rupees(i.sale)}</g:sale_price>`] : []),
                 `<g:condition>new</g:condition>`,
                 ...(i.brand ? [`<g:brand>${xml(i.brand)}</g:brand>`] : []),
-                // No barcode in the feed yet: brand + model number when we have both, else say so.
-                ...(i.brand && i.mpn ? [`<g:mpn>${xml(i.mpn)}</g:mpn>`] : [`<g:identifier_exists>no</g:identifier_exists>`]),
+                // The maker's barcode is how Google matches us to other sellers of the same product;
+                // brand + model number helps too. With neither, say so.
+                ...(i.gtin ? [`<g:gtin>${xml(i.gtin)}</g:gtin>`] : []),
+                ...(i.brand && i.mpn ? [`<g:mpn>${xml(i.mpn)}</g:mpn>`] : []),
+                ...(!i.gtin && !(i.brand && i.mpn) ? [`<g:identifier_exists>no</g:identifier_exists>`] : []),
                 ...(i.type ? [`<g:product_type>${xml(i.type)}</g:product_type>`] : []),
                 `<g:shipping_weight>${i.grams} g</g:shipping_weight>`,
                 "</item>",
@@ -194,11 +203,11 @@ const META_AVAILABILITY: Record<FeedItem["availability"], string> = {
 };
 
 function metaCsv(items: FeedItem[]): string {
-    const head = "id,title,description,availability,condition,price,sale_price,link,image_link,additional_image_link,brand,mpn,product_type";
+    const head = "id,title,description,availability,condition,price,sale_price,link,image_link,additional_image_link,brand,mpn,gtin,product_type";
     const rows = items.map((i) =>
         [
             i.id, i.title, i.description, META_AVAILABILITY[i.availability], "new", rupees(i.price), i.sale != null ? rupees(i.sale) : "",
-            i.link, i.image, i.more.join(","), i.brand ?? COMPANY_DETAILS.brandName, i.mpn ?? "", i.type,
+            i.link, i.image, i.more.join(","), i.brand ?? COMPANY_DETAILS.brandName, i.mpn ?? "", i.gtin ?? "", i.type,
         ]
             .map(csv)
             .join(","),
@@ -260,6 +269,7 @@ async function rebuild(hash: string, knownLocal?: { storeCode: string | null; lo
             select: {
                 id: true, modelNo: true, brand: { select: { name: true } },
                 weightGrams: true, lengthCm: true, breadthCm: true, heightCm: true,
+                codes: { where: { kind: { in: ["EAN", "UPC"] } }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { kind: true, value: true } },
             },
         }),
         loadBundleShopMap(prisma, ids),
@@ -272,7 +282,7 @@ async function rebuild(hash: string, knownLocal?: { storeCode: string | null; lo
         extras.map((e) => {
             const bundle = bundles.get(e.id);
             const grams = bundle ? bundleChargeableGrams(bundle, fallbackGrams) : chargeableUnitGrams(e, fallbackGrams);
-            return [e.id, { brand: e.brand?.name ?? null, mpn: e.modelNo?.trim() || null, grams }];
+            return [e.id, { brand: e.brand?.name ?? null, mpn: e.modelNo?.trim() || null, gtin: makerGtin(e.codes), grams }];
         }),
     );
     const items = products.map((p) => toItem(p, byId.get(p.id))).filter((i): i is FeedItem => i !== null);
