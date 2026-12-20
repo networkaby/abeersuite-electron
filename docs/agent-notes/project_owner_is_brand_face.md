@@ -6,13 +6,13 @@ type: project
 
 Owner's decision, December 2026: Akramul Jakir is the face of the company. He will act in ads and content and wants better PR; his photos, videos, stories and activities should connect with people emotionally.
 
-Full guide (personality, ad scripts, activities, 30-day plan): `docs/brand-face.md` in the website repo (`D:\AbeerSuite\networkservice`). Change it there first. The short version:
+Full guide, 30-day calendar, posts, video scripts and weekly score: the Social Media Branding project, `D:\AbeerSuite\social-media-branding` (one project, separate personal and business sides; owner, 2026-12-21). Change the guide there first, in `shared/brand-guide.md`. The short version:
 
 - **Character:** Abhayapuri's honest tech man: honest, calm, warm, curious, rooted. Title is "Owner", not "brand ambassador". Speaks as "I", in simple words, to one person.
 - **Mix:** about 60% at work, 40% outside work (river, banyan tree, fair). The outside side carries a thought, never a sale.
 - **Where:** social media, ads and events. On the company website he stays neutral, one among the staff photos ([owner-photo-neutral](feedback_owner_photo_neutral.md)), unless he changes that.
 - **One feeling per piece:** relief, trust, pride, care, hope or safety.
-- **Casual photos:** seven full-size ones on the shop PC, `Desktop\Akramul - brand photos`, not in git. Crop only; do not state the place or date unless he tells us.
+- **Casual photos:** seven full-size ones on the shop PC, `social-media-branding\shared\photos\akramul`, not in git. Crop only; do not state the place or date unless he tells us.
 - **Never:** an invented story, customer, quote or number; an acted scene shown as a real customer; an AI or stock picture shown as him, staff, shop or customer; a customer's face or name without their yes; family or children unless he picked that exact photo; party politics.
 - **PR activities in the guide are ideas.** Announce none until he decides it.
 - **Not answered yet, do not guess:** whether he founded the shop himself (only then "Founder"), why he started it, his own stories, and which signature line he chose.

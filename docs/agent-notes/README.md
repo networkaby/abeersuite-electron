@@ -142,4 +142,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Coupon offer auto-reply rules](project_coupon_offer_auto_reply.md) — English words only, only the offers (no menu), silent after a bill; Coupon template needs Meta approval (2026-12-19).
 - [Shop leads with collections](project_shop_collections_not_categories.md) — rows and tiles by collection, not category; Full catalogue stays off home, add rows instead (2026-12-20).
 - [Owner photo: neutral, as a supplement](feedback_owner_photo_neutral.md) — company site: one among staff photos, never a big banner, never replacing others (2026-12-20).
-- [Owner is the brand face](project_owner_is_brand_face.md) — acts in ads and content; one true feeling each, casual photos on the shop PC, never invented; full guide in networkservice docs/brand-face.md (2026-12-21).
+- [Owner is the brand face](project_owner_is_brand_face.md) — acts in ads and content; one true feeling each, casual photos on the shop PC, never invented; full guide, calendar and posts in D:\AbeerSuite\social-media-branding (2026-12-21).
