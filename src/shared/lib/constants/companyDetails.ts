@@ -235,7 +235,7 @@ export const COMPANY_DETAILS: CompanyDetails = {
         facebook: "https://www.facebook.com/network.service.aby",
         instagram: "https://www.instagram.com/network.service.aby",
         x: "",
-        youtube: "",
+        youtube: "https://www.youtube.com/@networkaby",
         linkedin: "",
         threads: "https://www.threads.com/@network.service.aby",
     },
