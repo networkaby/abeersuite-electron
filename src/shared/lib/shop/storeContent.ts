@@ -75,7 +75,7 @@ export const HERO_SLIDES: HeroSlide[] = [
         imageUrl: "/banners/laptop-care.webp",
         imageAlt: "Network Service technician repairing an open laptop",
         ctaLabel: "Shop upgrades",
-        ctaHref: "/pc-upgrade-repair",
+        ctaHref: "/shop?collection=PC%20Upgrade%20%26%20Repair",
         accent: "primary",
     },
     {
@@ -86,7 +86,7 @@ export const HERO_SLIDES: HeroSlide[] = [
         imageUrl: "/banners/cctv.webp",
         imageAlt: "CP PLUS bullet and dome CCTV cameras",
         ctaLabel: "Shop CCTV",
-        ctaHref: "/cctv-starter-kit",
+        ctaHref: "/shop?collection=CCTV%20%26%20Security%20Setup",
         accent: "violet",
     },
     {
@@ -97,7 +97,7 @@ export const HERO_SLIDES: HeroSlide[] = [
         imageUrl: "/banners/pc-build.webp",
         imageAlt: "Motherboard, RAM module and SSD",
         ctaLabel: "Shop PC parts",
-        ctaHref: "/new-pc-build",
+        ctaHref: "/shop?collection=New%20PC%20Build",
         accent: "emerald",
     },
 ];
@@ -154,7 +154,7 @@ export const PROMO_BANNERS_TOP: PromoBanner[] = [
         imageUrl: "/banners/office.webp",
         imageAlt: "Shelves of computer accessories at the Network Service store",
         ctaLabel: "Shop office",
-        ctaHref: "/office-business",
+        ctaHref: "/shop?collection=Office%20%26%20Business",
         height: "md",
     },
     {
@@ -165,7 +165,7 @@ export const PROMO_BANNERS_TOP: PromoBanner[] = [
         imageUrl: "/banners/pc-parts.webp",
         imageAlt: "Hard drive being fitted at the Network Service repair bench",
         ctaLabel: "Shop parts",
-        ctaHref: "/pc-upgrade-repair",
+        ctaHref: "/shop?collection=PC%20Upgrade%20%26%20Repair",
         height: "md",
     },
 ];
