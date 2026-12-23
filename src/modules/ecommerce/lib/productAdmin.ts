@@ -38,7 +38,9 @@ export type ShopDraft = {
 // skill "staff" = a stage move made by a person (owner, 2026-11-22); `part` then holds their name.
 export type PrepRun = { skill: "product-prep" | "product-recheck" | "staff"; part: string; at: string; from: ShopStatus; to: ShopStatus; found?: number; fixed?: number; removed?: { url: string; why: string }[];
     /** The part Part 4 says repairs it. */
-    next?: string };
+    next?: string;
+    /** The stage Part 4 was asked to leave it at, with the owner's words; no `why` = the request was ignored. */
+    then?: { to: string; why?: string } };
 
 /** The AI's own runs — a staff move is not a run of any part. */
 export const aiRuns = (runs: PrepRun[] | undefined) => (runs ?? []).filter((r) => r.skill !== "staff");

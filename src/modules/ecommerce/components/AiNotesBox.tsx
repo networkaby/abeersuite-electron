@@ -30,7 +30,8 @@ const STAGE: Record<string, string> = SHOP_STATUS_LABEL;
 function runLine(r: PrepRun) {
     const counts = [r.found ? `found ${r.found}` : "", r.fixed ? `fixed ${r.fixed}` : ""].filter(Boolean).join(", ");
     if (r.skill === "staff") return `staff ${r.part} · ${formatDateTime(r.at)} · ${STAGE[r.from] ?? r.from} → ${STAGE[r.to] ?? r.to}`;
-    return `${r.skill} part ${r.part} · ${formatDateTime(r.at)} · ${STAGE[r.from] ?? r.from} → ${STAGE[r.to] ?? r.to}${counts ? ` · ${counts}` : ""}`;
+    const asked = r.then ? ` · asked to leave at "${r.then.to}": ${r.then.why ?? "no reason, ignored"}` : "";
+    return `${r.skill} part ${r.part} · ${formatDateTime(r.at)} · ${STAGE[r.from] ?? r.from} → ${STAGE[r.to] ?? r.to}${counts ? ` · ${counts}` : ""}${asked}`;
 }
 
 /**

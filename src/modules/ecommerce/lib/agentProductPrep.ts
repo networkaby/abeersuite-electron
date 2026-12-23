@@ -113,7 +113,7 @@ const notPhotoRestatement = (serverLines: string[]) => {
  * to stage, how many problems it found / fixed; last 10 kept). The problems
  * themselves are written by the part, straight onto the one list (raiseProblems).
  */
-export async function recordRun(id: number, skill: PrepRun["skill"], part: string, from: ShopStatus, was?: { info: ShopDraft | null; gallery: string[]; why: Map<string, string>; next?: string }) {
+export async function recordRun(id: number, skill: PrepRun["skill"], part: string, from: ShopStatus, was?: { info: ShopDraft | null; gallery: string[]; why: Map<string, string>; next?: string; then?: PrepRun["then"] }) {
     const r = await prismaWhereSaved().invProduct.findUnique({ where: { id }, select: { ...draftSelect, imageUrl: true, galleryJson: true } });
     if (!r) return;
     const info = draftOf(r);
@@ -124,7 +124,7 @@ export async function recordRun(id: number, skill: PrepRun["skill"], part: strin
     // Photos this run took off, so staff can put one back; the saved link also keeps the file from the photo cleanup.
     const ours = new Set(galleryOf(r));
     const removed = (was?.gallery ?? []).filter((u) => !ours.has(u)).map((url) => ({ url, why: was?.why.get(url) ?? "" }));
-    const runs = trimRuns([...(info?.runs ?? []), { skill, part, at: new Date().toISOString(), from, to: r.shopStatus, ...(found && { found }), ...(fixed && { fixed }), ...(removed.length && { removed }), ...(was?.next && { next: was.next }) }]);
+    const runs = trimRuns([...(info?.runs ?? []), { skill, part, at: new Date().toISOString(), from, to: r.shopStatus, ...(found && { found }), ...(fixed && { fixed }), ...(removed.length && { removed }), ...(was?.next && { next: was.next }), ...(was?.then && { then: was.then }) }]);
     await prisma.invProduct.update({ where: { id }, data: { shopDraftJson: { ...info, runs } as never } });
 }
 
@@ -1226,6 +1226,8 @@ export const part4Schema = z.object({
     onPages: z.array(z.object({ kind: z.string(), url: z.string().url() })).max(20).default([]),
     /** Where to leave a verified product — the owner's instruction; default: Ready (never Published yet). */
     then: thenSchema,
+    /** The owner's own words asking for `then`. Without them `then` is ignored (owner, 2026-12-23: an AI kept verified products in Draft by itself). */
+    thenWhy: z.string().trim().max(300).optional(),
 });
 const NEXT_WORDS = { part5: "Part 5 (photos — with Part 1, no search)", part3: "Part 3 (rewrite from the saved search)", part1: "Part 1 (start again)" } as const;
 
@@ -1271,9 +1273,9 @@ export async function savePart4(id: number, input: z.infer<typeof part4Schema>) 
     if (state) await writeState(id, { ...state, part: 4, at: new Date().toISOString() });
     // Verified → Ready (owner, 2026-11-19); staff press Publish. Straight to Published
     // only once the AI has earned that trust.
-    const to = input.then ?? "ready";
+    const to = (input.thenWhy && input.then) || "ready";
     const shopStatus = await leaveAt(id, to, {}, undefined, undefined, "AI part 4");
-    return { result: "verified" as const, shopStatus };
+    return { result: "verified" as const, shopStatus, ...(input.then && !input.thenWhy && { thenIgnored: "then needs thenWhy (the owner's own words) — left at Ready" }) };
 }
 
 // ── Staff: "can't fix now" (owner, 2026-11-20) ────────────────────────────────

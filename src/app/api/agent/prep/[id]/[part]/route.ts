@@ -46,12 +46,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string; pa
     if (error) return error;
     // Every run of every part leaves its record (owner, 2026-11-20) — refused ones too.
     const isRun = part !== "fixed";
-    const b = data as PhotoBody & { part1?: PhotoBody; part2?: unknown; part3?: PhotoBody; part5?: PhotoBody };
+    const b = data as PhotoBody & { part1?: PhotoBody; part2?: unknown; part3?: PhotoBody; part5?: PhotoBody; then?: string; thenWhy?: string };
     const asked = [b, b.part1, b.part3, b.part5].flatMap((x) => [...(x?.remove ?? []), ...(x?.photos?.remove ?? [])]);
     const label = part === "run" ? (b.part5 ? "1+5" : b.part2 ? "1+2+3" : "1+3") : part.slice(4);
     const skill = part === "part4" ? "product-recheck" : "product-prep";
     const before = isRun ? await prismaWhereSaved().invProduct.findUnique({ where: { id }, select: { shopStatus: true, shopAttention: true, shopAttentionAt: true, shopDraftJson: true, imageUrl: true, galleryJson: true } }) : null;
-    const was = before ? { info: draftOf(before), gallery: galleryOf(before), why: new Map(asked.map((r) => [r.url, r.note || r.why])) } : undefined;
+    const was = before ? { info: draftOf(before), gallery: galleryOf(before), why: new Map(asked.map((r) => [r.url, r.note || r.why])), then: part === "part4" && b.then ? { to: b.then, ...(b.thenWhy && { why: b.thenWhy }) } : undefined } : undefined;
     try {
         const out = await (def.run as (id: number, b: unknown) => Promise<unknown>)(id, data);
         if (before) {

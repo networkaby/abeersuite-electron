@@ -42,7 +42,7 @@ Rules above all:
 | **4** verify (product-recheck) | **Ready** (staff press Publish — never Published directly yet) | Attention |
 | **5** photos (with Part 1) | **Draft** | Attention — "fix it, then run Part 4" |
 
-**The owner's instruction wins.** When the owner says where a success should go ("keep it in Waiting", "leave it in Draft") send **`then`**: `same` · `waiting` · `draft` · `ready` · `attention`. Problems for staff still go to Attention.
+**The owner's instruction wins.** When the owner says where a success should go ("keep it in Waiting", "leave it in Draft") send **`then`**: `same` · `waiting` · `draft` · `ready` · `attention`. Part 4 ("part 6" here) also needs **`thenWhy`** = the owner's own words, else `then` is ignored; never send `then` on your own (owner, 2026-12-23). Problems for staff still go to Attention.
 
 Staff's loop: an Unpublished product gets its seed photos and details, staff press **Start** → **Start** (waiting list); the next run picks Waiting products up from Part 1.
 

@@ -6,7 +6,7 @@ metadata:
   modified: 2026-11-18T21:26:58.275Z
 ---
 
-Product prep stage rules (owner, 2026-11-19): anything only a human can do → Attention from any stage; Part 1 ok → same stage; Part 2 ok/nothing found → same stage, technical failure → Attention; Part 3 → Draft; Part 4 verified → **Ready**; Part 5 → Draft. The owner's `then` instruction overrides a success's stage.
+Product prep stage rules (owner, 2026-11-19): anything only a human can do → Attention from any stage; Part 1 ok → same stage; Part 2 ok/nothing found → same stage, technical failure → Attention; Part 3 → Draft; Part 4 verified → **Ready**; Part 5 → Draft. The owner's `then` instruction overrides a success's stage; on Part 4 it counts only with `thenWhy`, the owner's own words (2026-12-23: a recheck left three verified products in Draft and later runs skipped them as "already checked"). The run history keeps both.
 
 Part 4 goes to **Ready, not Published**, even for a product that was Published before.
 
