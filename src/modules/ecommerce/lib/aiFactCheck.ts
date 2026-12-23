@@ -29,10 +29,13 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 const UNIT = /^(k|p|x|w|v|a|kw|mah|wh|hz|khz|mhz|ghz|b|kb|mb|gb|tb|kbps|mbps|gbps|bit|mm|cm|m|km|in|inch|ft|g|kg|ml|l|ppm|dpi|nm|db|rpm|lm|year|yr|month|mo|day|hr|hour|min|sec|watt|volt|amp)s?$/;
 
-/** Every number in `value`, with its unit when one follows ("999 Gbps" → 999 gbps; "8" bare). */
-function numberTokens(value: string): { num: string; unit: string }[] {
+/**
+ * Every number in `value`, with its unit when one follows ("999 Gbps" → 999 gbps; "8" bare)
+ * and the letter + dot written right before it when it is part of a name ("H.265" → "h.").
+ */
+function numberTokens(value: string): { num: string; unit: string; prefix: string }[] {
     const v = value.toLowerCase().replace(/&nbsp;|&#160;/g, " ").replace(/,/g, "");
-    return [...v.matchAll(/(\d+(?:\.\d+)?)[\s-]?([a-z]*)/g)].map((m) => ({ num: m[1], unit: UNIT.test(m[2]) ? m[2] : "" }));
+    return [...v.matchAll(/(?:([a-z]\.)\s?)?(\d+(?:\.\d+)?)(?=[\s-]?([a-z]*))/g)].map((m) => ({ num: m[2], unit: UNIT.test(m[3]) ? m[3] : "", prefix: m[1] ?? "" }));
 }
 
 /**
@@ -42,12 +45,16 @@ function numberTokens(value: string): { num: string; unit: string }[] {
  * "999 Gbps" and "5 Year" passed). Now the number must stand alone — not part
  * of a longer number — and, when the value gives a unit, be followed by that
  * unit's first letters ("5 years" / "5-year" match "5 Year"; "5 yrs" does not,
- * so it goes to "unsure" — the safe side). `pageNorm` is normForCheck text.
+ * so it goes to "unsure" — the safe side). A dot before the number means part of
+ * a longer one (".5 kg" is not "5 kg"), except when the value itself has the same
+ * letter and dot: "H.265" / "G.711" were never found (2026-12-23).
+ * `pageNorm` is normForCheck text.
  */
 export function numbersOnPage(pageNorm: string, value: string): boolean {
-    return numberTokens(value).every(({ num, unit }) => {
+    return numberTokens(value).every(({ num, unit, prefix }) => {
         const tail = unit ? `-?${escape(unit.slice(0, 3))}` : "(?![\\d.]\\d)";
-        return new RegExp(`(?<![\\d.])${escape(num)}${tail}`).test(pageNorm);
+        const before = prefix ? `(?:(?<![\\d.])|(?<=${escape(prefix)}))` : "(?<![\\d.])";
+        return new RegExp(`${before}${escape(num)}${tail}`).test(pageNorm);
     });
 }
 
