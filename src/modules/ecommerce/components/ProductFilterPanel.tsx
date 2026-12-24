@@ -14,6 +14,7 @@ import {
     type PhotoOp,
     type ProductFilters,
 } from "@/modules/ecommerce/lib/productFilters";
+import { THREE_D_STATUS_LABEL } from "@/modules/ecommerce/lib/threeDReady";
 
 // The Filters button + its expandable panel, shared by Products and the AI
 // descriptions screen. Controlled: the page owns the ProductFilters value.
@@ -79,6 +80,7 @@ export function ProductFilterPanel({
             {show("photos") ? <PhotoFilterBox value={value.photos} onChange={(photos) => onChange({ ...value, photos })} /> : null}
             {choice("description", "Description", [["all", "Any"], ["has", "Written"], ["missing", "Missing"]], "w-32")}
             {choice("hidden", "Hidden", [["all", "Any"], ["yes", "Hidden only"], ["no", "Not hidden"]], "w-32")}
+            {choice("threeD", "3D", [["all", "Any"], ["none", "Not checked"], ...Object.entries(THREE_D_STATUS_LABEL)], "w-36")}
             {choice("active", "Active", [["all", "All"], ["active", "Active only"], ["inactive", "Inactive only"]], "w-32")}
             {activeFilterCount(value, defaults) > 0 ? (
                 <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ ...defaults, query: value.query })} className="gap-1">

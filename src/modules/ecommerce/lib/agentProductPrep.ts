@@ -16,6 +16,8 @@ import { arrangeFrom, checkWrittenCopy, writtenCopySchema } from "@/modules/ecom
 import { readGivenPages, type PageRead, type PageSearch } from "@/modules/ecommerce/lib/aiPageReader";
 import { checkFact, cmOf, gramsOf, normForCheck } from "@/modules/ecommerce/lib/aiFactCheck";
 import { BOX_TYPES, BOX_TYPE_KEYS, PHOTO_KINDS, PHOTO_REMOVE_REASONS, isEnough, isPhotoKind, kindsInMustLine, missingMust, photoFloor, photoKindLabel, readPhotoChecklist, isKept, splitRemovals, stillInGallery, viewsLost, type BoxType, type PhotoChecklist, type PhotoChecklistItem, type PhotoKind, type PhotoRemoval, type PhotoRemoveReason, type PhotoSuggestion } from "@/modules/ecommerce/lib/photoChecklist";
+import { agentThreeDSchema, loadThreeD, saveAgentMedia } from "@/modules/ecommerce/lib/productMedia";
+import { THREE_D_VIEWS } from "@/modules/ecommerce/lib/threeDReady";
 import { applyPublished } from "@/modules/ecommerce/lib/applyPublished";
 import { uploadToCloudinary } from "@/shared/lib/cloudinary";
 import { isCloudinaryUrl } from "@/shared/lib/cloudinaryImage";
@@ -381,7 +383,7 @@ export async function productForPrep(id: number) {
     });
     const draft = draftOf(p);
     const lastRunAt = aiRuns(draft?.runs).at(-1)?.at; // a staff move is not a run
-    const { state, identityChanged } = await liveState(id);
+    const [{ state, identityChanged }, threeD] = await Promise.all([liveState(id), loadThreeD(id)]);
     const search = state?.search;
     return {
         ...base,
@@ -448,6 +450,8 @@ export async function productForPrep(id: number) {
             seen: search?.seen ?? {},
             labelWebsite: search?.labelWebsite ?? "",
         },
+        /** 3D readiness: what is missing, sizes, and the 3D-only photos / videos (`media[].src`, private links good for 1 hour). */
+        threeD: { ...threeD, views: THREE_D_VIEWS },
         /** The product's photo list (owner, 2026-11-18): packing, shape, must / optional kinds, staff's "Not applicable" ticks. */
         photoList: (() => {
             const c = readPhotoChecklist(p.photoChecklistJson);
@@ -498,8 +502,23 @@ const photoCheckSchema = z.object({
      * The fixed floor can never be dropped.
      */
     drop: z.array(z.object({ kind: z.string(), why: z.string().trim().min(5).max(200) })).max(20).default([]),
+    /** What the photos say for the 3D shop (owner, 2026-12-25). Never blocks a part or moves the stage. */
+    threeD: agentThreeDSchema.optional(),
 });
 type PhotoCheck = z.infer<typeof photoCheckSchema>;
+
+/**
+ * The part's photo tags and 3D block onto the media rows, after the product is saved.
+ * 3D never fails a part: its work is already saved, so an error is only logged.
+ */
+async function saveMedia(id: number, part: 1 | 3 | 4 | 5, c: PhotoCheck, alias = new Map<string, string>()) {
+    try {
+        return await saveAgentMedia(id, part, c.box, c.tags, alias, c.threeD);
+    } catch (e) {
+        console.error(`[prep] 3D media not saved for product ${id}:`, e);
+        return { error: "3D details were not saved — the rest of this part was." };
+    }
+}
 
 const PRODUCT_KINDS = new Set<string>(Object.entries(PHOTO_KINDS).filter(([, v]) => v.group === "product").map(([k]) => k));
 
@@ -686,10 +705,12 @@ export async function savePart1(id: number, b: z.infer<typeof part1Schema>, run?
             problems, replaces: earlyAi(1), by: "AI part 1", more: [AFTER_FIX.start, lastRun(1, "stopped → Attention"), await originLine(id)],
         });
         await adviseLeftovers(id, sure);
+        await saveMedia(id, 1, b.photos);
         return { result: "attention" as const, removed: gone.size, notes: problems.length };
     }
     await leaveAt(id, b.then ?? "same", patch);
     await adviseLeftovers(id, sure);
+    const threeD = await saveMedia(id, 1, b.photos);
     if (run) run.removed = sure;
     // A search saved for this same identity is kept (one search per lifecycle).
     const { state: prev } = await liveState(id, run);
@@ -698,7 +719,7 @@ export async function savePart1(id: number, b: z.infer<typeof part1Schema>, run?
     const findNote = !find.length || photosNext ? [] : prev?.search
         ? [`Not applicable (staff): ${find.join(", ")} — already searched once, so they stay missing unless they are on a saved page or the owner asks for a new search.`]
         : [`Not applicable (staff): ${find.join(", ")} — the search looks for them online.`];
-    return { result: "part1" as const, removed: gone.size, done: [...done, ...findNote], notes: done.length + b.notes.length, findOnline: find };
+    return { result: "part1" as const, removed: gone.size, done: [...done, ...findNote], notes: done.length + b.notes.length, findOnline: find, threeD };
 }
 
 // ── Part 2: the one search, saved ─────────────────────────────────────────────
@@ -1015,6 +1036,7 @@ export async function savePart3(id: number, b: z.infer<typeof part3Schema>, run?
         open.length ? await forStaff(id, 3, open, AFTER_FIX.recheck) : undefined, "AI part 3",
     );
     await adviseLeftovers(id, [...(run?.removed ?? []), ...ph.sure]);
+    const threeD = await saveMedia(id, 3, b.photoCheck, ph.alias);
     if (fillModelNo) await writeModelNo(id, p, fillModelNo);
     if (fillBarcode) await writeBarcode(id, fillBarcode);
     // Model No and barcode are part of the identity the search was saved for — keep it matching.
@@ -1024,7 +1046,7 @@ export async function savePart3(id: number, b: z.infer<typeof part3Schema>, run?
         kept: { specs: checked.copy.specs, highlights: checked.copy.highlights, warranty: checked.copy.warranty },
         unsure: checked.copy.unsure, flags: checked.copy.flags,
         photos: { removed: ph.removed, added: ph.added, ordered: ph.ordered, suggested: ph.suggested.length },
-        notes,
+        notes, threeD,
     };
 }
 
@@ -1117,12 +1139,13 @@ export async function savePart5(id: number, b: z.infer<typeof part5Schema>, run?
         };
     }, open.length ? await forStaff(id, 5, open, AFTER_FIX.recheck) : undefined, "AI part 5");
     await adviseLeftovers(id, [...(run?.removed ?? []), ...ph.sure]);
+    const threeD = await saveMedia(id, 5, b.photoCheck, ph.alias);
     if (fillBarcode) await writeBarcode(id, fillBarcode);
     await writeState(id, { ...state, fix: undefined, photosDone: { at: new Date().toISOString(), urls: ph.gallery }, ...(fillBarcode && { identity: await currentIdentity(id) }) }, run);
     return {
         result: open.length ? ("attention" as const) : ("part5" as const),
         photos: { removed: ph.removed, added: ph.added, ordered: ph.ordered, suggested: ph.suggested.length },
-        staff: open, notes,
+        staff: open, notes, threeD,
     };
 }
 
@@ -1244,6 +1267,8 @@ export async function savePart4(id: number, input: z.infer<typeof part4Schema>) 
     const list = await photoListOf(4, id, input.photoCheck, galleryOf(row));
     // The list itself is saved (not the product) so staff see the must rows and can tick "Not applicable".
     await prisma.invProduct.update({ where: { id }, data: { photoChecklistJson: list.checklist } });
+    // 3D gaps are told, never a problem of the product: it sells without them.
+    const threeD = await saveMedia(id, 4, input.photoCheck);
     // Who fixes each missing must photo: a photo really on a kept saved page → Part 5; else staff.
     const { state: saved } = await liveState(id).catch(() => ({ state: null }));
     const search = saved?.search;
@@ -1267,7 +1292,7 @@ export async function savePart4(id: number, input: z.infer<typeof part4Schema>) 
             replaces: everyAi,
             more: [lastRun(4, `${problems} problem(s) → Attention${b.next ? ` · next: ${NEXT_WORDS[b.next]}` : ""}`), await originLine(id)],
         }, "AI part 4", "any");
-        return { result: "attention" as const, pending: b.pending.length, notes: b.notes.length, next: b.next?.slice(4) };
+        return { result: "attention" as const, pending: b.pending.length, notes: b.notes.length, next: b.next?.slice(4), threeD };
     }
     const { state } = await liveState(id).catch(() => ({ state: null }));
     if (state) await writeState(id, { ...state, part: 4, at: new Date().toISOString() });
@@ -1275,7 +1300,7 @@ export async function savePart4(id: number, input: z.infer<typeof part4Schema>) 
     // only once the AI has earned that trust.
     const to = (input.thenWhy && input.then) || "ready";
     const shopStatus = await leaveAt(id, to, {}, undefined, undefined, "AI part 4");
-    return { result: "verified" as const, shopStatus, ...(input.then && !input.thenWhy && { thenIgnored: "then needs thenWhy (the owner's own words) — left at Ready" }) };
+    return { result: "verified" as const, shopStatus, ...(input.then && !input.thenWhy && { thenIgnored: "then needs thenWhy (the owner's own words) — left at Ready" }), threeD };
 }
 
 // ── Staff: "can't fix now" (owner, 2026-11-20) ────────────────────────────────

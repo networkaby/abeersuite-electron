@@ -20,11 +20,12 @@ const QUALITY = 0.85;
 /** Below this the file is sent as is — re-encoding a small image only loses detail. */
 const SMALL_BYTES = 600 * 1024;
 
-export async function shrinkImage(file: File): Promise<File> {
+/** `maxSide` / `quality`: a caller that needs fine detail (3D textures, scale marks) keeps more. */
+export async function shrinkImage(file: File, { maxSide = MAX_SIDE, quality = QUALITY }: { maxSide?: number; quality?: number } = {}): Promise<File> {
     if (file.size <= SMALL_BYTES || typeof createImageBitmap !== "function") return file;
     try {
         const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-        const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+        const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
         const width = Math.round(bitmap.width * scale);
         const height = Math.round(bitmap.height * scale);
 
@@ -39,7 +40,7 @@ export async function shrinkImage(file: File): Promise<File> {
         ctx.drawImage(bitmap, 0, 0, width, height);
         bitmap.close();
 
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", QUALITY));
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
         if (!blob || blob.size >= file.size) return file;
         const name = file.name.replace(/\.[^.]+$/, "") || "photo";
         return new File([blob], `${name}.jpg`, { type: "image/jpeg" });

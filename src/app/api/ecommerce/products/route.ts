@@ -1,5 +1,7 @@
 import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import { shopSlugClash } from "@/shared/lib/shop/shopSlug";
+import { productGalleryUrls } from "@/shared/lib/shop/productPublic";
+import { syncShopMedia } from "@/modules/ecommerce/lib/productMedia";
 import { syncMainCollections } from "@/modules/inventory/lib/productCollections";
 import { NextResponse } from "next/server";
 import { requireAuth, requireModuleAccess } from "@/shared/lib/auth/permissions";
@@ -53,6 +55,7 @@ const productInclude = {
     brand: { select: { name: true } },
     group: { select: { name: true } },
     codes: { select: { kind: true, value: true } },
+    threeD: { select: { status: true } },
 } as const;
 
 export async function GET(req: Request) {
@@ -153,38 +156,42 @@ export async function POST(req: Request) {
             const clash = await shopSlugClash(listing.slug, { kind: "product" });
             if (clash) return NextResponse.json({ error: clash }, { status: 409 });
         }
-        const p = await prisma.invProduct.create({
-            data: {
-                sku,
-                name: b.name,
-                unitId: b.unitId,
-                categoryId: b.categoryId ?? null,
-                groupId: b.groupId ?? null,
-                brandId: b.brandId ?? null,
-                warrantyTermId: b.warrantyTermId ?? null,
-                slug: listing.slug,
-                shopSubheading: b.shopSubheading ?? null,
-                shopDescription: b.shopDescription ?? null,
-                shopCategory: b.shopCategory ?? null,
-                // Boundary: ecommerce admin sends `pricePaise`; map to the renamed column.
-                effectiveSalePricePaise: b.pricePaise ?? null,
-                mrpPaise: b.mrpPaise ?? null,
-                shopBadge: b.shopBadge ?? null,
-                imageUrl,
-                galleryJson: galleryJson ?? undefined,
-                specsJson: specsJson ?? undefined,
-                stock: b.stock === undefined ? null : b.stock,
-                lowStockThreshold: b.lowStockThreshold ?? 5,
-                weightGrams: b.weightGrams ?? null,
-                lengthCm: b.lengthCm ?? null,
-                breadthCm: b.breadthCm ?? null,
-                heightCm: b.heightCm ?? null,
-                isListedInShop: listing.isListedInShop,
-                shopStatus,
-                allowBackorder: b.allowBackorder ?? false,
-                isActive: b.isActive ?? true,
-            },
-            include: productInclude,
+        const p = await prisma.$transaction(async (tx) => {
+            const made = await tx.invProduct.create({
+                data: {
+                    sku,
+                    name: b.name,
+                    unitId: b.unitId,
+                    categoryId: b.categoryId ?? null,
+                    groupId: b.groupId ?? null,
+                    brandId: b.brandId ?? null,
+                    warrantyTermId: b.warrantyTermId ?? null,
+                    slug: listing.slug,
+                    shopSubheading: b.shopSubheading ?? null,
+                    shopDescription: b.shopDescription ?? null,
+                    shopCategory: b.shopCategory ?? null,
+                    // Boundary: ecommerce admin sends `pricePaise`; map to the renamed column.
+                    effectiveSalePricePaise: b.pricePaise ?? null,
+                    mrpPaise: b.mrpPaise ?? null,
+                    shopBadge: b.shopBadge ?? null,
+                    imageUrl,
+                    galleryJson: galleryJson ?? undefined,
+                    specsJson: specsJson ?? undefined,
+                    stock: b.stock === undefined ? null : b.stock,
+                    lowStockThreshold: b.lowStockThreshold ?? 5,
+                    weightGrams: b.weightGrams ?? null,
+                    lengthCm: b.lengthCm ?? null,
+                    breadthCm: b.breadthCm ?? null,
+                    heightCm: b.heightCm ?? null,
+                    isListedInShop: listing.isListedInShop,
+                    shopStatus,
+                    allowBackorder: b.allowBackorder ?? false,
+                    isActive: b.isActive ?? true,
+                },
+                include: productInclude,
+            });
+            await syncShopMedia(tx, made.id, productGalleryUrls(galleryJson, imageUrl));
+            return made;
         });
         if (p.categoryId != null) await prisma.$transaction((tx) => syncMainCollections(tx, [p.id]));
         return NextResponse.json(invProductToAdmin(p, bands), { status: 201 });

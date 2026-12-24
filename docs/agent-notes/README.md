@@ -26,7 +26,7 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Permanent fix, not a patch](feedback_permanent_fix_not_patch.md) — go deep on the mechanism, leave working screens alone.
 - [No tsx verify script runs without a server-only shim](project_parity_harness_cannot_run.md) — verify-bill-links included; NODE_PATH to a scratch stub is the clean fix.
 - [Probe the DB through the dev server](project_db_probing_via_dev_server.md) — tsx scripts get ECONNREFUSED; use browser fetch on the app's APIs.
-- [Dev server DB: check .env.local](project_dev_server_writes_to_live.md) — 2026-10-24 it had no DB URL, so dev server = LIVE Supabase; re-check before any write test.
+- [Dev server DB: check .env.local](project_dev_server_writes_to_live.md) — 2026-12-25 `DATABASE_URL_1/_2` = the local copy; no such line = LIVE Supabase; re-check before any write test.
 - [Schema ships via committed migrations](project_schema_ships_via_migrations.md) — since 2026-09-13; every old DB needs `db:migrate:baseline` once, and still regenerate sync registry + local-schema.sql.
 - [Books-begin date is disputed](project_books_begin_2023_04_01.md) — owner said 1 Apr 2023, but live's earliest voucher is 1 Apr 2026; measure before using either.
 - [Opening balances are bill-wise now](project_opening_balances_now_billwise.md) — all 64 parties converted on live 2026-09-16; per-party breakup still manual.
@@ -143,4 +143,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Shop leads with collections](project_shop_collections_not_categories.md) — rows and tiles by collection, not category; Full catalogue stays off home, add rows instead (2026-12-20).
 - [Owner photo: neutral, as a supplement](feedback_owner_photo_neutral.md) — company site: one among staff photos, never a big banner, never replacing others (2026-12-20).
 - [Owner is the brand face](project_owner_is_brand_face.md) — acts in ads and content; one true feeling each, casual photos on the shop PC, never invented; full guide, calendar and posts in D:\AbeerSuite\social-media-branding (2026-12-21).
-- [3D shop / virtual bazar plan](project_3d_shop_plan.md) — owner's wishes 2026-12-25; planning only, confirm the proposed points before building.
+- [3D shop / virtual bazar plan](project_3d_shop_plan.md) — owner's wishes 2026-12-25; media table + 3D readiness built 2026-12-25; the 3D shop itself not started.

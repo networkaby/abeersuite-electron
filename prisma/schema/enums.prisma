@@ -322,3 +322,23 @@ enum BundlePrintMode {
   HEADING
   SET_ONLY
 }
+
+enum ProductMediaType {
+  PHOTO
+  VIDEO
+  MODEL
+}
+
+enum ProductMediaSubject {
+  PRODUCT
+  BOX
+}
+
+/// MEDIA_NEEDED = something still to shoot or measure · TO_CHECK = all there, nobody
+/// has verified it · MEDIA_COMPLETE = verified · READY = the 3D model is made too.
+enum ProductThreeDStatus {
+  MEDIA_NEEDED
+  TO_CHECK
+  MEDIA_COMPLETE
+  READY
+}

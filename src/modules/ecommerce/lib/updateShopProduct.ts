@@ -16,6 +16,7 @@ import { loadVariantAttrGaps } from "@/modules/ecommerce/lib/applyPublished";
 import { BOX_TYPE_KEYS, PHOTO_KIND_KEYS, mustPhotoGaps, readPhotoChecklist } from "@/modules/ecommerce/lib/photoChecklist";
 import { productGalleryUrls } from "@/shared/lib/shop/productPublic";
 import { mergeGallery } from "@/modules/ecommerce/lib/mergeGallery";
+import { MEDIA_TX, syncShopMedia } from "@/modules/ecommerce/lib/productMedia";
 import { collectionsExist, setProductCollections, syncMainCollections } from "@/modules/inventory/lib/productCollections";
 import { assertProductsNotBundles, loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 
@@ -86,6 +87,7 @@ export const shopProductInclude = {
     collections: { select: { categoryId: true, category: { select: { name: true } } }, orderBy: { sortOrder: "asc" } },
     // The product page shows the barcode under the name (staff scan it from the phone app).
     codes: { select: { kind: true, value: true } },
+    threeD: { select: { status: true } },
 } as const;
 
 /**
@@ -263,12 +265,19 @@ export async function updateShopProduct(
         // or its many round trips to a remote DB outlast Prisma's 5 s timeout (P2028).
         await prisma.$transaction(async (tx) => {
             await tx.invProduct.update({ where: { id: pid }, data, select: { id: true } });
+            // Every photo is also a ProductMedia row — both written together, always.
+            if (b.galleryUrls !== undefined || b.imageUrl !== undefined) {
+                await syncShopMedia(tx, pid, productGalleryUrls(
+                    b.galleryUrls !== undefined ? b.galleryUrls : existing.galleryJson,
+                    data.imageUrl !== undefined ? (data.imageUrl as string | null) : existing.imageUrl,
+                ));
+            }
             if (b.collectionIds === undefined && b.categoryId === undefined) return;
             // Collections go through the one write path (productCollections.ts);
             // a lone categoryId moves the main one and keeps the extras.
             if (b.collectionIds !== undefined) await setProductCollections(tx, pid, b.collectionIds);
             else await syncMainCollections(tx, [pid]);
-        });
+        }, MEDIA_TX);
         // Group / brand / warranty changed here → rebuild the stored name (server-side, same builder as everywhere).
         if (touchesName(b)) await regenerateProductNamesSafe({ ids: [pid] });
         // Same here — the replica still has the old row, and the page shows this answer.

@@ -114,6 +114,32 @@ The server keeps the list on the product (staff see it under Product image), **n
 
 > You know the product better than Part 1 did — keep, add, or drop its must photos, each drop with a reason.
 
+## 3D readiness (send it as `threeD` inside the photo list)
+
+For the 3D shop only (owner, 2026-12-25). It **never blocks**: no `major`, `staff`, `pending`, `fix` or note line for a missing 3D side, size or video. The server works out what is missing and staff see it on the product's own 3D card and the phone's **3D media** list.
+
+The product read gives `threeD`: `status`, `missing`, `rows` (each side: have / same / plain / na / missing), sizes in **mm**, `sizeConfirmedBy`, and `media` (every photo and video with `id`, `view`, `inShop`, `src`). `inShop: false` = private, for 3D only; open its `src` (good for 1 hour), and **never** add it to the shop gallery or a post.
+
+```json
+"threeD": {
+  "form": "solid",
+  "sides": { "box_left": "same", "box_bottom": "plain", "top": "plain" },
+  "packMm": { "length": 182, "width": 96, "height": 51 },
+  "productMm": { "length": 109, "width": 61, "height": 38 },
+  "retag": { "<media id>": "scale" },
+  "verified": true
+}
+```
+
+- **`form`**: `cable` for a cable or wire (needs both plugs, the coil and the length), else `solid`.
+- **`sides`**: only for a side with no photo. `same` = you can tell it matches the opposite side, `plain` = nothing printed or built there, `na` = it does not exist. Not sure → leave it out; staff will shoot it. The front, the plugs and the scale photos can never be excused.
+- **`packMm` / `productMm`**: only when you **read** them: a photo beside a ruler, or a size printed on the pack. Never from the hand, a guess, or the courier parcel size. A cable needs only `length`. Staff confirm every size, and a confirmed one is never overwritten.
+- **`retag`**: a photo beside a ruler or centimetre scale → `scale` (the product) or `box_scale` (the pack). A 3D-only photo under the wrong side → the right view, or `null` when it shows none.
+- A `size` photo in the hand is good for buyers but does not count here.
+- **`verified`**: `true` only when you **opened every** side photo and scale photo in `threeD.media`, each shows the side it says, is sharp, is this exact product, and the sizes agree with the scale photos. The server then marks **Media complete** (only if nothing is missing). Any doubt → leave it out and say why in your report to the owner, not in `pending` / `notes`.
+- You cannot watch the turning video: check only that it is there, and tell the owner "video not watched".
+- 3D does not change this part's result: a product with 3D gaps is still verified and goes to Ready.
+
 ## Writing notes
 
 The server tags each line with its part ("Part 3 · …") and **a part that runs again replaces its own earlier lines** — so write the full set each run, never "as before".

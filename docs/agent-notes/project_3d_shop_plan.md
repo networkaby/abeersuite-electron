@@ -1,6 +1,6 @@
 ---
 name: project_3d_shop_plan
-description: 3D walk-in shop / virtual Abhayapuri bazar - what the owner asked for (2026-12-25); planning only, no code yet
+description: 3D walk-in shop / virtual Abhayapuri bazar - what the owner asked for (2026-12-25); media table and 3D readiness built 2026-12-25, shop itself not started
 type: project
 ---
 
@@ -24,3 +24,9 @@ hidden trial first.
 
 **How to apply:** confirm the proposed points before building. Base demo: "Network Service 3D
 shop demo version 2" (owner's claude.ai artifact).
+
+Confirmed 2026-12-25: product media gets its own table first, 3D shop after. The main photo
+stays on the product row (`imageUrl`) so a catalogue reads one table. Readers and the old
+`galleryJson` column move in later releases, once `pnpm media:check` stays clean. The owner
+also said yes to creating the 3D repo and starting stage 1, then paused it for this work.
+Still open: may a 3D copy cover the maker's printed MRP; the owner's scale photos.

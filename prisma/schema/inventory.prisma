@@ -531,6 +531,8 @@ model InvProduct {
   couponBuyProducts         Coupon[]                   @relation("CouponBuyProduct")
   couponRules               CouponProductRule[]        @relation("CouponRuleProduct")
   protection                ProductProtection?
+  media                     ProductMedia[]
+  threeD                    ProductThreeD?
   additionalCostAllocations AdditionalCostAllocation[]
 
   @@index([unitId])
@@ -592,6 +594,68 @@ model InvProductCollection {
   @@id([productId, categoryId])
   @@index([categoryId])
   @@map("inv_product_collections")
+}
+
+/// One photo, video or 3D model of a product (owner, 2026-12-25). `inShop` rows are
+/// the shop gallery in order (sortOrder 0 = main photo, copied into InvProduct.imageUrl
+/// so a catalogue reads one table); the rest are 3D-only and never reach a shop page.
+/// Until the readers move here InvProduct.galleryJson is still the source and
+/// syncShopMedia (productMedia.ts) mirrors every gallery save into this table.
+model ProductMedia {
+  /// cuid, not a sequence: a counter and the server may both add rows offline.
+  id        String              @id @default(cuid())
+  productId Int
+  product   InvProduct          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type      ProductMediaType    @default(PHOTO)
+  /// true = shop gallery; false = kept for the 3D shop only.
+  inShop    Boolean             @default(true)
+  /// inShop: the public link. Otherwise the key in the private R2 bucket, never a link.
+  url       String
+  /// What it shows — null until prep or staff say so (mediaView in threeDReady.ts).
+  subject   ProductMediaSubject?
+  /// front, back, left, right, top, bottom, ports, size, turn, plug_a …
+  side      String?
+  sortOrder Int                 @default(0)
+  width     Int?
+  height    Int?
+  createdAt DateTime            @default(now())
+
+  @@index([productId, sortOrder])
+  @@map("product_media")
+}
+
+/// A product's 3D side: packing, real sizes and how ready it is (threeDReady.ts).
+/// No row = nobody has looked at it for 3D yet. Never affects selling.
+model ProductThreeD {
+  productId       Int                 @id
+  product         InvProduct          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Worked out on every change (refreshThreeD) and saved only so lists can filter.
+  status          ProductThreeDStatus @default(MEDIA_NEEDED)
+  /// loose | card | pouch | carton (BOX_TYPES). null = not said yet.
+  packType        String?
+  /// solid | cable — a cable needs both plugs and its length, not six sides.
+  form            String              @default("solid")
+  /// Real sizes in millimetres (the parcel size on InvProduct is the courier's, in cm).
+  packLengthMm    Int?
+  packWidthMm     Int?
+  packHeightMm    Int?
+  productLengthMm Int?
+  productWidthMm  Int?
+  productHeightMm Int?
+  /// A person measured / agreed the sizes; null = only read from a photo so far.
+  sizeConfirmedAt DateTime?
+  sizeConfirmedBy String?
+  /// { "box_left": "same" | "plain" | "na" } — sides that need no photo.
+  sidesJson       Json?
+  /// Someone looked at every side after the list was complete.
+  checkedAt       DateTime?
+  checkedBy       String?
+  /// Set when a finished 3D model is published; null = no model yet.
+  modelVersion    Int?
+  updatedAt       DateTime            @updatedAt
+
+  @@index([status])
+  @@map("product_three_d")
 }
 
 /// Per-branch stock balance — replaces global InvProduct.stock for multi-branch

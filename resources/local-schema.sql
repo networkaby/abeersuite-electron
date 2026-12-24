@@ -477,6 +477,36 @@ ALTER TYPE "BundlePrintMode" ADD VALUE IF NOT EXISTS 'SET_ONLY' AFTER 'HEADING';
 
 -- CreateEnum
 DO $$ BEGIN
+    CREATE TYPE "ProductMediaType" AS ENUM ('PHOTO', 'VIDEO', 'MODEL');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+ALTER TYPE "ProductMediaType" ADD VALUE IF NOT EXISTS 'PHOTO';
+ALTER TYPE "ProductMediaType" ADD VALUE IF NOT EXISTS 'VIDEO' AFTER 'PHOTO';
+ALTER TYPE "ProductMediaType" ADD VALUE IF NOT EXISTS 'MODEL' AFTER 'VIDEO';
+
+-- CreateEnum
+DO $$ BEGIN
+    CREATE TYPE "ProductMediaSubject" AS ENUM ('PRODUCT', 'BOX');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+ALTER TYPE "ProductMediaSubject" ADD VALUE IF NOT EXISTS 'PRODUCT';
+ALTER TYPE "ProductMediaSubject" ADD VALUE IF NOT EXISTS 'BOX' AFTER 'PRODUCT';
+
+-- CreateEnum
+DO $$ BEGIN
+    CREATE TYPE "ProductThreeDStatus" AS ENUM ('MEDIA_NEEDED', 'TO_CHECK', 'MEDIA_COMPLETE', 'READY');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+ALTER TYPE "ProductThreeDStatus" ADD VALUE IF NOT EXISTS 'MEDIA_NEEDED';
+ALTER TYPE "ProductThreeDStatus" ADD VALUE IF NOT EXISTS 'TO_CHECK' AFTER 'MEDIA_NEEDED';
+ALTER TYPE "ProductThreeDStatus" ADD VALUE IF NOT EXISTS 'MEDIA_COMPLETE' AFTER 'TO_CHECK';
+ALTER TYPE "ProductThreeDStatus" ADD VALUE IF NOT EXISTS 'READY' AFTER 'MEDIA_COMPLETE';
+
+-- CreateEnum
+DO $$ BEGIN
     CREATE TYPE "VoucherLinkKind" AS ENUM ('TICKET', 'DEAL', 'SHOP_ORDER', 'ORDER_PIPELINE', 'ORDER_STATUS', 'ADVANCE_FOR');
 EXCEPTION
     WHEN duplicate_object THEN NULL;
@@ -3436,6 +3466,91 @@ CREATE TABLE IF NOT EXISTS "inv_product_collections" (
 ALTER TABLE "inv_product_collections" ADD COLUMN IF NOT EXISTS "productId" INTEGER NOT NULL;
 ALTER TABLE "inv_product_collections" ADD COLUMN IF NOT EXISTS "categoryId" INTEGER NOT NULL;
 ALTER TABLE "inv_product_collections" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "product_media" (
+    "id" TEXT NOT NULL,
+    "productId" INTEGER NOT NULL,
+    "type" "ProductMediaType" NOT NULL DEFAULT 'PHOTO',
+    "inShop" BOOLEAN NOT NULL DEFAULT true,
+    "url" TEXT NOT NULL,
+    "subject" "ProductMediaSubject",
+    "side" TEXT,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "width" INTEGER,
+    "height" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "product_media_pkey" PRIMARY KEY ("id")
+);
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "id" TEXT NOT NULL;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "productId" INTEGER NOT NULL;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "type" "ProductMediaType" NOT NULL DEFAULT 'PHOTO';
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "inShop" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "url" TEXT NOT NULL;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "subject" "ProductMediaSubject";
+ALTER TABLE "product_media" ALTER COLUMN "subject" DROP NOT NULL;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "side" TEXT;
+ALTER TABLE "product_media" ALTER COLUMN "side" DROP NOT NULL;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "width" INTEGER;
+ALTER TABLE "product_media" ALTER COLUMN "width" DROP NOT NULL;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "height" INTEGER;
+ALTER TABLE "product_media" ALTER COLUMN "height" DROP NOT NULL;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "product_three_d" (
+    "productId" INTEGER NOT NULL,
+    "status" "ProductThreeDStatus" NOT NULL DEFAULT 'MEDIA_NEEDED',
+    "packType" TEXT,
+    "form" TEXT NOT NULL DEFAULT 'solid',
+    "packLengthMm" INTEGER,
+    "packWidthMm" INTEGER,
+    "packHeightMm" INTEGER,
+    "productLengthMm" INTEGER,
+    "productWidthMm" INTEGER,
+    "productHeightMm" INTEGER,
+    "sizeConfirmedAt" TIMESTAMP(3),
+    "sizeConfirmedBy" TEXT,
+    "sidesJson" JSONB,
+    "checkedAt" TIMESTAMP(3),
+    "checkedBy" TEXT,
+    "modelVersion" INTEGER,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "product_three_d_pkey" PRIMARY KEY ("productId")
+);
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "productId" INTEGER NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "status" "ProductThreeDStatus" NOT NULL DEFAULT 'MEDIA_NEEDED';
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "packType" TEXT;
+ALTER TABLE "product_three_d" ALTER COLUMN "packType" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "form" TEXT NOT NULL DEFAULT 'solid';
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "packLengthMm" INTEGER;
+ALTER TABLE "product_three_d" ALTER COLUMN "packLengthMm" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "packWidthMm" INTEGER;
+ALTER TABLE "product_three_d" ALTER COLUMN "packWidthMm" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "packHeightMm" INTEGER;
+ALTER TABLE "product_three_d" ALTER COLUMN "packHeightMm" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "productLengthMm" INTEGER;
+ALTER TABLE "product_three_d" ALTER COLUMN "productLengthMm" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "productWidthMm" INTEGER;
+ALTER TABLE "product_three_d" ALTER COLUMN "productWidthMm" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "productHeightMm" INTEGER;
+ALTER TABLE "product_three_d" ALTER COLUMN "productHeightMm" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "sizeConfirmedAt" TIMESTAMP(3);
+ALTER TABLE "product_three_d" ALTER COLUMN "sizeConfirmedAt" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "sizeConfirmedBy" TEXT;
+ALTER TABLE "product_three_d" ALTER COLUMN "sizeConfirmedBy" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "sidesJson" JSONB;
+ALTER TABLE "product_three_d" ALTER COLUMN "sidesJson" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "checkedAt" TIMESTAMP(3);
+ALTER TABLE "product_three_d" ALTER COLUMN "checkedAt" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "checkedBy" TEXT;
+ALTER TABLE "product_three_d" ALTER COLUMN "checkedBy" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "modelVersion" INTEGER;
+ALTER TABLE "product_three_d" ALTER COLUMN "modelVersion" DROP NOT NULL;
+ALTER TABLE "product_three_d" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL;
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "inv_product_branches" (
@@ -6685,6 +6800,12 @@ CREATE INDEX IF NOT EXISTS "inv_product_codes_productId_idx" ON "inv_product_cod
 CREATE INDEX IF NOT EXISTS "inv_product_collections_categoryId_idx" ON "inv_product_collections"("categoryId");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "product_media_productId_sortOrder_idx" ON "product_media"("productId", "sortOrder");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "product_three_d_status_idx" ON "product_three_d"("status");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "inv_product_branches_branchId_idx" ON "inv_product_branches"("branchId");
 
 -- CreateIndex
@@ -7760,6 +7881,20 @@ END $$;
 -- AddForeignKey
 DO $$ BEGIN
     ALTER TABLE "inv_product_collections" ADD CONSTRAINT "inv_product_collections_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES "InvCategory"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+    ALTER TABLE "product_media" ADD CONSTRAINT "product_media_productId_fkey" FOREIGN KEY ("productId") REFERENCES "InvProduct"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+-- AddForeignKey
+DO $$ BEGIN
+    ALTER TABLE "product_three_d" ADD CONSTRAINT "product_three_d_productId_fkey" FOREIGN KEY ("productId") REFERENCES "InvProduct"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION
     WHEN duplicate_object THEN NULL;
 END $$;
@@ -9723,10 +9858,24 @@ DO $$ BEGIN
     END IF;
 END $$;
 DO $$ BEGIN
+    IF to_regclass('public."product_media"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "product_media";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "product_media"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
     IF to_regclass('public."product_protection"') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS "_outbox_capture" ON "product_protection";
         CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "product_protection"
             FOR EACH ROW EXECUTE FUNCTION _outbox_capture('id');
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('public."product_three_d"') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS "_outbox_capture" ON "product_three_d";
+        CREATE TRIGGER "_outbox_capture" AFTER INSERT OR UPDATE ON "product_three_d"
+            FOR EACH ROW EXECUTE FUNCTION _outbox_capture('productId');
     END IF;
 END $$;
 DO $$ BEGIN

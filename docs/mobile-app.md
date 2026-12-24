@@ -53,7 +53,7 @@ works.
 | Payables | `mobile:payables:view` | `/api/mobile/outstanding/[side]` |
 | Day Book | `mobile:daybook:view` | `/api/mobile/daybook` |
 | Voucher (opened from a party's Vouchers tab or the Day Book) | any party tick or `mobile:daybook:view` | `/api/mobile/vouchers/[id]` |
-| Photos | `mobile:photos:edit` | `/api/mobile/photos/signature`, `/photos/product/[id]`, `/photos/master/[kind]/[id]` |
+| Photos | `mobile:photos:edit` | `/api/mobile/photos/signature`, `/photos/product/[id]`, `/photos/product/[id]/3d`, `/photos/3d`, `/photos/master/[kind]/[id]` |
 | Inbox | `mobile:inbox:view` | `/api/messages`, `/api/inbox`, `/api/users` |
 
 - A party's bills open on any of the three party ticks (`PARTY_TICKS` /
@@ -380,6 +380,11 @@ the till's search), brands / groups / categories from the lookup tables on the d
 — **no request per search or tab**. The row last in `MOBILE_SCREENS`, so it never takes a
 party screen's bottom tab.
 
+- **3D media** (products only) lists what the 3D shop still lacks: ids from
+  `/api/mobile/photos/3d`, names from the catalogue on the phone. The product's own card
+  ([`ThreeDChecklist`](../src/modules/ecommerce/components/ThreeDChecklist.tsx)) takes a
+  photo, a video or a "same / plain / not applicable" answer per side, and the sizes in mm.
+  These files go to the private R2 bucket (200 MB a video, 20 MB a photo), never the shop gallery.
 - **Take photo** / **From gallery** ([`PhotoPickButtons`](../src/modules/mobile/components/PhotoPickButtons.tsx))
   — plain file inputs (§3 Camera). Each photo is shrunk in the browser
   ([`shrinkImage`](../src/shared/lib/browser/shrinkImage.ts): long side 1600 px, JPEG 0.85,

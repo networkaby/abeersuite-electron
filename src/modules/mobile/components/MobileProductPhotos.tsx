@@ -15,6 +15,7 @@ import MobileHeader from "./MobileHeader";
 import PhotoPickButtons from "./PhotoPickButtons";
 import MobilePhotoGuide, { StageBadge } from "./MobilePhotoGuide";
 import { photosHref } from "./MobilePhotos";
+import ThreeDChecklist from "@/modules/ecommerce/components/ThreeDChecklist";
 import { useValueChange } from "@/shared/hooks/useValueChange";
 
 /** A photo on its way: shown at once from the phone, then uploaded, then saved. */
@@ -288,6 +289,10 @@ export default function MobileProductPhotos({ id }: { id: number }) {
                         </div>
                     </div>
                 )}
+
+                <section className="rounded-lg border p-3" aria-label="3D readiness">
+                    <ThreeDChecklist api={`${api(id)}/3d`} reloadKey={photos.join(" ")} />
+                </section>
             </div>
         </>
     );

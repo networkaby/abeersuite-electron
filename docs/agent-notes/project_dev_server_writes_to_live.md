@@ -6,6 +6,8 @@ metadata:
   modified: 2026-11-04T08:43:32.074Z
 ---
 
+**2026-12-25: the names are now `DATABASE_URL_1` / `_2` (and `DIRECT_URL_*`); `.env.local` sets them to `localhost/abeersuite_dev`, so a dev server uses the LOCAL copy.** Looking only for `DATABASE_URL=` finds nothing and wrongly reads as live.
+
 **2026-10-24: `.env.local` has every DATABASE_URL commented out → a dev server falls back to `.env` = LIVE Supabase.** Re-check each time.
 **2026-11-04: it flipped twice in one day** — `abeersuite_dev` lines were active (an "apply to live" via :3000 silently hit the local copy), then commented out again at the owner's request. Prove which DB :3000 serves by reading a value that differs between the two before any write; a restart only counts once the OLD process on :3000 is gone (a second `next dev` starts but never gets the port).
 

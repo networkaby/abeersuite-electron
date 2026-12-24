@@ -191,7 +191,7 @@ export const TOPIC_MODELS: Readonly<Record<Topic, readonly string[]>> = {
         "InvProduct", "InvBrand", "InvCategory", "InvProductGroup", "InvAttributeMaster", "InvUnit",
         "InvBom", "InvBundle", "InvWarrantyTerm", "InvNamingConfig", "GstRate", "Coupon", "CouponConfig",
         "StrategyPoint", "PosService", "LoyaltyConfig", "LoyaltyEarnRule", "LoyaltyMilestone",
-        "InvAttributeMasterGroup", "InvProductCollection",
+        "InvAttributeMasterGroup", "InvProductCollection", "ProductMedia", "ProductThreeD",
     ],
     tasks: ["TaskRecurrence", "User"],
     settings: [

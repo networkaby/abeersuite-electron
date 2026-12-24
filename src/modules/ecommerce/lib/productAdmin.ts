@@ -1,5 +1,5 @@
 import type { InvProduct } from "@/generated/prisma/client";
-import type { ShopStatus } from "@/generated/prisma/enums";
+import type { ProductThreeDStatus, ShopStatus } from "@/generated/prisma/enums";
 import type { ProductCopy } from "@/modules/ecommerce/lib/aiProductCopy";
 
 /**
@@ -330,6 +330,8 @@ export type ShopProductAdmin = ShopProductPublic & {
     codes: { kind: string; value: string }[];
     /** Photo checklist under Product image (null = never checked). */
     photoChecklist: PhotoChecklist | null;
+    /** 3D readiness (threeDReady.ts); null = never looked at for 3D. */
+    threeDStatus: ProductThreeDStatus | null;
     /** Attributes a sibling variant has filled and this one has not ("Colour").
      *  Filled in by the admin routes (loadVariantAttrGaps); absent = none. */
     variantAttrGaps?: string[];
@@ -348,6 +350,7 @@ export function invProductToAdmin(
         group?: { name: string } | null;
         codes?: { kind: string; value: string }[];
         collections?: { categoryId: number; category: { name: string } }[];
+        threeD?: { status: ProductThreeDStatus } | null;
     },
     bands?: BarcodeBand[],
     bundle?: ShopBundleOverride,
@@ -402,6 +405,7 @@ export function invProductToAdmin(
               : null,
         codes: p.codes ?? [],
         photoChecklist: readPhotoChecklist(p.photoChecklistJson),
+        threeDStatus: p.threeD?.status ?? null,
     };
 }
 

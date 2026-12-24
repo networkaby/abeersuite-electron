@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { blocks, nextStep, type NextAct, type ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
 import { productShopUrl, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import ProductGalleryUploader from "@/modules/ecommerce/components/ProductGalleryUploader";
+import ThreeDChecklist from "@/modules/ecommerce/components/ThreeDChecklist";
 import ProductVariantsSection from "@/modules/inventory/components/ProductVariantsSection";
 import AiCopyPanel from "@/modules/ecommerce/components/AiCopyPanel";
 import type { ProductCopy } from "@/modules/ecommerce/lib/aiCopyClient";
@@ -566,6 +567,7 @@ export default function ProductForm({
         // Preview card is display-only; codes exist purely for list search.
         codes: initial?.codes ?? [],
         photoChecklist,
+        threeDStatus: initial?.threeDStatus ?? null,
         // availability is display-only on the storefront; the admin preview card
         // doesn't need a resolved value.
         stockStatus: "in_stock",
@@ -1161,6 +1163,13 @@ export default function ProductForm({
                         </p>
                     ) : null}
                 </div>
+
+                {/* Beside readiness, never part of it: a product sells without its 3D side. */}
+                {initial?.id ? (
+                    <div className="rounded-lg border border-border p-3">
+                        <ThreeDChecklist api={`/api/ecommerce/products/${initial.id}/3d`} reloadKey={galleryStatus === "saved" ? galleryUrls.join(" ") : ""} />
+                    </div>
+                ) : null}
             </div>
         </div>
     );

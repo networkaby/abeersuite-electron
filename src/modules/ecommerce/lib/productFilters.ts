@@ -2,6 +2,7 @@
 // AI descriptions screen, so a new filter (photos, description, …) lands on both.
 // Pure / framework-free: runs over the already-loaded admin list, no extra query.
 
+import type { ProductThreeDStatus } from "@/generated/prisma/enums";
 import type { ShopProductAdmin } from "@/modules/ecommerce/lib/productAdmin";
 import { hiddenLabel, shopQualification, type ShopPublishRules } from "@/modules/ecommerce/lib/shopQualification";
 import { flattenTree, subtreeIds, treeLabel, type TreeNodeRow } from "@/shared/lib/tree";
@@ -33,6 +34,9 @@ export type DescriptionFilter = "all" | "has" | "missing";
 /** Hidden from the shop by staff (owner, 2026-11-30) — a condition, not a stage: hidden ones sit in Pending. */
 export type HiddenFilter = "all" | "yes" | "no";
 
+/** 3D readiness; "none" = never looked at for 3D (owner, 2026-12-25). */
+export type ThreeDFilter = "all" | "none" | ProductThreeDStatus;
+
 export type ProductFilters = {
     query: string;
     /** Collection id (InvCategory) or "all" — picking a parent matches its children too. */
@@ -47,6 +51,7 @@ export type ProductFilters = {
     photos: PhotoFilter;
     description: DescriptionFilter;
     hidden: HiddenFilter;
+    threeD: ThreeDFilter;
 };
 
 export const EMPTY_PRODUCT_FILTERS: ProductFilters = {
@@ -60,6 +65,7 @@ export const EMPTY_PRODUCT_FILTERS: ProductFilters = {
     photos: "all",
     description: "all",
     hidden: "all",
+    threeD: "all",
 };
 
 /** `hidden` = "Hidden by … — reason" when staff hid it (kept out of `missing`, shown on its own line). */
@@ -158,6 +164,8 @@ function matchesProductFilters(
     if (f.description === "missing" && hasDescription(p)) return false;
     if (f.hidden === "yes" && !p.shopHiddenAt) return false;
     if (f.hidden === "no" && p.shopHiddenAt) return false;
+    // A view saved before this filter has no `threeD` at all.
+    if (f.threeD && f.threeD !== "all" && (p.threeDStatus ?? "none") !== f.threeD) return false;
     // A view saved before the stages ("ready" / "needs") filters nothing.
     if (f.status !== "all" && STAGES.includes(f.status)) {
         if (productStatus(p, rules).kind !== f.status) return false;
