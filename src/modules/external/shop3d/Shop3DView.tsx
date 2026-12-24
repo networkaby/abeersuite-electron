@@ -9,6 +9,14 @@ import { useShopCartStore, type CartLine } from "@/store/external/shopCartStore"
 
 const byProduct = (lines: CartLine[]) => Object.fromEntries(lines.map((l) => [l.productId, l.quantity]));
 
+/** Dev only: a phone on the shop Wi-Fi opens this PC by its address, where "localhost" would be the phone itself. */
+function reachable(assets: string): string {
+    if (process.env.NODE_ENV === "production") return assets;
+    const url = new URL(assets);
+    if (url.hostname === "localhost") url.hostname = window.location.hostname;
+    return url.href;
+}
+
 /**
  * The 3D shop, full screen. The 3D code comes from its own versioned folder at run
  * time, so nothing of it is in the normal shop's download. The cart is the shop's.
@@ -22,10 +30,11 @@ export default function Shop3DView({ data, shopHref, cartHref }: { data: Shop3DD
     useEffect(() => {
         let gone = false;
         (async () => {
-            const { mount } = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ `${data.assets}/shop3d.js`)) as Shop3DModule;
+            const assets = reachable(data.assets);
+            const { mount } = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ `${assets}/shop3d.js`)) as Shop3DModule;
             if (gone || !host.current) return;
             handle.current = mount(host.current, {
-                assets: data.assets,
+                assets,
                 sections: data.sections,
                 products: data.products,
                 cart: byProduct(useShopCartStore.getState().lines),
