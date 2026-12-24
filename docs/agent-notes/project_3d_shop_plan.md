@@ -13,10 +13,12 @@ Owner, 2026-12-25, still at the talking stage:
 - Two customer modes: private (no identity, no communication) and public (login and photo
   mandatory; identity shows on tap when close).
 - Social features may return for this, see project_own_social_removed.md.
+- Build order (owner, 2026-12-25): 1) single customer, 2) many customers together with no
+  communication, so no Social, 3) communication.
 
 Proposed by the agent, not yet confirmed: separate `abhayapuri-3d` repo publishing versioned
 files to storage, a thin `/3d` page here using the existing cart, no database of its own,
-hidden trial first, public mode as a later stage.
+hidden trial first.
 
 **Why:** the owner wants to settle the design before coding.
 
