@@ -31,6 +31,6 @@ stays on the product row (`imageUrl`) so a catalogue reads one table. Readers an
 also said yes to creating the 3D repo and starting stage 1, then paused it for this work.
 Still open: may a 3D copy cover the maker's printed MRP; the owner's scale photos.
 
-Stage 1 built 2026-12-25, only on the owner's PC so far: local git repo without a GitHub remote,
-address in `.env.local`. Next: the owner's look, a public place for the files (the R2 bucket we
+Stage 1 built 2026-12-25, trial only on the owner's PC so far (address in `.env.local`). Repo:
+`devloperakramul/abhayapuri-3d`, private, `origin` only. Next: the owner's look, a public place for the files (the R2 bucket we
 have is private), a real phone, then the 3D models, then many customers together.
