@@ -86,6 +86,8 @@ export const APP_SETTING_DEFS = [
       hint: "Cloudinary console → Settings → API Keys. Signs photo uploads and runs photo clean-up. The cloud name stays in .env (NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME) — keep both from the same account." },
     { key: "CLOUDINARY_API_SECRET", label: "API secret", section: "Files & media", provider: "Cloudinary (photos)", secret: true,
       hint: "The secret shown with that API key." },
+    { key: "SHOP_3D_URL", label: "3D files folder", section: "Files & media", provider: "3D shop", optional: true,
+      hint: "Folder of the published 3D version, e.g. https://…/3d/0.1.0. Opens the hidden trial page /3d. Blank = 3D shop off. Its code runs inside the shop, so save only our own address." },
     { key: "DROPBOX_APP_KEY", label: "App key", section: "Backup", provider: "Dropbox (backup copy)",
       hint: "Dropbox App Console → the app → Settings. Lists backups for Restore." },
     { key: "DROPBOX_APP_SECRET", label: "App secret", section: "Backup", provider: "Dropbox (backup copy)", secret: true,

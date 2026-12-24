@@ -50,6 +50,7 @@ export function isStorefrontSlugPath(pathname: string): boolean {
  * changes auth gating), but which would shadow or be shadowed by a slug page.
  */
 const SAVE_ONLY_RESERVED = new Set([
+    "3d",
     "app",
     "m-shop-app",
     "m-staff-app",

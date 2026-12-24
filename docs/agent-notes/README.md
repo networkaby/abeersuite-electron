@@ -143,4 +143,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Shop leads with collections](project_shop_collections_not_categories.md) — rows and tiles by collection, not category; Full catalogue stays off home, add rows instead (2026-12-20).
 - [Owner photo: neutral, as a supplement](feedback_owner_photo_neutral.md) — company site: one among staff photos, never a big banner, never replacing others (2026-12-20).
 - [Owner is the brand face](project_owner_is_brand_face.md) — acts in ads and content; one true feeling each, casual photos on the shop PC, never invented; full guide, calendar and posts in D:\AbeerSuite\social-media-branding (2026-12-21).
-- [3D shop / virtual bazar plan](project_3d_shop_plan.md) — owner's wishes 2026-12-25; media table + 3D readiness built 2026-12-25; the 3D shop itself not started.
+- [3D shop / virtual bazar plan](project_3d_shop_plan.md) — owner's wishes 2026-12-25; media table, 3D readiness and stage 1 (repo `abhayapuri-3d`, hidden `/3d`) built 2026-12-25; files not published yet.

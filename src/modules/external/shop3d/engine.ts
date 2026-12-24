@@ -1,0 +1,52 @@
+/**
+ * The contract with the 3D build (`abhayapuri-3d/src/types.ts` — keep the two the
+ * same). The 3D side draws and walks; products, prices and the cart stay here.
+ */
+
+export type Product3D = {
+    id: number;
+    name: string;
+    /** Rupees. */
+    price: number;
+    mrp: number | null;
+    photo: string | null;
+    photoLarge: string | null;
+    sizeMm: [number, number, number] | null;
+    orderable: boolean;
+    tags: string[];
+};
+
+export type Section3D = { title: string; productIds: number[] };
+
+export type Shop3DHandle = { setCart: (cart: Record<number, number>) => void; destroy: () => void };
+
+export type Shop3DModule = {
+    mount: (
+        host: HTMLElement,
+        opts: {
+            assets: string;
+            sections: Section3D[];
+            products: Product3D[];
+            cart: Record<number, number>;
+            onAdd: (productId: number) => void;
+            onDetails: (productId: number) => void;
+            onCart: () => void;
+            onExit: () => void;
+        },
+    ) => Shop3DHandle;
+};
+
+/**
+ * The saved folder address, tidied, or null. Its script runs inside the shop, so
+ * only https counts (plain http just for a 3D build on this same PC).
+ */
+export function cleanShop3DUrl(raw: string | undefined | null): string | null {
+    try {
+        const url = new URL((raw ?? "").trim());
+        const local = url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
+        if ((url.protocol !== "https:" && !local) || url.username || url.search || url.hash) return null;
+        return url.href.replace(/\/+$/, "");
+    } catch {
+        return null;
+    }
+}
