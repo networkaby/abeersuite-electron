@@ -124,7 +124,7 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Counter PIN lives on the PC only](project_counter_pin_on_pc_only.md) — sealed file + signed password note since 2026-11-27; never a DB PIN; user_counter_pins to be dropped after counters update.
 - [WA Channel share stays manual](project_wa_channel_share_manual_ok.md) — WhatsApp's Send-to never lists channels; owner declined a helper 2026-12-01, do not re-propose.
 - [GBP "entity not found" = stale account id](project_gbp_listing_account_goes_stale.md) — listing id stays, account part moves; googleListingApi re-reads it on 404 since 2026-12-01.
-- [Own Social network removed](project_own_social_removed.md) — walls/friends/customer Social dropped 2026-12-04 on purpose; Campaigns posts are a different thing; never rebuild.
+- [Own Social network removed](project_own_social_removed.md) — dropped 2026-12-04 as unused; since 2026-12-25 the owner allows parts back for the 3D shop, with report / block; Campaigns posts are a different thing.
 - [In-app chat = Message channel APP](project_app_chat_channel.md) — portal + shop app "Chat with us", keyed by phone, no table; app replies push only, never WhatsApp fallback (2026-12-04).
 - [Shop ads: Claude API + version check](project_shop_ads_agent_api.md) — SHOP_ADS key, Draft/Live, own ads only; every storefrontAdsJson write goes through changeShopAds (2026-12-06).
 - [GA4: App vs Website](project_ga4_app_vs_website.md) — Firebase property abeersuite-4f676, id G-5JTPF5PTKH; split reports by the "Customer channel" dimension; login/sign_up/app_first_open events + User ID; installs from Play Console (2026-12-07).
@@ -143,3 +143,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Shop leads with collections](project_shop_collections_not_categories.md) — rows and tiles by collection, not category; Full catalogue stays off home, add rows instead (2026-12-20).
 - [Owner photo: neutral, as a supplement](feedback_owner_photo_neutral.md) — company site: one among staff photos, never a big banner, never replacing others (2026-12-20).
 - [Owner is the brand face](project_owner_is_brand_face.md) — acts in ads and content; one true feeling each, casual photos on the shop PC, never invented; full guide, calendar and posts in D:\AbeerSuite\social-media-branding (2026-12-21).
+- [3D shop / virtual bazar plan](project_3d_shop_plan.md) — owner's wishes 2026-12-25; planning only, confirm the proposed points before building.
