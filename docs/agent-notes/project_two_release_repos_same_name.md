@@ -30,8 +30,8 @@ with `gh release view v<version> --repo <owner>/abeersuite-electron`. The local 
 active as `devloperakramul`, which cannot even resolve the `akramuljakir` repo — query
 that one with `GH_TOKEN` taken from `GH_TOKEN_1` in `.env` — or, simpler and without
 reading `.env`, the second keyring login: `GH_TOKEN="$(gh auth token --user akramuljakir)"
-gh release view …` (worked at v1.9.3, 2026-09-30; does not switch the active account). To publish to one repo only,
-pass the **full owner/repo**: `RELEASE_ONLY_REPO=devloperakramul/abeersuite-electron`;
+gh release view …` (worked at v1.9.3, 2026-09-30; does not switch the active account). To send to one repo only,
+pass the **full owner/repo**: `pnpm electron:release:retry devloperakramul/abeersuite-electron`;
 the bare name matches both (fixed in `6ea6b6dd`, which now refuses an ambiguous value).
 
 Related: [project_release_means_full_checklist](project_release_means_full_checklist.md), [project_release_tags_before_installer_build](project_release_tags_before_installer_build.md).

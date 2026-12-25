@@ -9,58 +9,77 @@
  *    and the tag to every other release repo's remote, before anything is published.
  * 3. Binaries and release notes are attached to the release in both repos.
  *
+ * The installer is made ONCE, before anything is tagged, and that same file goes to every
+ * repo. `dist-app/release-build.json` records it, which is what `--retry` works from.
+ *
  * `--reuse-installer` (the `publish` skill, after a `dist` build): uploads the installer
- * that was tested, byte for byte, and tags the commit its `dist-v` marker names. Without
- * it electron-builder makes a new installer from `win-unpacked`, as `release` always has.
+ * that was tested, byte for byte, and tags the commit its `dist-v` marker names.
+ * `--retry [owner/repo]` (`pnpm electron:release:retry`, after a failed upload): uploads the
+ * recorded installer to the repos that do not have it yet, with no new build.
  */
 import * as fs from "fs";
 import * as path from "path";
 import { config as loadDotenv } from "dotenv";
 import { spawnSync, execSync, execFileSync } from "child_process";
 import { compareVersions, isAppVersion } from "../electron/versionCompare";
-import { git, readDistBuild, readMarker, writeManifest, type DistBuild } from "./distBuild";
+import { git, readDistBuild, readMarker, readReleaseRecord, writeManifest, writeReleaseRecord, type DistBuild } from "./distBuild";
+import { uploadRelease } from "./uploadRelease";
 
 loadDotenv({ path: path.join(process.cwd(), ".env") });
 
 const packageJsonPath = path.join(process.cwd(), "package.json");
-const originalPackageJsonText = fs.readFileSync(packageJsonPath, "utf-8");
-const pkg = JSON.parse(originalPackageJsonText);
+const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
 const version = pkg.version;
 const tagName = `v${version}`;
 
 // Checked before anything is tagged or pushed.
-const reuseInstaller = process.argv.includes("--reuse-installer");
+const distDir = path.join(process.cwd(), "dist-app");
+const retry = process.argv.includes("--retry");
+const reuseInstaller = retry || process.argv.includes("--reuse-installer");
+if (spawnSync("gh", ["--version"]).status !== 0) {
+    console.error("[release-electron] FATAL: the GitHub CLI (gh) is not installed.");
+    process.exit(1);
+}
 let distBuild: DistBuild | null = null;
 /** The commit this release is made of: HEAD, or the one the tested build was made from. */
 let releaseCommit = git("rev-parse", "HEAD");
 if (reuseInstaller) {
     try {
-        distBuild = readDistBuild(path.join(process.cwd(), "dist-app"), version);
-        const marker = readMarker(version);
-        if (!marker) throw new Error(`there is no dist-v${version} marker — run dist first.`);
-        if (marker.sha512 !== distBuild.sha512) throw new Error("the installer is not the one the marker names; it was rebuilt or changed after the test.");
-        if (spawnSync("git", ["merge-base", "--is-ancestor", marker.commit, "HEAD"]).status !== 0) {
+        distBuild = readDistBuild(distDir, version);
+        const made = retry ? readReleaseRecord(distDir, version) : readMarker(version);
+        if (!made) {
+            throw new Error(retry
+                ? `no finished installer is recorded for v${version}.`
+                : `there is no dist-v${version} marker — run dist first.`);
+        }
+        if (made.sha512 !== distBuild.sha512) throw new Error("the installer is not the one that was recorded; it was rebuilt or changed since.");
+        if (spawnSync("git", ["merge-base", "--is-ancestor", made.commit, "HEAD"]).status !== 0) {
             throw new Error("HEAD does not contain the commit the installer was built from.");
         }
-        const built = JSON.parse(git("show", `${marker.commit}:package.json`));
+        const built = JSON.parse(git("show", `${made.commit}:package.json`));
         if (built.version !== version || built.minimumCounterVersion !== pkg.minimumCounterVersion) {
             throw new Error("package.json's version or minimumCounterVersion changed after the build.");
         }
-        if (spawnSync("gh", ["--version"]).status !== 0) throw new Error("the GitHub CLI (gh) is not installed.");
-        releaseCommit = marker.commit;
+        releaseCommit = made.commit;
     } catch (e: unknown) {
         console.error(`[release-electron] FATAL: cannot reuse the installer — ${(e as Error).message}`);
+        if (retry) console.error("  Run the full `RELEASE_ONLY_REPO=<owner/repo> pnpm electron:release` instead.");
         process.exit(1);
     }
-    console.log(`[release-electron] Reusing the tested installer, built from ${releaseCommit.slice(0, 9)}.`);
+    console.log(`[release-electron] Reusing the finished installer, built from ${releaseCommit.slice(0, 9)}.`);
+}
+// A tag left on another commit must not go out with this installer.
+if (git("tag", "-l", tagName) && git("rev-parse", `${tagName}^{commit}`) !== releaseCommit) {
+    console.error(
+        `[release-electron] FATAL: ${tagName} already exists on another commit than ${releaseCommit.slice(0, 9)}, the one this build is made from.\n` +
+        "  A version number is never reused for a different build — bump the version, or ask before moving the tag."
+    );
+    process.exit(1);
 }
 
 interface PublishTarget {
-    provider: string;
     owner: string;
     repo: string;
-    private?: boolean;
-    releaseType?: string;
     tokenEnv: string;
     /** Which GITHUB_UPDATE_REPO_N this came from. Slot 2 is the test channel. */
     slot: number;
@@ -75,9 +94,7 @@ interface PublishTarget {
 const isPrerelease = /-/.test(version);
 
 // Each release repo can sit under a DIFFERENT GitHub account, so a single
-// GH_TOKEN can't authenticate against both — electron-publish's GitHubPublisher
-// only ever reads process.env.GH_TOKEN (or a literal `token` in the publish
-// config, which we deliberately never write to package.json). Targets come
+// GH_TOKEN can't authenticate against both. Targets come
 // from GITHUB_UPDATE_REPO_1="owner/repo", GITHUB_UPDATE_REPO_2=..., each paired
 // with its OWN token GITHUB_UPDATE_REPO_1_TOKEN, GITHUB_UPDATE_REPO_2_TOKEN, ... — scanned until a gap, so
 // adding a repo is just a new numbered pair in .env, no code change needed.
@@ -88,7 +105,7 @@ for (let n = 1; process.env[`GITHUB_UPDATE_REPO_${n}`]; n++) {
         console.error(`[release-electron] FATAL: GITHUB_UPDATE_REPO_${n} must be "owner/repo", got "${process.env[`GITHUB_UPDATE_REPO_${n}`]}".`);
         process.exit(1);
     }
-    publishTargets.push({ provider: "github", owner, repo, private: true, releaseType: "release", tokenEnv: `GITHUB_UPDATE_REPO_${n}_TOKEN`, slot: n });
+    publishTargets.push({ owner, repo, tokenEnv: `GITHUB_UPDATE_REPO_${n}_TOKEN`, slot: n });
 }
 
 if (publishTargets.length === 0) {
@@ -115,7 +132,6 @@ if (isPrerelease) {
         );
         process.exit(1);
     }
-    for (const t of testChannel) t.releaseType = "prerelease";
     publishTargets = testChannel;
     console.log(
         `[release-electron] ${version} is a PRERELEASE — publishing to ${testChannel[0].owner}/${testChannel[0].repo} only, ` +
@@ -128,20 +144,20 @@ if (isPrerelease) {
     );
 }
 
-// Retry a single target that failed (e.g. a bad token) without re-publishing a
-// repo that already succeeded: RELEASE_ONLY_REPO=owner/abeersuite-electron pnpm ...
-if (process.env.RELEASE_ONLY_REPO) {
+// One target only: `--retry owner/repo`, or RELEASE_ONLY_REPO=owner/repo pnpm ...
+const onlyRepo = process.argv.slice(2).find(a => !a.startsWith("--")) ?? process.env.RELEASE_ONLY_REPO;
+if (onlyRepo) {
     // Accepts either the bare repo name or the full "owner/repo". The full form is
     // the only one that works when two targets share a repo name - as ours do,
     // akramuljakir/abeersuite-electron and devloperakramul/abeersuite-electron.
     // Matching on the bare name there kept BOTH targets while the log claimed it
     // was publishing to one, so a retry silently re-published the repo that had
     // already succeeded.
-    const wanted = process.env.RELEASE_ONLY_REPO;
+    const wanted = onlyRepo;
     const only = publishTargets.filter(t => (wanted.includes("/") ? `${t.owner}/${t.repo}` : t.repo) === wanted);
     if (only.length === 0) {
         console.error(
-            `[release-electron] FATAL: RELEASE_ONLY_REPO="${wanted}" matches no target in package.json build.publish.\n` +
+            `[release-electron] FATAL: RELEASE_ONLY_REPO="${wanted}" matches no GITHUB_UPDATE_REPO_N in .env.\n` +
             `  Known repos: ${publishTargets.map(t => `${t.owner}/${t.repo}`).join(", ")}`
         );
         process.exit(1);
@@ -241,6 +257,21 @@ if (!fs.existsSync(path.join(prepackaged, "AbeerSuite.exe"))) {
     process.exit(1);
 }
 
+// 0. The installer, once, before anything is tagged: an installer.nsh error then leaves no
+// pushed tag behind, and every repo gets the same file.
+if (!distBuild) {
+    console.log("[release-electron] Making the installer from the verified build in dist-app/win-unpacked...");
+    const made = spawnSync("electron-builder", ["--publish", "never", "--prepackaged", prepackaged], { stdio: "inherit", shell: true });
+    try {
+        if (made.status !== 0) throw new Error(`electron-builder exit ${made.status}`);
+        distBuild = readDistBuild(distDir, version);
+    } catch (e: unknown) {
+        console.error(`[release-electron] FATAL: the installer was not made — ${(e as Error).message} Nothing is tagged or published.`);
+        process.exit(1);
+    }
+}
+if (!retry) writeReleaseRecord(distDir, { version, commit: releaseCommit, sha512: distBuild.sha512 });
+
 // 1. Release notes are two parts: our own hand-written summary (RELEASE_NOTES.md,
 // human-readable — edit it before releasing) followed by the auto-generated raw
 // commit log (mechanical, exhaustive, but not something a customer wants to read
@@ -292,11 +323,6 @@ try {
         execSync(`git tag -a ${tagName} ${releaseCommit} -m "Release ${tagName}"`, { stdio: "inherit" });
     } else {
         console.log(`[release-electron] Git tag ${tagName} already exists locally.`);
-    }
-
-    // Before any push: a tag left on another commit must not go out with this installer.
-    if (reuseInstaller && git("rev-parse", `${tagName}^{commit}`) !== releaseCommit) {
-        throw new Error(`${tagName} is not on ${releaseCommit.slice(0, 9)}, the commit the installer was built from.`);
     }
 
     // `git push origin HEAD` needs a branch: with a detached HEAD git cannot work out which
@@ -367,83 +393,36 @@ for (const target of publishTargets) {
     execSync(`git push --force ${remote} refs/tags/${tagName}`, { stdio: "inherit" });
 }
 
-// 3a. Reused installer: upload the three files as they are. The release stays a draft
-// until all of them are there, so a counter never sees half of one; a retry continues
-// the draft. Each token is passed to its own `gh` run only.
-if (distBuild) {
-    writeManifest(distBuild, version, releaseNotes, minimumVersion);
-    const notesFile = path.join(process.cwd(), "dist-app", "release-notes.tmp.md");
-    fs.writeFileSync(notesFile, releaseNotes);
-    let failed = false;
-    for (const target of publishTargets) {
-        const repo = `${target.owner}/${target.repo}`;
-        const env = { ...process.env, GH_TOKEN: process.env[target.tokenEnv] };
-        const gh = (...args: string[]) =>
-            execFileSync("gh", [...args, "--repo", repo], { env, encoding: "utf-8", stdio: ["ignore", "pipe", "inherit"] });
-        console.log(`[release-electron] → Uploading to ${repo}...`);
-        try {
-            const list = JSON.parse(gh("release", "list", "--limit", "100", "--json", "tagName,isDraft")) as { tagName: string; isDraft: boolean }[];
-            const existing = list.find(r => r.tagName === tagName);
-            if (existing && !existing.isDraft) throw new Error(`${tagName} is already published there.`);
-            if (!existing) {
-                gh("release", "create", tagName, "--verify-tag", "--draft", "--title", version, "--notes-file", notesFile,
-                    ...(isPrerelease ? ["--prerelease"] : []));
-            }
-            gh("release", "upload", tagName, distBuild.installer, distBuild.blockmap, distBuild.manifest, "--clobber");
-            gh("release", "edit", tagName, "--draft=false");
-        } catch (e: unknown) {
-            console.error(`[release-electron] FATAL: publish to ${repo} failed: ${(e as Error).message}`);
-            failed = true;
-            break;
-        }
-    }
-    fs.rmSync(notesFile, { force: true });
-    process.exit(failed ? 1 : 0);
-}
-
-// 3. Publish to GitHub — one electron-builder invocation PER target. Each repo
-// can belong to a different GitHub account, and GitHubPublisher only reads a
-// single process.env.GH_TOKEN, so we can't publish to both repos in one run
-// with two different tokens. Instead, for each target we temporarily narrow
-// package.json's build.publish down to just that one repo, run the build with
-// GH_TOKEN set to THAT repo's token, then restore package.json — same
-// rename-and-restore pattern counter-build.ts uses for excluded routes.
-console.log("[release-electron] Publishing verified build in dist-app/win-unpacked...");
-
-const builderArgs = ["--publish", "always", "--prepackaged", prepackaged];
-
-let exitCode = 0;
+// 3. Upload the three files as they are. Each token is passed to its own `gh` run only.
+writeManifest(distBuild, version, releaseNotes, minimumVersion);
+const notesFile = path.join(distDir, "release-notes.tmp.md");
+fs.writeFileSync(notesFile, releaseNotes);
+let failed = false;
 for (const target of publishTargets) {
-    console.log(`[release-electron] → Publishing to ${target.owner}/${target.repo}...`);
-    // `tokenEnv` and `slot` are ours, not electron-builder's — they must not reach
-    // package.json's build.publish, which is validated against its own schema.
-    const { tokenEnv, slot: _slot, ...builderTarget } = target;
-    pkg.build.publish = [builderTarget];
-    // releaseNotes goes through package.json rather than a `-c.releaseInfo.releaseNotes=...`
-    // CLI arg — with 80+ commits since the last tag, the escaped JSON routinely blows
-    // past Windows' ~8KB CreateProcess command-line limit ("The command line is too long").
-    // `vendor` is copied into latest.yml as it is, which is how the minimum reaches a counter.
-    pkg.build.releaseInfo = {
-        ...(releaseNotes ? { releaseNotes } : {}),
-        vendor: { minimumCounterVersion: minimumVersion },
-    };
-    fs.writeFileSync(packageJsonPath, JSON.stringify(pkg, null, 2) + "\n");
+    const repo = `${target.owner}/${target.repo}`;
+    const env = { ...process.env, GH_TOKEN: process.env[target.tokenEnv] };
+    console.log(`[release-electron] → Uploading to ${repo}...`);
     try {
-        const result = spawnSync("electron-builder", builderArgs, {
-            stdio: "inherit",
-            shell: true,
-            env: { ...process.env, GH_TOKEN: process.env[tokenEnv] },
+        const result = uploadRelease({
+            gh: (...args) => execFileSync("gh", [...args, "--repo", repo], { env, encoding: "utf-8", stdio: ["ignore", "pipe", "inherit"] }),
+            tagName,
+            title: version,
+            notesFile,
+            files: [distBuild.installer, distBuild.blockmap, distBuild.manifest],
+            prerelease: isPrerelease,
+            skipPublished: retry,
+            wait: ms => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+            log: message => console.warn(`[release-electron] ${message}`),
         });
-        exitCode = result.status ?? 1;
-    } finally {
-        fs.writeFileSync(packageJsonPath, originalPackageJsonText);
-    }
-    if (exitCode !== 0) {
-        console.error(`[release-electron] FATAL: publish to ${target.owner}/${target.repo} failed (exit ${exitCode}).`);
+        console.log(`[release-electron] ${tagName} ${result === "already" ? "is already on" : "is published on"} ${repo}.`);
+    } catch (e: unknown) {
+        console.error(
+            `[release-electron] FATAL: publish to ${repo} failed: ${(e as Error).message}\n` +
+            "  The installer is kept. Send it again without a new build: pnpm electron:release:retry"
+        );
+        failed = true;
         break;
     }
 }
-
-process.exit(exitCode);
-
-
+fs.rmSync(notesFile, { force: true });
+process.exit(failed ? 1 : 0);

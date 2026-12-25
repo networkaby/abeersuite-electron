@@ -73,3 +73,23 @@ export function readMarker(version: string): { commit: string; sha512: string | 
     const message = git("tag", "-l", "--format=%(contents)", name);
     return { commit: git("rev-parse", `${name}^{commit}`), sha512: /^sha512: (\S+)$/m.exec(message)?.[1] ?? null };
 }
+
+/** What `release-electron.ts` finished making: enough to upload it again without a build. */
+export interface ReleaseRecord {
+    version: string;
+    commit: string;
+    sha512: string;
+}
+
+const recordFile = (distDir: string) => path.join(distDir, "release-build.json");
+
+export function writeReleaseRecord(distDir: string, record: ReleaseRecord): void {
+    fs.writeFileSync(recordFile(distDir), JSON.stringify(record, null, 2) + "\n");
+}
+
+/** The record for `version`, or null when there is none or it is of another version. */
+export function readReleaseRecord(distDir: string, version: string): ReleaseRecord | null {
+    if (!fs.existsSync(recordFile(distDir))) return null;
+    const record = JSON.parse(fs.readFileSync(recordFile(distDir), "utf-8")) as ReleaseRecord;
+    return record.version === version ? record : null;
+}

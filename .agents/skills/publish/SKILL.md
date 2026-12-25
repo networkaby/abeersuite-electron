@@ -147,7 +147,7 @@ On a detached HEAD or a tag: **no branch push.** Say that plainly — only the t
 npx tsx scripts/release-electron.ts --reuse-installer
 ```
 
-`--reuse-installer` checks the tested `.exe` against the marker and uploads it byte for byte, as a draft that is published once all three files are up. It needs the marker and the `gh` CLI. A build with no marker, or a rung A re-stamp, runs without it and electron-builder packs a new installer. Retry one repo with the same flag plus `RELEASE_ONLY_REPO`.
+`--reuse-installer` checks the tested `.exe` against the marker and uploads it byte for byte, as a draft that is published once all three files are up. It needs the marker and the `gh` CLI. A build with no marker, or a rung A re-stamp, runs without it and electron-builder packs a new installer. A failed upload is sent again with `pnpm electron:release:retry`.
 
 Running the script directly is correct **here and only here**: `release` forbids it because it bypasses the `verify:package` gate, and in this flow that gate has already passed — in the owner's `pnpm electron:dist`, and again at step 0 check 6. Confirm it passed before running this. If you cannot confirm it, you are on rung B, not this step.
 
@@ -190,13 +190,13 @@ Handing a step back is not stopping the publish: do everything either side of it
 
 - **`verify:package` fails** → stop. The gate exists because these failures reach a counter, not the build machine. Read the named failure, fix the cause, repackage.
 - **Check A6 (packaged version) fails** → rung A. Never publish past it.
-- **Publish fails for one repo after another succeeded** → retry that one alone:
+- **Publish fails**, on one repo or all → send the same installer again; it goes only to the repos that do not have it:
 
   ```bash
-  RELEASE_ONLY_REPO=<owner/repo> npx tsx scripts/release-electron.ts
+  pnpm electron:release:retry
   ```
 
-  Retry path only, **never** the normal path. Give the full `owner/repo` — both release repos are named `abeersuite-electron`.
+  Add the full `<owner/repo>` for one repo only — both release repos are named `abeersuite-electron`.
 
 - **A tag already exists for this version** → step 1, check 3. Report it; do not move or delete it.
 

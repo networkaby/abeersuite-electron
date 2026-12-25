@@ -14,7 +14,7 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [v1.0.2 fix list is on hold](project_v102_fix_list_pending.md) — five fixes drafted 2026-09-06, waiting on a real-counter test.
 - [No code signing for now](project_no_code_signing_for_now.md) — owner declined 2026-09-06; SmartScreen prompt stays, do not re-propose.
 - [Downloads "AbeerSuite App" button is dead on purpose](project_downloads_websetup_button_dead_on_purpose.md) — .exe is stripped from public/ when packaging; owner chose to leave it unmentioned.
-- [Release tags before it builds the installer](project_release_tags_before_installer_build.md) — an installer.nsh error strands a pushed tag; check where the failure happened.
+- [Release tagged before the installer: fixed](project_release_tags_before_installer_build.md) — since 2026-12-26 the installer comes first; failed upload = `pnpm electron:release:retry`, never clear `dist-app` before it.
 - [electron:pack EPERM is transient and resumable](project_electron_pack_eperm_resumable.md) — clear win-unpacked.tmp and rerun electron-builder + verify, never the whole build.
 - [Two release repos, both named abeersuite-electron](project_two_release_repos_same_name.md) — re-read .env before publishing and verify both at step 9.
 - [Counter install paths vary](project_counter_install_paths_vary.md) — Program Files on some counters, LocalAppData on others; discover the psql path, never hardcode it.

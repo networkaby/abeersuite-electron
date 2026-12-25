@@ -261,13 +261,13 @@ Handing a step back is **not** stopping the release: do everything either side o
 
 - **Non-fast-forward merge** (step 1, 8 or 9) → stop, report what diverged. Never force.
 - **`verify:package` fails** → stop. The gate exists because these failures reach a counter, not the build machine. Read the named failure, fix the cause, re-run the whole `pnpm electron:release`.
-- **Publish fails for one repo after another succeeded** → retry that repo alone:
+- **Publish fails** (a dropped connection, a bad token), on one repo or all → send the finished installer again, with no new build:
 
   ```bash
-  RELEASE_ONLY_REPO=<repo-name> pnpm electron:release
+  pnpm electron:release:retry
   ```
 
-  Retry path only, **never** the normal path. `<repo-name>` is the repo half of `GITHUB_UPDATE_REPO_N`, without the owner.
+  It uploads the same file to every release repo that does not have it yet; add `<owner/repo>` for one repo only. The script has already tried each repo four times by itself. **Do not clear `dist-app` first** — the preflight block above deletes the installer this needs. It runs `verify:package` on the pack again and refuses if the installer, the version or the commit is not the recorded one (`dist-app/release-build.json`). Only then is a full rebuild right: `RELEASE_ONLY_REPO=<owner/repo> pnpm electron:release`, always the full `owner/repo` (both repos are named `abeersuite-electron`).
 
 - **A tag already exists for this version** → the version was not bumped, or a previous run got partway. Do not move or delete the tag; report it and let the owner decide.
 

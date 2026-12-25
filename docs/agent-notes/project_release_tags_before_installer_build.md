@@ -1,11 +1,13 @@
 ---
 name: project_release_tags_before_installer_build
-description: "electron:release cuts and pushes the v tag BEFORE building the NSIS installer, so an installer.nsh error strands a pushed tag on a commit that cannot build."
+description: "Until 2026-12-26 electron:release pushed the v tag before building the NSIS installer; now the installer comes first. NSIS traps kept."
 metadata:
   type: project
 ---
 
-> **May be outdated:** the push commands in AGENTS.md section 9 have changed since (never `--tags`).
+> **Fixed 2026-12-26:** the installer is now made BEFORE the tag, so an installer error leaves nothing
+> tagged. A failed upload is sent again with `pnpm electron:release:retry`, no new build. Kept for the
+> NSIS traps below and for tags older than that.
 
 `scripts/release-electron.ts` runs in this order: pack + `verify:package` → **create tag
 `v<version>` → `git push origin HEAD --tags`** → build the NSIS installer → publish.

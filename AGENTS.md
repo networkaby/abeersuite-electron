@@ -91,4 +91,4 @@ When the owner says **"do a release"** (or release / publish / ship a version), 
 
 `/release urgent` (or "release urgent") means nothing to ask: the minimum is raised to this version, the `.env` variant is used as it is, no waiting — run the list straight through.
 
-**Stop and ask** on a non-fast-forward merge, a failing `verify:package`, or a publish failure (then `RELEASE_ONLY_REPO=<repo>` to retry that one repo — never as the normal path).
+**Stop and ask** on a non-fast-forward merge, a failing `verify:package`, or a publish failure (then `pnpm electron:release:retry` — it sends the finished installer again to the repos that lack it, no new build; do not clear `dist-app` first).

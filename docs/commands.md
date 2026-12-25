@@ -41,7 +41,7 @@ git push origin main && git push production main
 6. Release notes assembled = your `RELEASE_NOTES.md`, then the auto commit log since the previous version tag, in that order
 7. Annotated git tag `v<version>` created if it does not already exist
 8. `git push origin HEAD refs/tags/v<version>` — `main` **and** the release tag to `origin` (`devloperakramul/abeersuite-electron`)
-9. A GitHub release published in **every** `GITHUB_UPDATE_REPO_N` from `.env` — or, when the version carries a `-` (`1.3.1-pre.1`), in `GITHUB_UPDATE_REPO_2` **only**, marked a GitHub prerelease — each with its own `GITHUB_UPDATE_REPO_N_TOKEN` — one `electron-builder --publish always --prepackaged` run per repo, carrying installer, blockmap, `latest.yml` and the notes
+9. A GitHub release published in **every** `GITHUB_UPDATE_REPO_N` from `.env` — or, when the version carries a `-` (`1.3.1-pre.1`), in `GITHUB_UPDATE_REPO_2` **only**, marked a GitHub prerelease — each with its own `GITHUB_UPDATE_REPO_N_TOKEN` — the installer is made once, before the tag, and the same file goes to every repo as a draft that is published when complete, carrying installer, blockmap, `latest.yml` and the notes
 
 **You finish (2 things, still manual today):**
 
@@ -69,7 +69,7 @@ On a schema release the counters take the build first (§9).
 - release from any branch other than `main`
 - tag by hand, or push a tag on its own
 - draft a release or upload a binary in the GitHub web UI
-- publish to one release repo and leave the other behind — two exceptions, both deliberate: a **prerelease version** (any `-` in it) is *meant* to go to repo 2 alone and the script does that on its own, and the documented retry `RELEASE_ONLY_REPO=<repo> pnpm electron:release` is used *after* a partial failure, never as the normal path and never to force the prerelease split
+- publish to one release repo and leave the other behind — two exceptions, both deliberate: a **prerelease version** (any `-` in it) is *meant* to go to repo 2 alone and the script does that on its own, and the documented retry `pnpm electron:release:retry` (the finished installer again, no new build) is used *after* a partial failure, never as the normal path and never to force the prerelease split
 - release without rewriting `RELEASE_NOTES.md`
 - run `scripts/release-electron.ts` directly, bypassing the `verify:package` gate
 
@@ -87,6 +87,7 @@ On a schema release the counters take the build first (§9).
 | Reset / reassert my own config | `pnpm prisma db seed` |
 | Make an installer for testing | `pnpm electron:pack` |
 | Publish a release to GitHub | `pnpm electron:release` |
+| The upload to GitHub failed | `pnpm electron:release:retry` |
 
 Everything else in this document is occasional.
 
@@ -114,6 +115,7 @@ Everything else in this document is occasional.
 | `pnpm electron:dist` | `electron:build` → `electron-builder` → `verify:package` — makes the real installer |
 | `pnpm dist:pin` | After `electron:dist`: writes `latest.yml` from the installer and the local `dist-v<version>` marker, so `publish` can upload that exact file |
 | `pnpm electron:release` | `electron:pack` → `release-electron.ts` — publishes the **already verified** tree to GitHub |
+| `pnpm electron:release:retry [owner/repo]` | After a failed upload: `verify:package`, then the same finished installer to the repos that do not have it. No build |
 | `pnpm verify:package` | The build gate — checks the packaged tree for missing `node_modules`, symlinks into the pnpm store, stray `.env` files, and secrets outside the `counter.env` allowlist |
 | `pnpm pg:fetch` | Downloads + trims the embedded PostgreSQL into `resources/pgsql` (~80 MB). **Once per build machine**, again on a version bump |
 | `pnpm icon:build` | Regenerates the app icon |
@@ -200,9 +202,9 @@ Same as `pack`, but `electron-builder` without `--dir`, so you get the NSIS inst
 
 ### `pnpm electron:release`
 1. `pnpm electron:pack` (everything above, gate included)
-2. `scripts/release-electron.ts` — reads `GITHUB_UPDATE_REPO_N` / `GITHUB_UPDATE_REPO_N_TOKEN` pairs from `.env`, then runs `electron-builder --publish always --prepackaged dist-app/win-unpacked`
+2. `scripts/release-electron.ts` — reads `GITHUB_UPDATE_REPO_N` / `GITHUB_UPDATE_REPO_N_TOKEN` pairs from `.env`, makes the installer once with `electron-builder --publish never --prepackaged dist-app/win-unpacked`, then tags and uploads that one file to every repo with `gh`
 
-The `--prepackaged` part is the important design choice: it publishes the **exact tree that just passed `verify:package`**, instead of rebuilding. There is no window where an unverified build can reach the public release.
+The `--prepackaged` part is the important design choice: the installer is made from the **exact tree that just passed `verify:package`**, instead of rebuilding. There is no window where an unverified build can reach the public release.
 
 ### `pnpm precommit`
 `check-doc-sync --strict` → `check-nav-icons` → `gen-sync-registry --check` → `gen-local-schema --check` → `check-counter-mode vercel` → `check-counter-mode counter` → `check-guard-lint`
@@ -441,7 +443,7 @@ real check of the Tally date parser (`pnpm tsx scripts/test-tally-date.ts`).
 
 Everything below exists because of the desktop counter and its local replica. None of it applies to the Vercel-only webapp.
 
-**Electron / packaging:** `electron:dev` · `electron:compile` · `electron:build` · `electron:pack` · `electron:dist` · `electron:release` · `verify:package` · `icon:build` · `build:downloader` · `pg:fetch`
+**Electron / packaging:** `electron:dev` · `electron:compile` · `electron:build` · `electron:pack` · `electron:dist` · `electron:release` · `electron:release:retry` · `verify:package` · `icon:build` · `build:downloader` · `pg:fetch`
 
 **Local replica and sync:** `sync:tables` · `sync:tables:check` · `db:local-schema` · `db:local-schema:check` · `check:counter-mode`
 
@@ -459,7 +461,7 @@ Carried over from the webapp and unchanged in spirit: `dev`, `build`, `start`, `
 4. Bump `version` on every publish, without exception.
 5. `resources/pgsql` missing = an installer with no local replica. Warning only, never ignore it for a real release.
 6. No `latest.yml` on the release = auto-update is dead for every counter already in the field.
-7. Every release repo, or none. `RELEASE_ONLY_REPO=` is a retry after a partial failure, never the normal path.
+7. Every release repo, or none. After a failed upload: `pnpm electron:release:retry`. `RELEASE_ONLY_REPO=<owner/repo>` with a full rebuild only when that refuses.
 8. Both source remotes carry the commit and the tag. `electron:release` pushes `origin`; you push `production` yourself.
 9. `RELEASE_NOTES.md` is rewritten for every version. Stale notes ship the wrong urgency tier to every counter.
 10. Releases go out from `main` only. Check `git branch --show-current` before you type `electron:release`.
