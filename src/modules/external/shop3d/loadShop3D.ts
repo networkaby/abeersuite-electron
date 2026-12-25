@@ -3,13 +3,13 @@ import { unstable_cache } from "next/cache";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { appSetting } from "@/shared/lib/settings/appSettings.server";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
-import { SHOP_3D_HAND_PHOTO_PX, SHOP_3D_LIST_PHOTO_PX, SHOP_3D_MAX_PIECES, SHOP_3D_SECTIONS, SHOP_3D_SHELF_PHOTO_PX } from "@/shared/lib/constants/shop3d";
+import { SHOP_3D_HAND_PHOTO_PX, SHOP_3D_LIST_PHOTO_PX, SHOP_3D_MAX_PIECES, SHOP_3D_REST, SHOP_3D_SECTIONS, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX } from "@/shared/lib/constants/shop3d";
 import { shop3dOnShow } from "@/modules/external/shop3d/shop3dOnShow";
 import { loadStorefrontProductsLive, STOREFRONT_PRODUCTS_TAG } from "@/shared/lib/shop/storefrontProducts";
 import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { appProductPath } from "@/modules/external/shopApp/appPaths";
 import { flatFront, isMainView, mediaView, packFaces } from "@/modules/ecommerce/lib/threeDReady";
-import { cleanShop3DUrl, type Pack3D, type Product3D, type Section3D } from "@/modules/external/shop3d/engine";
+import { cleanShop3DUrl, type Pack3D, type PackSide, type Product3D, type Section3D } from "@/modules/external/shop3d/engine";
 
 export type Shop3DData = {
     assets: string;
@@ -22,7 +22,13 @@ export type Shop3DData = {
 type SizeMm = Product3D["sizeMm"];
 const all = (a?: number | null, b?: number | null, c?: number | null): SizeMm => (a && b && c ? [a, b, c] : null);
 
-type Real = { sizeMm: SizeMm; pack: Pack3D; pieces: number; item: string | null };
+type Face = { url: string; corners: [number, number][] | null };
+/** Plain photo addresses: the sized copies are made on reading, or a thousand products would not fit one saved answer. */
+type Real = { sizeMm: SizeMm; pack: { box: boolean; longMm: number | null; faces: Partial<Record<PackSide, Face>> }; pieces: number; item: string | null };
+
+const sized = (faces: Real["pack"]["faces"]): Pack3D["faces"] => Object.fromEntries(Object.entries(faces).map(([side, { url, corners }]) => [side, {
+    url: cloudinaryThumb(url, SHOP_3D_HAND_PHOTO_PX), small: cloudinaryThumb(url, SHOP_3D_SHELF_PHOTO_PX), tiny: cloudinaryThumb(url, SHOP_3D_TINY_PHOTO_PX), corners,
+}]));
 
 /**
  * The products that can really stand in the 3D shop: 3D form filled, at least one piece
@@ -59,23 +65,20 @@ const loadReal = unstable_cache(
                 pack: {
                     box: t?.packType === "carton" && flat.packed,
                     longMm: ((mm) => mm && Math.max(...mm))(flat.packed ? packMm : productMm ?? packMm),
-                    faces: Object.fromEntries(Object.entries(faces).map(([side, f]) => [side, {
-                        url: cloudinaryThumb(f.url, SHOP_3D_HAND_PHOTO_PX), small: cloudinaryThumb(f.url, SHOP_3D_SHELF_PHOTO_PX), corners: f.corners,
-                    }])),
+                    faces: Object.fromEntries(Object.entries(faces).map(([side, f]) => [side, { url: f.url, corners: f.corners }])),
                 },
             }]];
         });
     },
-    ["shop:3d-real:3"], // raise the number when Real changes shape: an old saved list would break the page
+    ["shop:3d-real:4"], // raise the number when Real changes shape: an old saved list would break the page
     { revalidate: 300, tags: [STOREFRONT_PRODUCTS_TAG] },
 );
 
-const hasShelf = (p: ShopProductPublic) => SHOP_3D_SECTIONS.some((s) => p.collections.includes(s.collection));
 const realOnes = async (wanted: ShopProductPublic[]) => new Map(await loadReal(wanted.map((p) => p.id).sort((a, b) => a - b)));
 
 /** Does this product's page get "See it in the Walk-in Shop"? `list` = the whole live list the page already has. */
 export async function standsIn3D(product: ShopProductPublic, list: ShopProductPublic[]): Promise<boolean> {
-    return hasShelf(product) && (await shop3dOnShow()) && (await realOnes(list.filter(hasShelf))).has(product.id);
+    return (await shop3dOnShow()) && (await realOnes(list)).has(product.id);
 }
 
 /**
@@ -87,23 +90,18 @@ export async function loadShop3D(surface: "web" | "app"): Promise<Shop3DData | n
     if (!assets) return null;
 
     const list = await loadStorefrontProductsLive();
-    const wanted = list.filter(hasShelf);
-    const real = await realOnes(wanted);
-    const taken = new Set<number>();
-    // A section with nothing ready keeps its shelves, empty.
-    const sections = SHOP_3D_SECTIONS.map(({ title, collection }) => {
-        const productIds = wanted.filter((p) => real.has(p.id) && !taken.has(p.id) && p.collections.includes(collection)).map((p) => p.id);
-        productIds.forEach((id) => taken.add(id)); // a product in two collections stands on one shelf
-        return { title, productIds };
-    });
-    if (taken.size === 0) return null;
+    const real = await realOnes(list), shown = list.filter((p) => real.has(p.id));
+    if (!shown.length) return null;
+    const shelfOf = (p: ShopProductPublic) => SHOP_3D_SECTIONS.find((s) => p.collections.includes(s.collection))?.title ?? SHOP_3D_REST;
+    const sections = [...SHOP_3D_SECTIONS.map((s) => s.title), SHOP_3D_REST]
+        .map((title) => ({ title, productIds: shown.filter((p) => shelfOf(p) === title).map((p) => p.id) }))
+        .filter((s) => s.productIds.length);
 
-    const shown = list.filter((p) => taken.has(p.id));
     return {
         assets,
         sections,
         products: shown.map((p) => {
-            const photo = p.galleryUrls[0] ?? p.imageUrl, { item, ...made } = real.get(p.id)!;
+            const photo = p.galleryUrls[0] ?? p.imageUrl, { item, pack, ...made } = real.get(p.id)!;
             return {
                 id: p.id,
                 name: p.displayName,
@@ -111,7 +109,8 @@ export async function loadShop3D(surface: "web" | "app"): Promise<Shop3DData | n
                 mrp: p.mrpPaise == null ? null : p.mrpPaise / 100,
                 photo: photo ? cloudinaryThumb(photo, SHOP_3D_LIST_PHOTO_PX) : null,
                 ...made,
-                item: item ? { small: cloudinaryThumb(item, SHOP_3D_LIST_PHOTO_PX), large: cloudinaryThumb(item, SHOP_3D_HAND_PHOTO_PX) } : null,
+                pack: { ...pack, faces: sized(pack.faces) },
+                item: item ? { tiny: cloudinaryThumb(item, SHOP_3D_TINY_PHOTO_PX), small: cloudinaryThumb(item, SHOP_3D_LIST_PHOTO_PX), large: cloudinaryThumb(item, SHOP_3D_HAND_PHOTO_PX) } : null,
                 inBox: Object.entries(p.specs).find(([k]) => /^(in the box|package contents)$/i.test(k.trim()))?.[1].trim() || null,
                 orderable: p.orderable,
                 tags: [p.brand, p.category].filter((t): t is string => !!t),

@@ -8,8 +8,8 @@ export type PackSide = "front" | "back" | "left" | "right" | "top" | "bottom";
 export type Pack3D = {
     /** A carton. Else a pouch, card or the bare product: one flat picture, never piled up. */
     box: boolean;
-    /** `small` stands on the shelf, `url` is for the hand. Corners: 0-1 shares of the photo, top-left first, clockwise as the print reads. Null = nobody marked them: cut out of its plain background. */
-    faces: Partial<Record<PackSide, { url: string; small: string; corners: [number, number][] | null }>>;
+    /** `tiny` is there from the start, `small` comes when the customer is near the shelf, `url` is for the hand. Corners: 0-1 shares of the photo, top-left first, clockwise as the print reads. Null = nobody marked them: cut out of its plain background. */
+    faces: Partial<Record<PackSide, { url: string; small: string; tiny?: string; corners: [number, number][] | null }>>;
     /** Longest edge in mm. */
     longMm: number | null;
 };
@@ -24,7 +24,7 @@ export type Product3D = {
     sizeMm: [number, number, number] | null;
     pack: Pack3D;
     /** The product out of its box; null = we only have photos of the box. */
-    item: { small: string; large: string } | null;
+    item: { small: string; large: string; tiny?: string } | null;
     /** What comes in the box, as our specs say it; null = not written, so not shown. */
     inBox: string | null;
     /** Pieces to stand in the shop: what we really have, never more. */

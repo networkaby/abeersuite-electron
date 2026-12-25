@@ -1,4 +1,4 @@
-// Send the saved 3D forms (docs/three-d-forms/<SKU>.json) to a server: once to the local
+// Send the saved 3D forms (../abhayapuri-3d/product-forms/<SKU>.json) to a server: once to the local
 // copy, later the very same files to live. Photos are named by link, so nothing is looked at twice.
 //   node scripts/send-3d-forms.mjs local [SKU ...]
 //   node scripts/send-3d-forms.mjs live  [SKU ...]     only after the release that has the 3D tables
@@ -21,7 +21,7 @@ const ask = async (path, init) => {
     return body;
 };
 
-const dir = new URL("../docs/three-d-forms/", import.meta.url);
+const dir = new URL("../../abhayapuri-3d/product-forms/", import.meta.url);
 const forms = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))).filter((f) => !only.length || only.includes(f.sku));
 let failed = 0;
 for (const { sku, form } of forms) {
