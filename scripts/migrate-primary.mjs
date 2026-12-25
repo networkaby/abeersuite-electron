@@ -2,9 +2,11 @@
 /**
  * `prisma migrate deploy` on the PRIMARY — run by `vercel-build`.
  *
- * The primary is the Vercel setting NEXT_PUBLIC_DB_PRIMARY (DB1 | DB2, unset = DB1);
+ * The primary is the Vercel setting NEXT_PUBLIC_DB_PRIMARY (DB1 | DB2 | DB3, unset = DB1);
  * see src/shared/lib/db/dbPrimary.ts.
- *   DB1 = DIRECT_URL_1 / DATABASE_URL_1,  DB2 = DIRECT_URL_2 / DATABASE_URL_2.
+ *   DBn = DIRECT_URL_n / DATABASE_URL_n.
+ * Any other value stops the build: this step makes the named database WRITABLE, so
+ * guessing "DB1" for a typo could leave two databases taking saves at once.
  *
  * Step 2 of a switch is "change the setting, redeploy", so this is also where the new
  * primary is OPENED: the standby is kept read-only, and the database named here is made
@@ -25,11 +27,16 @@ try {
 }
 
 const clean = (v) => (v && v.trim()) || undefined;
-const id = clean(process.env.NEXT_PUBLIC_DB_PRIMARY)?.toUpperCase() === "DB2" ? "DB2" : "DB1";
+const id = clean(process.env.NEXT_PUBLIC_DB_PRIMARY)?.toUpperCase() ?? "DB1";
+if (!["DB1", "DB2", "DB3"].includes(id)) {
+    console.error(`[migrate-primary] NEXT_PUBLIC_DB_PRIMARY is "${id}" - it must be DB1, DB2 or DB3. Nothing changed.`);
+    process.exit(1);
+}
 const n = id.slice(2);
 const direct = clean(process.env[`DIRECT_URL_${n}`]) ?? clean(process.env[`DATABASE_URL_${n}`]);
-if (!direct) {
-    console.error(`[migrate-primary] NEXT_PUBLIC_DB_PRIMARY is ${id} but DIRECT_URL_${n} / DATABASE_URL_${n} is not set.`);
+// The app itself needs the pooled URL; without it the site would quietly run on DB1.
+if (!direct || !clean(process.env[`DATABASE_URL_${n}`])) {
+    console.error(`[migrate-primary] NEXT_PUBLIC_DB_PRIMARY is ${id} but DATABASE_URL_${n} is not set. Nothing changed.`);
     process.exit(1);
 }
 

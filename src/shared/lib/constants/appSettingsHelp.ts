@@ -37,6 +37,8 @@ export const ENV_ONLY_PROVIDERS: EnvOnlyProvider[] = [
             { key: "DIRECT_URL_1", label: "DB1 direct connection (port 5432)" },
             { key: "DATABASE_URL_2", label: "DB2 pooled connection (port 6543)" },
             { key: "DIRECT_URL_2", label: "DB2 direct connection (port 5432)" },
+            { key: "DATABASE_URL_3", label: "DB3 pooled connection (port 6543)" },
+            { key: "DIRECT_URL_3", label: "DB3 direct connection (port 5432)" },
         ],
     },
     {
@@ -59,6 +61,8 @@ export const ENV_ONLY_PROVIDERS: EnvOnlyProvider[] = [
             { key: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_1", label: "DB1 publishable key (sb_publishable_…)" },
             { key: "NEXT_PUBLIC_SUPABASE_URL_2", label: "DB2 project URL" },
             { key: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_2", label: "DB2 publishable key (sb_publishable_…)" },
+            { key: "NEXT_PUBLIC_SUPABASE_URL_3", label: "DB3 project URL" },
+            { key: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_3", label: "DB3 publishable key (sb_publishable_…)" },
         ],
     },
     {
@@ -308,16 +312,18 @@ export const PROVIDER_HELP: Record<string, ProviderHelp> = {
         link: { label: "HanuOTP", url: "https://hanuotp.in/" },
     },
     "Database (Supabase Postgres)": {
-        about: "Two Supabase projects, DB1 and DB2. Either can be primary; the other is the standby, copied every night. Settings → Backup & Restore → Databases shows which.",
+        about: "Up to three Supabase projects, DB1 to DB3. Any one can be primary; the others are standbys, copied every night. Settings → Backup & Restore → Databases shows which.",
         terms: [
             { key: "DATABASE_URL_1", theirs: "DB1 — Connection string, Transaction pooler (port 6543)" },
             { key: "DIRECT_URL_1", theirs: "DB1 — Connection string, Direct / Session (port 5432)" },
             { key: "DATABASE_URL_2", theirs: "DB2 — Connection string, Transaction pooler (port 6543)" },
             { key: "DIRECT_URL_2", theirs: "DB2 — Connection string, Direct / Session (port 5432)" },
+            { key: "DATABASE_URL_3", theirs: "DB3 — Connection string, Transaction pooler (port 6543)" },
+            { key: "DIRECT_URL_3", theirs: "DB3 — Connection string, Direct / Session (port 5432)" },
         ],
         steps: [
             "supabase.com → each project → Connect (top bar) → ORMs / connection strings.",
-            "Put that project's password into both of its strings. Vercel needs all four; DB2 left blank = one database, no switch.",
+            "Put that project's password into both of its strings. DB2 and DB3 are optional; both left blank = one database, no switch.",
         ],
         link: { label: "Supabase dashboard", url: "https://supabase.com/dashboard/projects" },
     },
@@ -341,6 +347,8 @@ export const PROVIDER_HELP: Record<string, ProviderHelp> = {
             { key: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_1", theirs: "DB1 project — Publishable key" },
             { key: "NEXT_PUBLIC_SUPABASE_URL_2", theirs: "DB2 project — Project URL" },
             { key: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_2", theirs: "DB2 project — Publishable key" },
+            { key: "NEXT_PUBLIC_SUPABASE_URL_3", theirs: "DB3 project — Project URL" },
+            { key: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_3", theirs: "DB3 project — Publishable key" },
         ],
         steps: ["supabase.com → project → Project Settings → API Keys: the Publishable key (sb_publishable_…). Project URL is under Data API. Use the publishable key, not the legacy anon key."],
         link: { label: "Supabase dashboard", url: "https://supabase.com/dashboard/projects" },

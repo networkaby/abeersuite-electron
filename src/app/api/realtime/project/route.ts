@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET /api/realtime/project — which Supabase realtime project goes with the primary
- * database right now: { primary: "DB1" | "DB2" }. Read once per page by
- * `supabaseClient.ts`. No sign-in: it says only which of two public project URLs (both
+ * database right now: { primary: "DB1" | "DB2" | "DB3" }. Read once per page by
+ * `supabaseClient.ts`. No sign-in: it says only which of the public project URLs (all
  * already in the page bundle) to use. On a counter PC it also gives the pair the office
  * handed over (`url`, `key` — publishable, public by design), the only one a counter
  * uses: its screens open Supabase for chat only.

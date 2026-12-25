@@ -13,7 +13,7 @@ on:
         description: Full Dropbox path of the dump to restore (e.g. /smx-backup-….dump)
         required: true
       target_db:
-        description: Which database to restore into, DB1 or DB2 - a label; the address comes from the DIRECT_DATABASE_URL_1 / _2 secret.
+        description: Which database to restore into, DB1, DB2 or DB3 - a label; the address comes from the DIRECT_DATABASE_URL_1 / _2 / _3 secret.
         required: true
 
 concurrency:
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Database addresses live ONLY in GitHub secrets (owner, 2026-11-17): the app
-    # sends DB1 or DB2, never an address. Secrets are masked in every log.
+    # sends DB1 / DB2 / DB3, never an address. Secrets are masked in every log.
     env:
       DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
       DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
@@ -34,6 +34,7 @@ jobs:
       TARGET_DB: ${{ github.event.inputs.target_db }}
       DB_URL_1: ${{ secrets.DIRECT_DATABASE_URL_1 }}
       DB_URL_2: ${{ secrets.DIRECT_DATABASE_URL_2 }}
+      DB_URL_3: ${{ secrets.DIRECT_DATABASE_URL_3 }}
     steps:
       - name: Pick the target database
         run: |
@@ -41,7 +42,8 @@ jobs:
           case "${TARGET_DB:-}" in
             DB1) URL="${DB_URL_1:-}" ;;
             DB2) URL="${DB_URL_2:-}" ;;
-            *)   echo "target_db must be DB1 or DB2 (got '${TARGET_DB:-}')."; exit 1 ;;
+            DB3) URL="${DB_URL_3:-}" ;;
+            *)   echo "target_db must be DB1, DB2 or DB3 (got '${TARGET_DB:-}')."; exit 1 ;;
           esac
           if [ -z "$URL" ]; then echo "DIRECT_DATABASE_URL_${TARGET_DB#DB} secret is not set."; exit 1; fi
           # Drop Prisma-only options (?pgbouncer=true …) that make psql / pg_restore

@@ -1,12 +1,12 @@
 /**
- * Which of DB1 / DB2 is the PRIMARY — one Vercel setting, `NEXT_PUBLIC_DB_PRIMARY`.
+ * Which of DB1 / DB2 / DB3 is the PRIMARY — one Vercel setting, `NEXT_PUBLIC_DB_PRIMARY`.
  *
  * Owner, 2026-11-18: switches are rare (a quota running out, maintenance, a dead
  * database), so a switch is "Lock for switch" on Settings → Backup & Restore, then
  * change this setting and redeploy. No pointer table, no per-minute checks, no cache:
  * a deployment works on one database for its whole life.
  *
- *   NEXT_PUBLIC_DB_PRIMARY = DB1 | DB2   (unset = DB1)
+ *   NEXT_PUBLIC_DB_PRIMARY = DB1 | DB2 | DB3   (unset = DB1)
  *
  * NEXT_PUBLIC_ so the browser bundle picks the same realtime project at build time.
  * The DESKTOP APP holds only the primary's URL (as DATABASE_URL, handed over by
@@ -20,8 +20,10 @@
  */
 import { Pool, type PoolClient } from "pg";
 import { usesOfficeHandedDb } from "@/shared/lib/appModeCore";
-import { dbTarget, isDualDb, namedPrimary, otherDb, type DbId, type DbTarget } from "./dbTargets";
+import { dbTarget, isDbId, namedPrimary, standbysOf, type DbId, type DbTarget } from "./dbTargets";
 
+/** `copies` = { DB2: { startedAt, file, copiedAt, failedAt }, … }, one entry per standby. The
+ *  copy_* / copied_at columns are from before DB3 (one standby only) and are only read. */
 export const SWITCH_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS "_db_switch" (
     only_row        boolean PRIMARY KEY DEFAULT true CHECK (only_row),
@@ -32,7 +34,15 @@ CREATE TABLE IF NOT EXISTS "_db_switch" (
     copy_file       text,
     copied_at       timestamptz,
     copy_failed_at  timestamptz
-)`;
+);
+ALTER TABLE "_db_switch" ADD COLUMN IF NOT EXISTS copies jsonb NOT NULL DEFAULT '{}'`;
+
+export interface CopyRecord {
+    startedAt?: string | null;
+    copiedAt?: string | null;
+    failedAt?: string | null;
+    file?: string | null;
+}
 
 export interface SwitchRow {
     copy_started_at: Date | null;
@@ -40,16 +50,17 @@ export interface SwitchRow {
     copy_file: string | null;
     copied_at: Date | null;
     copy_failed_at: Date | null;
+    /** Absent until the first copy after DB3 support went out. */
+    copies?: Record<string, CopyRecord | undefined>;
 }
 
-/** The primary for this deployment. DB2 only when it is named AND configured. */
+/** The primary for this deployment. DB2 / DB3 only when it is named AND configured. */
 export function currentPrimary(): DbId {
     if (usesOfficeHandedDb()) return "DB1";
     // Same rule as namedPrimary() (scripts), but the app needs the POOLED URL too.
-    if (namedPrimary() === "DB2" && dbTarget("DB2")) return "DB2";
-    if (process.env.NEXT_PUBLIC_DB_PRIMARY?.trim().toUpperCase() === "DB2") {
-        console.warn("[dbPrimary] NEXT_PUBLIC_DB_PRIMARY=DB2 but DATABASE_URL_2 is not set — using DB1.");
-    }
+    const named = namedPrimary();
+    if (dbTarget(named)) return named;
+    if (named !== "DB1") console.warn(`[dbPrimary] ${named} is named primary but has no pooled DATABASE_URL — using DB1.`);
     return "DB1";
 }
 
@@ -58,7 +69,10 @@ export function currentPrimary(): DbId {
  * hands it `DB_PRIMARY_ID` (`/api/counter/config`); everywhere else, `currentPrimary()`.
  */
 export function realtimePrimary(): DbId {
-    if (usesOfficeHandedDb()) return process.env.DB_PRIMARY_ID?.trim() === "DB2" ? "DB2" : "DB1";
+    if (usesOfficeHandedDb()) {
+        const handed = process.env.DB_PRIMARY_ID?.trim();
+        return isDbId(handed) ? handed : "DB1";
+    }
     return currentPrimary();
 }
 
@@ -74,18 +88,18 @@ export function primaryRealtimePair(id: DbId = realtimePrimary()): { url: string
         const key = process.env.REALTIME_KEY?.trim();
         return url && key ? { url, key } : null;
     }
-    const n = id === "DB2" ? "2" : "1";
+    const n = id.slice(2);
     const url = process.env[`NEXT_PUBLIC_SUPABASE_URL_${n}`]?.trim();
     const key = process.env[`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_${n}`]?.trim();
     return url && key ? { url, key } : null;
 }
 
-/** Primary and standby targets. Standby is null with one database. */
-export async function primaryAndStaging(): Promise<{ primary: DbTarget; staging: DbTarget | null }> {
+/** The primary and every standby (none with one database). */
+export function primaryAndStandbys(): { primary: DbTarget; standbys: DbTarget[] } {
     const id = currentPrimary();
     const primary = dbTarget(id);
     if (!primary) throw new Error(`${id} is not configured.`);
-    return { primary, staging: isDualDb() ? dbTarget(otherDb(id)) : null };
+    return { primary, standbys: standbysOf(id) };
 }
 
 // ── Direct connections for the lock, the copy bookkeeping and the status card ──

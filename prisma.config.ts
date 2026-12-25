@@ -5,8 +5,9 @@ dotenv.config({ path: ".env.local" });
 dotenv.config({ path: ".env" });
 
 function primaryUrl(): string | undefined {
-  const n = process.env.NEXT_PUBLIC_DB_PRIMARY?.trim().toUpperCase() === "DB2" && (process.env.DATABASE_URL_2?.trim() || process.env.DIRECT_URL_2?.trim()) ? "2" : "1";
-  return process.env[`DIRECT_URL_${n}`]?.trim() || process.env[`DATABASE_URL_${n}`]?.trim();
+  const url = (n: string) => process.env[`DIRECT_URL_${n}`]?.trim() || process.env[`DATABASE_URL_${n}`]?.trim();
+  const named = /^DB([123])$/.exec(process.env.NEXT_PUBLIC_DB_PRIMARY?.trim().toUpperCase() ?? "")?.[1];
+  return (named && url(named)) || url("1");
 }
 
 export default defineConfig({

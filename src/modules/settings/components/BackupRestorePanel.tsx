@@ -1,5 +1,6 @@
 "use client";
 
+import type { DbId } from "@/shared/lib/db/dbTargets";
 import { useCallback, useEffect, useState } from "react";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { toast } from "sonner";
@@ -85,14 +86,14 @@ export function BackupRestorePanel() {
     const [backups, setBackups] = useState<DropboxBackup[]>([]);
     const [loadingList, setLoadingList] = useState(true);
     const [selectedPath, setSelectedPath] = useState("");
-    const [targetDb, setTargetDb] = useState<"" | "DB1" | "DB2">("");
-    // DB1 / DB2 and which is primary, from the Databases card's own API. A label is
+    const [targetDb, setTargetDb] = useState<"" | DbId>("");
+    // DB1 / DB2 / DB3 and which is primary, from the Databases card's own API. A label is
     // all that leaves: restore.yml takes the address from the GitHub secret.
-    const [dbRoles, setDbRoles] = useState<{ id: "DB1" | "DB2"; role: "primary" | "staging" }[]>([]);
+    const [dbRoles, setDbRoles] = useState<{ id: DbId; role: "primary" | "standby" }[]>([]);
     useEffect(() => {
         void fetch("/api/settings/db-switch", { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : null))
-            .then((j: { dbs?: { id: "DB1" | "DB2"; role: "primary" | "staging" }[] } | null) => {
+            .then((j: { dbs?: { id: DbId; role: "primary" | "standby" }[] } | null) => {
                 if (j?.dbs) setDbRoles(j.dbs.map((d) => ({ id: d.id, role: d.role })));
             })
             .catch(() => {});
@@ -384,9 +385,9 @@ export function BackupRestorePanel() {
                     <Label className="text-xs">
                         Restore into <span className="text-destructive font-semibold">*</span>
                     </Label>
-                    <Select value={targetDb} onValueChange={(v) => setTargetDb(v as "DB1" | "DB2")} disabled={!canRestore}>
+                    <Select value={targetDb} onValueChange={(v) => setTargetDb(v as DbId)} disabled={!canRestore}>
                         <SelectTrigger className="h-9 text-xs">
-                            <SelectValue placeholder="Pick DB1 or DB2" />
+                            <SelectValue placeholder="Pick a database" />
                         </SelectTrigger>
                         <SelectContent>
                             {(dbRoles.length ? dbRoles : [{ id: "DB1" as const, role: "primary" as const }]).map((d) => (
@@ -399,7 +400,7 @@ export function BackupRestorePanel() {
                     <p className={`text-[11px] ${targetIsPrimary ? "font-medium text-destructive" : "text-muted-foreground"}`}>
                         {targetIsPrimary
                             ? "This is the PRIMARY — everyone's data is replaced by the backup."
-                            : "Everything in the chosen database is overwritten. Its address comes from GitHub (DIRECT_DATABASE_URL_1 / _2)."}
+                            : "Everything in the chosen database is overwritten. Its address comes from GitHub (DIRECT_DATABASE_URL_1 / _2 / _3)."}
                     </p>
                 </div>
 

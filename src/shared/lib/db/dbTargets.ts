@@ -1,13 +1,18 @@
 /**
- * The two Supabase databases, DB1 and DB2, as `.env` names them.
+ * The Supabase databases DB1 / DB2 / DB3, as `.env` names them.
  *
- * Either can be PRIMARY (everyone works on it) or STAGING (the spare, copied from the
- * primary every night and kept read-only). Which one is primary is not in `.env` — it is
- * a row in both databases (`dbPrimary.ts`), so a switch takes effect without a redeploy.
+ * Any one can be PRIMARY (everyone works on it): the setting NEXT_PUBLIC_DB_PRIMARY
+ * (`dbPrimary.ts`). Every other configured one is a STANDBY, copied from the primary
+ * every night and kept read-only.
  *
  *   DATABASE_URL_1 / DIRECT_URL_1   — DB1.
- *   DATABASE_URL_2 / DIRECT_URL_2   — DB2. Absent = single-database mode: no switch, no
- *                                      nightly copy, and nothing below costs a thing.
+ *   DATABASE_URL_2 / DIRECT_URL_2   — DB2. Optional.
+ *   DATABASE_URL_3 / DIRECT_URL_3   — DB3. Optional. Only one database set = no switch,
+ *                                      no nightly copy, and nothing below costs a thing.
+ *
+ * A fourth is one more entry in DB_IDS plus the places that cannot loop: the literal
+ * NEXT_PUBLIC_ names (supabaseClient.ts, next.config.ts), prisma.config.ts,
+ * migrate-primary.mjs, make-shop-env.mjs and the two GitHub workflows' secrets.
  *
  * No fallback to the old DATABASE_URL / DIRECT_URL on the office (owner, 2026-11-17: "next
  * deploy directly read new env, old gone"). The DESKTOP APP is the one exception: it is
@@ -20,9 +25,9 @@
 
 import { usesOfficeHandedDb } from "@/shared/lib/appModeCore";
 
-export type DbId = "DB1" | "DB2";
+export const DB_IDS = ["DB1", "DB2", "DB3"] as const;
 
-export const DB_IDS: readonly DbId[] = ["DB1", "DB2"];
+export type DbId = (typeof DB_IDS)[number];
 
 export interface DbTarget {
     id: DbId;
@@ -63,24 +68,21 @@ export function dbTarget(id: DbId): DbTarget | null {
     return read(id);
 }
 
-/** True when both DB1 and DB2 are set — the only case where switching exists. */
-export function isDualDb(): boolean {
-    return dbTargets().length === 2;
-}
-
-export function otherDb(id: DbId): DbId {
-    return id === "DB1" ? "DB2" : "DB1";
+/** Every configured database except the primary. Empty with one database: no switch, no copy. */
+export function standbysOf(primary: DbId): DbTarget[] {
+    return dbTargets().filter((t) => t.id !== primary);
 }
 
 /**
- * The primary as `.env` names it: NEXT_PUBLIC_DB_PRIMARY = DB2 (and DB2 set) → DB2, else DB1.
+ * The primary as `.env` names it: NEXT_PUBLIC_DB_PRIMARY = DB2 / DB3 (and its URL set), else DB1.
  * The one rule — `currentPrimary()`, `scripts/migrate-primary.mjs` and `prisma.config.ts`
  * all agree with it.
  */
 export function namedPrimary(): DbId {
     const named = process.env.NEXT_PUBLIC_DB_PRIMARY?.trim().toUpperCase();
-    const k = dbEnvKeys("DB2");
-    return named === "DB2" && (clean(process.env[k.pooled]) || clean(process.env[k.direct])) ? "DB2" : "DB1";
+    if (!isDbId(named)) return "DB1";
+    const k = dbEnvKeys(named);
+    return clean(process.env[k.pooled]) || clean(process.env[k.direct]) ? named : "DB1";
 }
 
 /**
@@ -97,5 +99,5 @@ export function scriptDbUrl(): string {
 }
 
 export function isDbId(v: unknown): v is DbId {
-    return v === "DB1" || v === "DB2";
+    return (DB_IDS as readonly unknown[]).includes(v);
 }

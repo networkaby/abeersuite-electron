@@ -1,9 +1,9 @@
 /**
- * Switching DB1 / DB2 — the LOCK step, plus the nightly copy's bookkeeping.
+ * Switching the primary (DB1 / DB2 / DB3) — the LOCK step, plus the nightly copy's bookkeeping.
  *
  * A switch is two steps (owner, 2026-11-18: "simplify", rare switches, easy to trust):
  *   1. "Lock for switch" here: the primary goes READ-ONLY first, then every table is
- *      compared with the standby (row checksums). The lock STAYS either way (owner,
+ *      compared with the standby you are switching to (row checksums). The lock STAYS either way (owner,
  *      2026-12-16): on a match the switch may go ahead; on a difference the owner presses
  *      "Copy into standby now" - the copy is taken from the frozen primary, so it can
  *      only come out equal - and then "Check match" again.
@@ -18,7 +18,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { projectRefFromDbUrl } from "@/shared/lib/backup/dbUrl";
-import { dbTarget, isDualDb, otherDb, type DbId } from "./dbTargets";
+import { dbTarget, standbysOf, type DbId } from "./dbTargets";
 import { currentPrimary, DB_READ_ONLY_SQL, readSwitchRow, SWITCH_TABLE_SQL, withDb, type SwitchRow } from "./dbPrimary";
 
 /** A copy that has not reported back within this long is treated as dead. */
@@ -70,49 +70,62 @@ async function ensureRow(c: PoolClient, primary: DbId): Promise<void> {
 
 export interface DbInfo {
     id: DbId;
-    role: "primary" | "staging";
+    role: "primary" | "standby";
     projectRef: string;
     reachable: boolean;
     readOnly: boolean | null;
 }
 
-export interface DbSwitchStatus {
-    dual: boolean;
-    primary: DbId;
-    staging: DbId | null;
-    dbs: DbInfo[];
-    copy: {
-        startedAt: string | null;
-        copiedAt: string | null;
-        failedAt: string | null;
-        into: string | null;
-        file: string | null;
-    };
-    /** The primary is read-only: locked, waiting for the setting change + redeploy. */
-    locked: boolean;
-    /** Why "Lock for switch" would refuse right now, or null when it may be tried. */
-    lockBlocked: string | null;
-    /** Why "Copy into standby now" would be refused (or fail in backup.yml), or null. */
+/** The last copy into one standby. */
+export interface CopyTimes {
+    startedAt: string | null;
+    copiedAt: string | null;
+    failedAt: string | null;
+}
+
+export interface StandbyInfo {
+    id: DbId;
+    copy: CopyTimes;
+    /** Why "Copy into … now" would be refused (or fail in backup.yml), or null. */
     copyBlocked: string | null;
 }
 
-/** Why a copy into the standby cannot start now, or null. Pure apart from `now`. */
-export function copyStartProblem(row: SwitchRow | null, standby: DbInfo | undefined, now = new Date()): string | null {
-    if (!standby) return "Only one database is set up (no DATABASE_URL_2).";
+export interface DbSwitchStatus {
+    primary: DbId;
+    dbs: DbInfo[];
+    /** Empty with one database: no copy, no switch. */
+    standbys: StandbyInfo[];
+    /** The primary is read-only: locked, waiting for the setting change + redeploy. */
+    locked: boolean;
+}
+
+const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
+
+/** One standby's last copy, from its own entry; before its first one, from the old columns. */
+export function copyTimes(row: SwitchRow | null, id: DbId): CopyTimes {
+    const own = row?.copies?.[id];
+    if (own) return { startedAt: iso(own.startedAt), copiedAt: iso(own.copiedAt), failedAt: iso(own.failedAt) };
+    if (row?.copy_into !== id) return { startedAt: null, copiedAt: null, failedAt: null };
+    return { startedAt: iso(row.copy_started_at), copiedAt: iso(row.copied_at), failedAt: iso(row.copy_failed_at) };
+}
+
+/** Started, not reported back, and not so long ago that it must be dead. */
+export function copyRunning(c: CopyTimes, now = new Date()): boolean {
+    if (!c.startedAt) return false;
+    const started = Date.parse(c.startedAt);
+    const ended = Math.max(c.copiedAt ? Date.parse(c.copiedAt) : 0, c.failedAt ? Date.parse(c.failedAt) : 0);
+    return started > ended && now.getTime() - started < COPY_STALE_MS;
+}
+
+/** Why a copy into this standby cannot start now, or null. */
+export function copyStartProblem(standby: DbInfo, anyRunning: boolean): string | null {
     if (!standby.reachable) return `${standby.id} is not answering.`;
     // backup.yml refuses to copy into a writable database (it may be in use) - say so
     // here instead of letting the run fail with a bare "Copy failed".
     if (standby.readOnly !== true) {
         return `${standby.id} is writable, so the copy refuses to overwrite it. In ${standby.id}'s Supabase SQL Editor run: ALTER DATABASE postgres SET default_transaction_read_only = on;`;
     }
-    const startedAt = row?.copy_started_at ? new Date(row.copy_started_at) : null;
-    const endedAt = Math.max(
-        row?.copied_at ? new Date(row.copied_at).getTime() : 0,
-        row?.copy_failed_at ? new Date(row.copy_failed_at).getTime() : 0,
-    );
-    if (startedAt && startedAt.getTime() > endedAt && now.getTime() - startedAt.getTime() < COPY_STALE_MS) {
-        return "A copy into the standby is running right now. Wait for it to finish.";
-    }
+    if (anyRunning) return "A copy is running right now. Wait for it to finish.";
     return null;
 }
 
@@ -125,40 +138,30 @@ async function probe(id: DbId): Promise<{ reachable: boolean; readOnly: boolean 
     }
 }
 
-const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
-
 export async function dbSwitchStatus(): Promise<DbSwitchStatus> {
     const primary = currentPrimary();
-    const dual = isDualDb();
-    const staging = dual ? otherDb(primary) : null;
-    const ids: DbId[] = dual ? ["DB1", "DB2"] : ["DB1"];
+    const standbyIds = standbysOf(primary).map((t) => t.id);
+    const dual = standbyIds.length > 0;
+    const ids = [primary, ...standbyIds].sort();
 
     const [infos, row] = await Promise.all([
         Promise.all(ids.map(async (id): Promise<DbInfo> => ({
             id,
-            role: id === primary ? "primary" : "staging",
+            role: id === primary ? "primary" : "standby",
             projectRef: projectRefFromDbUrl(dbTarget(id)?.direct),
             ...(dual ? await probe(id) : { reachable: true, readOnly: null }),
         }))),
         dual ? readSwitchRow(primary).catch(() => null) : Promise.resolve(null),
     ]);
     const locked = infos.find((d) => d.id === primary)?.readOnly === true;
+    const standbys = infos.filter((d) => d.role === "standby").map((info) => ({ info, copy: copyTimes(row, info.id) }));
+    const anyRunning = standbys.some((s) => copyRunning(s.copy));
 
     return {
-        dual,
         primary,
-        staging,
         dbs: infos,
-        copy: {
-            startedAt: iso(row?.copy_started_at),
-            copiedAt: iso(row?.copied_at),
-            failedAt: iso(row?.copy_failed_at),
-            into: row?.copy_into ?? null,
-            file: row?.copy_file ?? null,
-        },
+        standbys: standbys.map(({ info, copy }) => ({ id: info.id, copy, copyBlocked: copyStartProblem(info, anyRunning) })),
         locked,
-        lockBlocked: !dual ? "Only one database is set up (no DATABASE_URL_2)." : null,
-        copyBlocked: copyStartProblem(row, infos.find((d) => d.id === staging)),
     };
 }
 
@@ -234,11 +237,16 @@ export interface MatchResult {
     more: number;
 }
 
-/** Compare the primary with the standby, every table, by row checksum. */
-export async function checkMatch(): Promise<MatchResult> {
-    if (!isDualDb()) throw new SwitchRefused("Only one database is set up.");
+/** The primary and the standby being switched to; refuses anything that is not a standby. */
+function switchPair(to: DbId): { from: DbId; to: DbId } {
     const from = currentPrimary();
-    const to = otherDb(from);
+    if (!standbysOf(from).some((t) => t.id === to)) throw new SwitchRefused(`${to} is not a standby on this site.`);
+    return { from, to };
+}
+
+/** Compare the primary with one standby, every table, by row checksum. */
+export async function checkMatch(target: DbId): Promise<MatchResult> {
+    const { from, to } = switchPair(target);
     let diffs: string[];
     try {
         diffs = await differences(from, to);
@@ -253,17 +261,15 @@ export async function checkMatch(): Promise<MatchResult> {
  * session, so nothing half-written survives), then the compare. The lock stays whatever
  * the compare says; "Unlock" undoes it.
  */
-export async function lockForSwitch(): Promise<MatchResult> {
-    if (!isDualDb()) throw new SwitchRefused("Only one database is set up.");
-    const from = currentPrimary();
-    const to = otherDb(from);
+export async function lockForSwitch(target: DbId): Promise<MatchResult> {
+    const { from, to } = switchPair(target);
     for (const id of [from, to]) {
         const ok = await withDb(id, (c) => c.query("SELECT 1")).then(() => true, () => false);
         if (!ok) throw new SwitchRefused(`${id} (${id === from ? "primary" : "standby"}) is not answering.`);
     }
     await setReadOnly(from, true);
     console.info(`[dbSwitch] ${from} locked for a switch to ${to}`);
-    return checkMatch();
+    return checkMatch(to);
 }
 
 /** Undo the lock: the primary is writable again. */
@@ -276,16 +282,18 @@ export async function unlockPrimary(): Promise<DbId> {
 
 // ── Nightly copy bookkeeping (kept on the primary's row) ────────────────────
 
-/** Called just before the backup run that will copy into the standby is dispatched. */
-export async function markCopyStarted(into: DbId, file: string): Promise<void> {
+/** Merges `patch` into one standby's entry; atomic, so two reports cannot undo each other. */
+const PATCH_COPY_SQL = `UPDATE "_db_switch"
+    SET copies = jsonb_set(copies, ARRAY[$1::text], coalesce(copies -> $1::text, '{}'::jsonb) || $2::jsonb) WHERE only_row`;
+
+/** Called just before the backup run that will copy into these standbys is dispatched. */
+export async function markCopyStarted(into: DbId[], file: string): Promise<void> {
     const primary = currentPrimary();
-    if (into === primary) throw new Error(`Refusing to copy into ${into}: it is the primary.`);
+    if (into.includes(primary)) throw new Error(`Refusing to copy into ${primary}: it is the primary.`);
     await writeTx(primary, async (c) => {
         await ensureRow(c, primary);
-        await c.query(
-            `UPDATE "_db_switch" SET copy_started_at = now(), copy_into = $1, copy_file = $2 WHERE only_row`,
-            [into, file],
-        );
+        const patch = JSON.stringify({ startedAt: new Date().toISOString(), file });
+        for (const id of into) await c.query(PATCH_COPY_SQL, [id, patch]);
     });
 }
 
@@ -298,12 +306,7 @@ export async function markCopyFinished(into: DbId, ok: boolean): Promise<{ recor
     }
     await writeTx(primary, async (c) => {
         await ensureRow(c, primary);
-        await c.query(
-            ok
-                ? `UPDATE "_db_switch" SET copied_at = now() WHERE only_row AND copy_into = $1`
-                : `UPDATE "_db_switch" SET copy_failed_at = now() WHERE only_row AND copy_into = $1`,
-            [into],
-        );
+        await c.query(PATCH_COPY_SQL, [into, JSON.stringify({ [ok ? "copiedAt" : "failedAt"]: new Date().toISOString() })]);
     });
     return { recorded: true };
 }

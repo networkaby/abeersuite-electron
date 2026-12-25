@@ -193,7 +193,7 @@ export function parseCounterPc(raw: string | undefined): boolean | undefined {
  *
  * Such a process holds ONE live address, `DATABASE_URL` (always the primary's), plus
  * `REALTIME_URL` / `REALTIME_KEY`, all from `/api/counter/config`. The office itself
- * reads `DATABASE_URL_1` / `_2` instead.
+ * reads `DATABASE_URL_1` / `_2` / `_3` instead.
  *
  * Deliberately NOT `COUNTER_PC`: that means "has a working replica", is set only once
  * the local database is up, and gates relay, release guard and sync. A till whose

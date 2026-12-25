@@ -41,9 +41,9 @@ export async function POST(req: Request) {
         return Response.json({ error: "Type RESTORE to confirm." }, { status: 400 });
     }
     // A label, never an address: restore.yml takes the address from the GitHub secret
-    // DIRECT_DATABASE_URL_1 / _2 (owner, 2026-11-17).
+    // DIRECT_DATABASE_URL_1 / _2 / _3 (owner, 2026-11-17).
     if (!isDbId(body.targetDb)) {
-        return Response.json({ error: "Pick the database to restore into: DB1 or DB2." }, { status: 400 });
+        return Response.json({ error: "Pick the database to restore into: DB1, DB2 or DB3." }, { status: 400 });
     }
     if (!isUnderBackupFolder(body.path, await backupFolder())) {
         return Response.json({ error: "Invalid or unsupported backup path." }, { status: 400 });

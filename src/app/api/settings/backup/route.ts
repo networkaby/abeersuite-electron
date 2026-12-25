@@ -4,7 +4,7 @@ import { backupWorkflowFile, triggerWorkflow } from "@/shared/lib/backup/githubD
 import { makeBackupFileName } from "@/shared/lib/backup/dropbox";
 import { projectRefFromDbUrl } from "@/shared/lib/backup/dbUrl";
 import { backupAvailability, COUNTER_ONLY_MESSAGE } from "@/shared/lib/backup/availability";
-import { primaryAndStaging, realtimePrimary } from "@/shared/lib/db/dbPrimary";
+import { primaryAndStandbys, realtimePrimary } from "@/shared/lib/db/dbPrimary";
 import { knownApiError } from "@/shared/lib/api";
 
 export const runtime = "nodejs";
@@ -39,11 +39,11 @@ export async function POST(req: Request) {
     const inputs: Record<string, string> = { source: "manual", domain };
 
     // ── Which database: a LABEL, never an address ───────────────────────────────
-    // Addresses live only in the GitHub secrets DIRECT_DATABASE_URL_1 / _2 (owner,
+    // Addresses live only in the GitHub secrets DIRECT_DATABASE_URL_1 / _2 / _3 (owner,
     // 2026-11-17); backup.yml picks the secret for the label and refuses to copy into
     // a writable database. On a counter the office's DB_PRIMARY_ID says which
     // one its DATABASE_URL is (realtimePrimary), since a counter holds only that one URL.
-    const { primary } = await primaryAndStaging();
+    const { primary } = primaryAndStandbys();
     inputs.source_db = realtimePrimary();
     inputs.file_name = makeBackupFileName({ domain, projectRef: projectRefFromDbUrl(primary.direct), source: "manual" });
 

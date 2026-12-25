@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { IS_COUNTER_PC } from "@/shared/lib/prisma/counterMode";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
-import { primaryAndStaging, primaryRealtimePair } from "@/shared/lib/db/dbPrimary";
+import { primaryAndStandbys, primaryRealtimePair } from "@/shared/lib/db/dbPrimary";
 import {
     AI_ENV_NAME,
     COUNTER_CONFIG_NEVER,
@@ -64,11 +64,11 @@ export async function POST(req: Request) {
         const value = process.env[key]?.trim();
         if (value) body[key] = value;
     }
-    // DB1 / DB2: a counter gets the PRIMARY's pooled URL as its one DATABASE_URL, read
-    // fresh at every start. Staging never reaches a counter. Same as before without DB2.
-    const { primary } = await primaryAndStaging();
+    // DB1 / DB2 / DB3: a counter gets the PRIMARY's pooled URL as its one DATABASE_URL, read
+    // fresh at every start. A standby never reaches a counter.
+    const { primary } = primaryAndStandbys();
     body.DATABASE_URL = primary.pooled;
-    // Which realtime project (NEXT_PUBLIC_SUPABASE_*_1 / _2, baked into the counter
+    // Which realtime project (NEXT_PUBLIC_SUPABASE_*_n, baked into the counter
     // build) goes with that database — shared/lib/db/dbPrimary.ts realtimePrimary().
     body.DB_PRIMARY_ID = primary.id;
     // The primary's realtime pair, read from Vercel's env at every start — never baked

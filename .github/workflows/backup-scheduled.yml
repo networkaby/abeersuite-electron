@@ -78,9 +78,9 @@ jobs:
             *'"due":true'*)
               echo "due this hour: $BODY"
               # Let the app dispatch backup.yml itself: it adds the nightly copy into
-              # the standby and keeps its bookkeeping. The app not answering → run
+              # the standbys and keeps its bookkeeping. The app not answering → run
               # backup.yml here with no inputs; it finds the primary from the
-              # DIRECT_DATABASE_URL_1 / _2 secrets and makes no copy.
+              # DIRECT_DATABASE_URL_1 / _2 / _3 secrets and makes no copy.
               RUN=$(curl -sS --max-time 60 "${AUTH[@]}" "${APP_BASE_URL%/}/api/cron/backup" || echo '')
               case "$RUN" in
                 *'"ok":true'*) echo "app dispatched the backup: $RUN"; echo "due=false" >> "$GITHUB_OUTPUT" ;;
@@ -95,7 +95,7 @@ jobs:
   backup:
     needs: gate
     if: needs.gate.outputs.due == 'true'
-    # No inputs: backup.yml reads which of DB1 / DB2 is primary from the databases
-    # (DIRECT_DATABASE_URL_1 / _2 secrets), dumps it, and names the file "…-git-…".
+    # No inputs: backup.yml reads which of DB1 / DB2 / DB3 is primary from the databases
+    # (DIRECT_DATABASE_URL_1 / _2 / _3 secrets), dumps it, and names the file "…-git-…".
     uses: ./.github/workflows/backup.yml
     secrets: inherit

@@ -1,14 +1,14 @@
 "use client";
 
 /**
- * Settings → Backup & Restore → Databases: DB1 / DB2, which is primary (NEXT_PUBLIC_DB_PRIMARY),
- * the nightly copy into the standby, and "Lock for switch" (step 1 of a switch; step 2 is
+ * Settings → Backup & Restore → Databases: DB1 / DB2 / DB3, which is primary (NEXT_PUBLIC_DB_PRIMARY),
+ * the nightly copy into each standby, and "Lock for switch" (step 1 of a switch; step 2 is
  * the Vercel setting and a redeploy).
  *
  * Hidden on a counter or without settings:manage. With one database it still shows, so
- * the owner can see which of DATABASE_URL_1/_2, DIRECT_URL_1/_2 this deployment has.
+ * the owner can see which DATABASE_URL_n / DIRECT_URL_n this deployment has.
  * Lock = read-only + compare; the lock stays whatever the compare says (owner,
- * 2026-12-16). Not matching → "Copy into standby now" (copied from the frozen primary),
+ * 2026-12-16). Not matching → "Copy into … now" (copied from the frozen primary),
  * then "Check match".
  */
 
@@ -18,12 +18,13 @@ import { Database, RefreshCw, ArrowLeftRight, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { confirmAction } from "@/shared/lib/ui/confirmStore";
+import type { DbId } from "@/shared/lib/db/dbTargets";
 import { realtimeProject } from "@/shared/lib/supabase/supabaseClient";
 
 /** Mirrors DbSwitchStatus in shared/lib/db/dbSwitch.server.ts (client cannot import it). */
 interface DbInfo {
-    id: "DB1" | "DB2";
-    role: "primary" | "staging";
+    id: DbId;
+    role: "primary" | "standby";
     projectRef: string;
     reachable: boolean;
     readOnly: boolean | null;
@@ -35,19 +36,15 @@ interface Match {
     more: number;
 }
 interface Status {
-    dual: boolean;
-    primary: string;
-    staging: string | null;
+    primary: DbId;
     dbs: DbInfo[];
-    copy: { startedAt: string | null; copiedAt: string | null; failedAt: string | null; into: string | null; file: string | null };
+    standbys: { id: DbId; copy: { startedAt: string | null; copiedAt: string | null; failedAt: string | null }; copyBlocked: string | null }[];
     locked: boolean;
-    lockBlocked: string | null;
-    copyBlocked: string | null;
     checklist: EnvRow[];
 }
 /** Mirrors EnvRow in shared/lib/db/envChecklist.server.ts. */
 interface EnvRow {
-    group: "DB1" | "DB2" | "Vercel cron" | "GitHub" | "Dropbox";
+    group: DbId | "Vercel cron" | "GitHub" | "Dropbox";
     key: string;
     what: string;
     neededFor: string;
@@ -94,6 +91,9 @@ export function DatabaseSwitchCard() {
     const [switching, setSwitching] = useState(false);
     /** The last compare's answer, from Lock or Check match; gone on unlock. */
     const [match, setMatch] = useState<Match | null>(null);
+
+    /** The standby to switch to; the first one until another is pressed. */
+    const [picked, setPicked] = useState<DbId | null>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -163,7 +163,8 @@ export function DatabaseSwitchCard() {
         </details>
     );
 
-    if (!status.dual) {
+    const target = (status.standbys.find((s) => s.id === picked) ?? status.standbys[0])?.id;
+    if (!target) {
         return (
             <section className="space-y-2 rounded-lg border bg-card p-4">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -178,12 +179,12 @@ export function DatabaseSwitchCard() {
         );
     }
 
-    async function post(action: "lock" | "unlock" | "copy" | "check") {
+    async function post(action: "lock" | "unlock" | "copy" | "check", into: DbId = target!) {
         if (!status) return;
         if (action === "copy") {
             const ok = await confirmAction({
-                title: `Copy ${status.primary} into ${status.staging} now?`,
-                body: `Everything in ${status.staging} is replaced with a fresh copy of ${status.primary} (also saved to Dropbox). ${status.primary} keeps working. Takes about 10 minutes; press refresh afterwards.`,
+                title: `Copy ${status.primary} into ${into} now?`,
+                body: `Everything in ${into} is replaced with a fresh copy of ${status.primary} (also saved to Dropbox). ${status.primary} keeps working. Takes about 10 minutes; press refresh afterwards.`,
                 confirmLabel: "Start copy",
             });
             if (!ok) return;
@@ -192,7 +193,7 @@ export function DatabaseSwitchCard() {
             if (typed !== "LOCK") return;
             const ok = await confirmAction({
                 title: `Lock ${status.primary} for a switch?`,
-                body: `${status.primary} becomes read-only now and is compared with ${status.staging}. Every save, sale and counter write fails until you unlock it, or change NEXT_PUBLIC_DB_PRIMARY to ${status.staging} on Vercel (office AND shop) and the redeploy finishes. Do this when nobody is billing.`,
+                body: `${status.primary} becomes read-only now and is compared with ${target}. Every save, sale and counter write fails until you unlock it, or change NEXT_PUBLIC_DB_PRIMARY to ${target} on Vercel (office AND shop) and the redeploy finishes. Do this when nobody is billing.`,
                 confirmLabel: `Lock ${status.primary}`,
             });
             if (!ok) return;
@@ -202,7 +203,7 @@ export function DatabaseSwitchCard() {
             const res = await fetch("/api/settings/db-switch", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(action === "lock" ? { action, confirm: "LOCK" } : { action }),
+                body: JSON.stringify(action === "lock" ? { action, target: into, confirm: "LOCK" } : { action, target: into }),
             });
             const json = (await res.json().catch(() => null)) as { error?: string; status?: Status; match?: Match | null } | null;
             if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
@@ -211,10 +212,10 @@ export function DatabaseSwitchCard() {
             toast.success(
                 action === "lock" || action === "check"
                     ? json?.match?.match
-                        ? `${status.primary} and ${status.staging} match.`
-                        : `${status.primary} and ${status.staging} do not match yet.`
+                        ? `${status.primary} and ${target} match.`
+                        : `${status.primary} and ${target} do not match yet.`
                     : action === "copy"
-                      ? `Copy into ${status.staging} started. About 10 minutes; press refresh to see it finish.`
+                      ? `Copy into ${into} started. About 10 minutes; press refresh to see it finish.`
                       : `${status.primary} is writable again.`,
             );
             if (json?.status) setStatus(json.status);
@@ -226,9 +227,6 @@ export function DatabaseSwitchCard() {
         }
     }
 
-    const { copy } = status;
-    const copyFailed = !!copy.failedAt && (!copy.copiedAt || copy.failedAt > copy.copiedAt);
-
     return (
         <section className="space-y-4 rounded-lg border bg-card p-4">
             <div className="flex items-start justify-between gap-3">
@@ -237,7 +235,7 @@ export function DatabaseSwitchCard() {
                         <Database className="size-4" /> Databases
                     </h2>
                     <p className="mt-1 text-xs text-muted-foreground">
-                        Everyone works on the primary. The standby gets a full copy every night and stays read-only.
+                        Everyone works on the primary. Every standby gets a full copy of it each night and stays read-only.
                     </p>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
@@ -245,59 +243,80 @@ export function DatabaseSwitchCard() {
                 </Button>
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-2">
-                {status.dbs.map((db) => (
-                    <div key={db.id} className="rounded-md border bg-background p-3">
-                        <div className="flex items-center justify-between">
-                            <span className="font-mono text-sm font-semibold">{db.id}</span>
-                            <span
-                                className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
-                                    db.role === "primary" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                                }`}
-                            >
-                                {db.role === "primary" ? "Primary" : "Standby"}
-                            </span>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {status.dbs.map((db) => {
+                    const standby = status.standbys.find((s) => s.id === db.id);
+                    const copy = standby?.copy;
+                    const copyFailed = !!copy?.failedAt && (!copy.copiedAt || copy.failedAt > copy.copiedAt);
+                    return (
+                        <div key={db.id} className="space-y-1 rounded-md border bg-background p-3">
+                            <div className="flex items-center justify-between">
+                                <span className="font-mono text-sm font-semibold">{db.id}</span>
+                                <span
+                                    className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
+                                        db.role === "primary" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                                    }`}
+                                >
+                                    {db.role === "primary" ? "Primary" : "Standby"}
+                                </span>
+                            </div>
+                            <p className="font-mono text-[11px] text-muted-foreground">{db.projectRef || "—"}</p>
+                            <p className={`text-[11px] ${db.reachable ? "text-muted-foreground" : "text-destructive"}`}>
+                                {db.reachable ? (db.readOnly ? "Answering · read-only" : "Answering · writable") : "Not answering"}
+                            </p>
+                            {standby && copy && (
+                                <div className="space-y-1 border-t pt-2 text-xs">
+                                    <p>
+                                        Last copy: <span className="font-medium">{when(copy.copiedAt)}</span>
+                                    </p>
+                                    {copyFailed && <p className="text-destructive">Copy failed at {when(copy.failedAt)}.</p>}
+                                    {standby.copyBlocked && <p className="break-words text-amber-600">{standby.copyBlocked}</p>}
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => void post("copy", db.id)}
+                                        disabled={!!standby.copyBlocked || switching}
+                                    >
+                                        <Copy className="mr-1.5 size-3.5" />
+                                        Copy into {db.id} now
+                                    </Button>
+                                </div>
+                            )}
                         </div>
-                        <p className="mt-1 font-mono text-[11px] text-muted-foreground">{db.projectRef || "—"}</p>
-                        <p className={`text-[11px] ${db.reachable ? "text-muted-foreground" : "text-destructive"}`}>
-                            {db.reachable ? (db.readOnly ? "Answering · read-only" : "Answering · writable") : "Not answering"}
-                        </p>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
 
             {keyList}
 
-            <div className="space-y-0.5 text-xs">
-                <p>
-                    Last copy into standby: <span className="font-medium">{when(copy.copiedAt)}</span>
-                    {copy.into ? <span className="text-muted-foreground"> (into {copy.into})</span> : null}
-                </p>
-                {copyFailed && <p className="text-destructive">Copy failed at {when(copy.failedAt)}.</p>}
-                {status.copyBlocked && <p className="text-amber-600">{status.copyBlocked}</p>}
-                <div className="pt-1">
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void post("copy")}
-                        disabled={!!status.copyBlocked || switching}
-                    >
-                        <Copy className="mr-1.5 size-3.5" />
-                        Copy into {status.staging} now
-                    </Button>
-                </div>
-                <p className="text-muted-foreground">Live updates on this page use {realtimeProject()}&apos;s realtime project.</p>
-            </div>
+            <p className="text-xs text-muted-foreground">Live updates on this page use {realtimeProject()}&apos;s realtime project.</p>
 
             <div className="space-y-2 border-t pt-3 text-xs">
-                <p className="font-medium">Switch to {status.staging}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium">Switch to</p>
+                    {status.standbys.map((s) => (
+                        <Button
+                            key={s.id}
+                            size="sm"
+                            variant={s.id === target ? "default" : "outline"}
+                            aria-pressed={s.id === target}
+                            disabled={switching}
+                            onClick={() => {
+                                setPicked(s.id);
+                                setMatch(null);
+                            }}
+                        >
+                            {s.id}
+                        </Button>
+                    ))}
+                </div>
                 {status.locked ? (
                     <>
                         <p className="text-amber-600">{status.primary} is locked (read-only). Saves fail until you unlock it or the switch finishes.</p>
                         {match?.match && (
                             <p className="font-medium text-emerald-600">
-                                {status.primary} and {status.staging} match. On Vercel, set{" "}
-                                <span className="font-mono">NEXT_PUBLIC_DB_PRIMARY={status.staging}</span> on the office AND
+                                {status.primary} and {target} match. On Vercel, set{" "}
+                                <span className="font-mono">NEXT_PUBLIC_DB_PRIMARY={target}</span> on the office AND
                                 shop projects and redeploy both.
                             </p>
                         )}
@@ -308,7 +327,7 @@ export function DatabaseSwitchCard() {
                                     {match.more > 0 ? ` and ${match.more} more` : ""}.
                                 </p>
                                 <p>
-                                    Press &quot;Copy into {status.staging} now&quot; above (about 10 minutes), then &quot;Check
+                                    Press &quot;Copy into {target} now&quot; above (about 10 minutes), then &quot;Check
                                     match&quot;.
                                 </p>
                             </div>
@@ -325,21 +344,19 @@ export function DatabaseSwitchCard() {
                 ) : (
                     <>
                         <p className="text-muted-foreground">
-                            1. Lock {status.primary} here: it becomes read-only and is compared with {status.staging}. If
+                            1. Lock {status.primary} here: it becomes read-only and is compared with {target}. If
                             they do not match, copy and check again. 2. Once they match, set{" "}
-                            <span className="font-mono">NEXT_PUBLIC_DB_PRIMARY={status.staging}</span> on Vercel (office and shop)
+                            <span className="font-mono">NEXT_PUBLIC_DB_PRIMARY={target}</span> on Vercel (office and shop)
                             and redeploy. If {status.primary} is dead, skip step 1.
                         </p>
-                        {status.lockBlocked && <p className="text-muted-foreground">{status.lockBlocked}</p>}
                         <div className="flex flex-wrap items-center gap-2">
                             <Input
                                 value={typed}
                                 onChange={(e) => setTyped(e.target.value.toUpperCase())}
                                 placeholder="LOCK"
                                 className="h-8 w-32 font-mono text-xs"
-                                disabled={!!status.lockBlocked}
                             />
-                            <Button size="sm" onClick={() => void post("lock")} disabled={!!status.lockBlocked || typed !== "LOCK" || switching}>
+                            <Button size="sm" onClick={() => void post("lock")} disabled={typed !== "LOCK" || switching}>
                                 <ArrowLeftRight className="mr-1.5 size-3.5" />
                                 {switching ? "Locking…" : `Lock ${status.primary} for switch`}
                             </Button>

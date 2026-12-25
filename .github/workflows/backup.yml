@@ -23,7 +23,7 @@ on:
         description: Dump file name to create in Dropbox. Blank = generate one here.
         required: false
       source_db:
-        description: Which database is primary, DB1 or DB2 - a label, never an address. Blank = read it from the databases.
+        description: Which database is primary, DB1, DB2 or DB3 - a label, never an address. Blank = read it from the databases.
         required: false
       source:
         description: What started this — manual, cron or git. Only used when generating a name.
@@ -33,7 +33,7 @@ on:
         description: Site that asked for it, e.g. office.networkservice.in. Name only.
         required: false
       standby_db:
-        description: Nightly copy - restore this dump into the standby, DB1 or DB2, after the upload. Blank = no copy.
+        description: Restore this dump into these standbys after the upload, e.g. "DB2" or "DB2,DB3". Blank = no copy.
         required: false
 
 concurrency:
@@ -43,13 +43,14 @@ concurrency:
 jobs:
   dump:
     runs-on: ubuntu-latest
-    # Dump + upload, plus the nightly restore into staging when the app asks for it.
-    timeout-minutes: 35
+    # Dump + upload, plus a restore into each standby when the app asks for it.
+    timeout-minutes: 60
     env:
       # Database addresses live ONLY in GitHub secrets (owner, 2026-11-17): the app
-      # sends a label, DB1 or DB2, never an address. Secrets are masked in every log.
+      # sends a label (DB1 / DB2 / DB3), never an address. Secrets are masked in every log.
       DB_URL_1: ${{ secrets.DIRECT_DATABASE_URL_1 }}
       DB_URL_2: ${{ secrets.DIRECT_DATABASE_URL_2 }}
+      DB_URL_3: ${{ secrets.DIRECT_DATABASE_URL_3 }}
       SOURCE_DB: ${{ github.event.inputs.source_db }}
       STANDBY_DB: ${{ github.event.inputs.standby_db }}
       DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
@@ -73,14 +74,13 @@ jobs:
           sudo apt-get install -y postgresql-client-17
 
       # Which database is primary: the app's label (NEXT_PUBLIC_DB_PRIMARY, dbPrimary.ts),
-      # or without the app, the one writable database. The standby is always read-only,
+      # or without the app, the one writable database. A standby is always read-only,
       # and a copy refuses to overwrite a writable database - so a wrong label can never
       # make this run copy over the live one.
-      - name: Pick the primary and the standby
+      - name: Pick the primary and the standbys
         run: |
           set -euo pipefail
           PSQL=/usr/lib/postgresql/17/bin/psql
-          if [ -z "${DB_URL_1:-}" ]; then echo "DIRECT_DATABASE_URL_1 secret is not set."; exit 1; fi
           # Prisma-only URL options (?pgbouncer=true, connection_limit, pool_timeout,
           # schema) make psql / pg_dump / pg_restore refuse the address outright -
           # 2026-11-18 a DB2 secret copied from Vercel stopped the copy that way. Drop
@@ -97,7 +97,7 @@ jobs:
             done
             printf '%s' "$base${out:+?$out}"
           }
-          for N in 1 2; do
+          for N in 1 2 3; do
             VAR="DB_URL_$N"; [ -n "${!VAR:-}" ] || continue
             CLEAN=$(libpq "${!VAR}"); echo "::add-mask::$CLEAN"; printf -v "$VAR" '%s' "$CLEAN"
             case "$CLEAN" in postgres://*|postgresql://*) ;; *) echo "WARNING: DIRECT_DATABASE_URL_$N does not start with postgresql:// - check the secret (${#CLEAN} characters)." ;; esac
@@ -109,7 +109,7 @@ jobs:
           # Each database's lock state: "on" = read-only (the standby, or a primary locked
           # for a switch), "off" = writable (the primary), "" = did not answer.
           declare -A RO
-          for N in 1 2; do
+          for N in 1 2 3; do
             VAR="DB_URL_$N"; URL="${!VAR:-}"
             [ -n "$URL" ] || continue
             # The database's saved setting (a lock / the standby), not the session's.
@@ -120,7 +120,7 @@ jobs:
             PRIMARY="$SOURCE_DB"          # the app's NEXT_PUBLIC_DB_PRIMARY
           else
             # No app (a GitHub-timed or hand-started run): the one writable database.
-            W=""; for ID in DB1 DB2; do [ "${RO[$ID]:-}" = "off" ] && W="$W $ID"; done
+            W=""; for ID in DB1 DB2 DB3; do [ "${RO[$ID]:-}" = "off" ] && W="$W $ID"; done
             set -- $W
             if [ "$#" -ne 1 ]; then echo "Cannot tell the primary: writable =${W:- none}. Stopping."; exit 1; fi
             PRIMARY="$1"
@@ -130,19 +130,28 @@ jobs:
           if [ -z "${!VAR:-}" ]; then echo "DIRECT_DATABASE_URL_$N secret is not set."; exit 1; fi
           echo "DIRECT_DATABASE_URL=${!VAR}" >> "$GITHUB_ENV"
           echo "primary: $PRIMARY"
-          if [ -n "${STANDBY_DB:-}" ]; then
-            if [ "$STANDBY_DB" = "$PRIMARY" ]; then echo "Refusing to copy into $STANDBY_DB: it is the primary."; exit 1; fi
-            # Never overwrite a WRITABLE database: the standby is always read-only, so a
-            # writable one here means the app's label is wrong or a switch is half done.
-            if [ "${RO[$STANDBY_DB]:-}" != "on" ]; then echo "Refusing to copy into $STANDBY_DB: it is not read-only (${RO[$STANDBY_DB]:-no answer}), so it may be in use. Nothing dumped or changed."; exit 1; fi
-            M="${STANDBY_DB#DB}"; VAR="DB_URL_$M"
-            if [ -z "${!VAR:-}" ]; then echo "DIRECT_DATABASE_URL_$M secret is not set - no copy."; exit 1; fi
-            BADVAR="BAD_$M"
-            if [ -n "${!BADVAR:-}" ]; then echo "DIRECT_DATABASE_URL_$M is the 6543 pooled address - the copy into $STANDBY_DB needs the 5432 one. Stopping before anything is dumped or changed."; exit 1; fi
-            echo "STANDBY_DB_URL=${!VAR}" >> "$GITHUB_ENV"
-            echo "DO_COPY=true" >> "$GITHUB_ENV"
-            echo "standby: $STANDBY_DB (copy after upload)"
+          # Which standbys may be copied into. One that cannot is skipped (and reported as
+          # failed) - the dump and the other copies still run.
+          OK=""; WRITABLE=""
+          for ID in ${STANDBY_DB//,/ }; do
+            case "$ID" in DB1|DB2|DB3) ;; *) echo "Unknown standby '$ID' - skipped."; continue ;; esac
+            if [ "$ID" = "$PRIMARY" ]; then echo "Refusing to copy into $ID: it is the primary."; continue; fi
+            M="${ID#DB}"; VAR="DB_URL_$M"; BADVAR="BAD_$M"
+            if [ -z "${!VAR:-}" ]; then echo "DIRECT_DATABASE_URL_$M secret is not set - no copy into $ID."; continue; fi
+            if [ -n "${!BADVAR:-}" ]; then echo "DIRECT_DATABASE_URL_$M is the 6543 pooled address - the copy into $ID needs the 5432 one. Skipped."; continue; fi
+            if [ "${RO[$ID]:-}" = "off" ]; then WRITABLE="$WRITABLE $ID"; continue; fi
+            if [ "${RO[$ID]:-}" != "on" ]; then echo "$ID did not answer - no copy into it."; continue; fi
+            echo "STANDBY_URL_$ID=${!VAR}" >> "$GITHUB_ENV"
+            OK="$OK $ID"
+          done
+          # A WRITABLE standby means the app's label is wrong or a switch is half done, so
+          # nobody can say which database is the live one: copy over nothing at all.
+          if [ -n "$WRITABLE" ]; then
+            echo "Refusing every copy:$WRITABLE is not read-only, so it may be in use. The backup itself still runs."
+            OK=""
           fi
+          echo "COPY_INTO=${OK# }" >> "$GITHUB_ENV"
+          echo "standbys to copy into:${OK:- none}"
 
       - name: Resolve dump file name
         env:
@@ -155,7 +164,7 @@ jobs:
           # No name supplied (a GitHub-timed or hand-started run), so build one here
           # from the primary's secret, which is where the project ref is.
           RAW="${DIRECT_DATABASE_URL:-}"
-          if [ -z "$RAW" ]; then echo "No primary database address - check the DIRECT_DATABASE_URL_1 / _2 secrets."; exit 1; fi
+          if [ -z "$RAW" ]; then echo "No primary database address - check the DIRECT_DATABASE_URL_1 / _2 / _3 secrets."; exit 1; fi
           NOPROTO="${RAW#*://}"
           case "$NOPROTO" in *@*) USERINFO="${NOPROTO%%@*}" ;; *) USERINFO="" ;; esac
           DB_USER="${USERINFO%%:*}"
@@ -227,15 +236,18 @@ jobs:
           echo "upload HTTP $HTTP"; cat resp.txt || true; echo
           test "$HTTP" -lt 400
 
-      # ── Nightly copy into the standby (DB1 / DB2) ──────────────────────────────
-      # The standby is kept READ-ONLY at the database level so nothing on a stale pointer
+      # ── Copy into the standbys (DB1 / DB2 / DB3) ───────────────────────────────
+      # A standby is kept READ-ONLY at the database level so nothing on a stale pointer
       # can write to it (src/shared/lib/db/dbSwitch.server.ts). Opened for the restore,
       # closed again whatever happens. No `prisma db push` here, unlike restore.yml:
       # this dump is tonight's primary, so its schema is already the current one.
-      - name: Copy the dump into the standby
-        id: copy
-        if: env.DO_COPY == 'true'
+      # One after the other, each in its own script run, so one failing standby does not
+      # stop the next; the step is red if any requested copy was not made.
+      - name: Copy the dump into the standbys
+        if: env.STANDBY_DB != ''
         run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/copy-standby.sh" <<'COPY_SH'
           set -euo pipefail
           PSQL=/usr/lib/postgresql/17/bin/psql
           ro() {
@@ -278,22 +290,34 @@ jobs:
               --schema=public \
               -f - backup.dump
           } | "$PSQL" "$STANDBY_DB_URL" -v ON_ERROR_STOP=1 -q >/dev/null
-          echo "restored into $STANDBY_DB"
+          COPY_SH
+          FAILED=""
+          for ID in ${STANDBY_DB//,/ }; do
+            VAR="STANDBY_URL_$ID"
+            case " ${COPY_INTO:-} " in *" $ID "*) ;; *) echo "$ID: no copy, see the reason in the pick step"; FAILED="$FAILED $ID"; continue ;; esac
+            if STANDBY_DB_URL="${!VAR}" bash "$RUNNER_TEMP/copy-standby.sh"; then
+              echo "restored into $ID"; echo "$ID" >> "$RUNNER_TEMP/copied"
+            else
+              echo "copy into $ID FAILED"; FAILED="$FAILED $ID"
+            fi
+          done
+          if [ -n "$FAILED" ]; then echo "Not copied:$FAILED"; exit 1; fi
 
-      - name: Report the copy to the app
-        if: always() && github.event.inputs.standby_db
+      - name: Report the copies to the app
+        if: always() && env.STANDBY_DB != ''
         env:
           APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          INTO: ${{ github.event.inputs.standby_db }}
-          OK: ${{ steps.copy.outcome == 'success' }}
         run: |
           set -uo pipefail
-          if [ -z "${APP_BASE_URL:-}" ]; then echo "APP_BASE_URL secret is not set — the switch window will stay shut."; exit 0; fi
+          if [ -z "${APP_BASE_URL:-}" ]; then echo "APP_BASE_URL secret is not set — the app will not know how the copy went."; exit 0; fi
           AUTH=(); [ -n "${CRON_SECRET:-}" ] && AUTH=(-H "Authorization: Bearer $CRON_SECRET")
-          curl -sS --max-time 30 -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
-            -d "{\"into\":\"$INTO\",\"ok\":$OK}" "${APP_BASE_URL%/}/api/cron/db-copied" || true
-          echo
+          for ID in ${STANDBY_DB//,/ }; do
+            OK=false; grep -qx "$ID" "$RUNNER_TEMP/copied" 2>/dev/null && OK=true
+            curl -sS --max-time 30 -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
+              -d "{\"into\":\"$ID\",\"ok\":$OK}" "${APP_BASE_URL%/}/api/cron/db-copied" || true
+            echo
+          done
           exit 0
 
       - name: Append run to Dropbox log

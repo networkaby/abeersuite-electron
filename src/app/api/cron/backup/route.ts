@@ -50,7 +50,7 @@ export async function GET(req: Request) {
 
         // Vercel Cron calls this directly, so there is no browser Host header to read.
         // The run dumps the primary (a LABEL, never an address: backup.yml picks the
-        // DIRECT_DATABASE_URL_1 / _2 secret) and copies it into the standby; a finished copy
+        // DIRECT_DATABASE_URL_1 / _2 / _3 secret) and copies it into every standby; a finished copy
         // is what "Lock for switch" needs. Shared with the "Copy into standby now" button.
         const domain = process.env.VERCEL_URL?.trim() ?? "";
         let result: Awaited<ReturnType<typeof dispatchBackupWithCopy>>;

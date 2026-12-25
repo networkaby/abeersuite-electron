@@ -7,8 +7,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * POST /api/cron/db-copied — backup.yml reports the nightly copy into staging.
- * Body { into: "DB1" | "DB2", ok: boolean }. Same key as /api/cron/backup (CRON_SECRET or
+ * POST /api/cron/db-copied — backup.yml reports the copy into one standby.
+ * Body { into: "DB1" | "DB2" | "DB3", ok: boolean }. Same key as /api/cron/backup (CRON_SECRET or
  * the Incoming API cron key).
  *
  * A false "ok" cannot make a switch go wrong on its own: "Lock for switch" also compares
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     return recordJobResponse("dbCopy", async () => {
         const body = (await req.json().catch(() => null)) as { into?: unknown; ok?: unknown } | null;
         if (!isDbId(body?.into) || typeof body?.ok !== "boolean") {
-            return Response.json({ error: "Body must be { into: 'DB1' | 'DB2', ok: boolean }." }, { status: 400 });
+            return Response.json({ error: "Body must be { into: 'DB1' | 'DB2' | 'DB3', ok: boolean }." }, { status: 400 });
         }
         try {
             return Response.json(await markCopyFinished(body.into, body.ok));

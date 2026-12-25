@@ -2,6 +2,7 @@ import { requirePermission } from "@/shared/lib/auth/permissions";
 import { PERMISSIONS } from "@/shared/lib/constants/permissions";
 import { IS_COUNTER_PC } from "@/shared/lib/prisma/counterMode";
 import { checkMatch, dbSwitchStatus, lockForSwitch, SwitchRefused, unlockPrimary, type MatchResult } from "@/shared/lib/db/dbSwitch.server";
+import { isDbId } from "@/shared/lib/db/dbTargets";
 import { envChecklist } from "@/shared/lib/db/envChecklist.server";
 import { backupAvailability } from "@/shared/lib/backup/availability";
 import { dispatchBackupWithCopy } from "@/shared/lib/backup/standbyCopy.server";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * GET  /api/settings/db-switch — DB1 / DB2, which is primary (NEXT_PUBLIC_DB_PRIMARY),
+ * GET  /api/settings/db-switch — DB1 / DB2 / DB3, which is primary (NEXT_PUBLIC_DB_PRIMARY),
  *      last copy into the standby, and whether the primary is locked. Project ref only —
  *      no URLs or passwords leave.
  * POST /api/settings/db-switch — { action: "lock", confirm: "LOCK" } makes the primary
@@ -24,11 +25,11 @@ export const maxDuration = 300;
  *      is writable or a copy is running.
  *
  * Office only: a counter holds just the primary's pooled URL (counter/config), so it can
- * neither see staging nor switch.
+ * neither see a standby nor switch.
  */
 async function withChecklist() {
     const status = await dbSwitchStatus();
-    return { ...status, checklist: await envChecklist(status.copy) };
+    return { ...status, checklist: await envChecklist(status) };
 }
 
 const domainOf = (req: Request) => (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(":")[0];
@@ -50,21 +51,25 @@ export async function POST(req: Request) {
     if (response) return response;
     if (IS_COUNTER_PC) return Response.json({ error: "Open this on the office site." }, { status: 404 });
 
-    const body = (await req.json().catch(() => null)) as { action?: string; confirm?: string } | null;
+    const body = (await req.json().catch(() => null)) as { action?: string; confirm?: string; target?: string } | null;
+    // Lock, check and copy are always about one standby, picked on the card.
+    const target = isDbId(body?.target) ? body.target : null;
+    if (!target && body?.action !== "unlock") return Response.json({ error: "Pick the standby database." }, { status: 400 });
     let match: MatchResult | null = null;
     try {
         if (body?.action === "check") {
-            match = await checkMatch();
+            match = await checkMatch(target!);
         } else if (body?.action === "unlock") {
             await unlockPrimary();
         } else if (body?.action === "lock") {
             if (body.confirm !== "LOCK") return Response.json({ error: "Type LOCK to confirm." }, { status: 400 });
-            match = await lockForSwitch();
+            match = await lockForSwitch(target!);
         } else if (body?.action === "copy") {
-            const status = await dbSwitchStatus();
-            if (status.copyBlocked) throw new SwitchRefused(status.copyBlocked);
+            const standby = (await dbSwitchStatus()).standbys.find((s) => s.id === target);
+            if (!standby) throw new SwitchRefused(`${target} is not a standby on this site.`);
+            if (standby.copyBlocked) throw new SwitchRefused(standby.copyBlocked);
             await needBackupKeys();
-            await dispatchBackupWithCopy({ source: "manual", domain: domainOf(req) });
+            await dispatchBackupWithCopy({ source: "manual", domain: domainOf(req), into: target! });
         } else {
             return Response.json({ error: "Unknown action." }, { status: 400 });
         }
