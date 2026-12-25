@@ -3,13 +3,18 @@
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Shop3DData } from "@/modules/external/shop3d/loadShop3D";
-import type { About3D, Shop3DHandle, Shop3DModule } from "@/modules/external/shop3d/engine";
+import CounterBill from "@/modules/external/shop3d/CounterBill";
+import type { About3D, Bill3D, DeskAction3D, ScreenRect3D, Shop3DHandle, Shop3DModule } from "@/modules/external/shop3d/engine";
 import { cameFromShop, savedPlace, savePlace, visitKey } from "@/modules/external/shop3d/visit";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
-import { SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, shop3DAt } from "@/shared/lib/constants/shop3d";
+import { SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, shop3DAt, shop3DAtCounter } from "@/shared/lib/constants/shop3d";
+import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { useShopCartStore, type CartLine } from "@/store/external/shopCartStore";
+
+/** Pages around the 3D shop: the website's or the customer app's. */
+export type Shop3DLinks = { shop: string; cart: string; login: string; account: string; /** The order's own number is added to it. */ order: string } & Record<DeskAction3D, string>;
 
 const byProduct = (lines: CartLine[]) => Object.fromEntries(lines.map((l) => [l.productId, l.quantity]));
 
@@ -36,7 +41,7 @@ function reachable(assets: string): string {
  * time, so nothing of it is in the normal shop's download. The cart is the shop's.
  * Leaving returns to the page they came from; coming Back finds them at the same spot (visit.ts).
  */
-export default function Shop3DView({ data, shopHref, cartHref, loginHref, accountHref, start }: { data: Shop3DData; shopHref: string; cartHref: string; loginHref: string; accountHref: string; /** `?product=` as typed. */ start?: string | string[] }) {
+export default function Shop3DView({ data, links, start }: { data: Shop3DData; links: Shop3DLinks; /** `?product=` as typed. */ start?: string | string[] }) {
     const host = useRef<HTMLDivElement>(null);
     const handle = useRef<Shop3DHandle | null>(null);
     const router = useRouter();
@@ -46,8 +51,17 @@ export default function Shop3DView({ data, shopHref, cartHref, loginHref, accoun
     const signedInNow = useRef(signedIn);
     const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
+    // The bill: worked out from the first visit to the counter on, so it costs nothing before.
+    const [atCounter, setAtCounter] = useState(false);
+    const [screen, setScreen] = useState<ScreenRect3D | null>(null);
+    const known = useRef(false);
+    const showBill = useCallback((bill: Bill3D | null) => {
+        known.current = true;
+        handle.current?.setBill(bill);
+    }, []);
+
     // Fetched while they walk around, so Cart opens at once: the 3D view has no "opening" sign.
-    useEffect(() => router.prefetch(cartHref), [router, cartHref]);
+    useEffect(() => router.prefetch(links.cart), [router, links]);
 
     useEffect(() => {
         signedInNow.current = signedIn;
@@ -57,6 +71,14 @@ export default function Shop3DView({ data, shopHref, cartHref, loginHref, accoun
     useEffect(() => {
         let gone = false;
         const visit = visitKey();
+        const prices = new Map(data.products.map((p) => [p.id, p.price]));
+        /** Before they come to the counter its screen adds up the shelf prices. */
+        const roughBill = (lines: CartLine[]) => {
+            if (known.current) return;
+            const items = lines.reduce((n, l) => n + l.quantity, 0);
+            const sum = formatRupeesFromPaise(Math.round(lines.reduce((n, l) => n + (prices.get(l.productId) ?? 0) * l.quantity, 0) * 100));
+            handle.current?.setBill(items ? { rows: [[`Items (${items})`, sum]], total: sum } : null);
+        };
         const remember = () => savePlace(visit, handle.current?.place() ?? null);
         window.addEventListener("pagehide", remember); // a full reload, or a page outside the shop
         (async () => {
@@ -69,22 +91,30 @@ export default function Shop3DView({ data, shopHref, cartHref, loginHref, accoun
                 products: data.products.map((p) => ({ ...p, photos: sized(data.photos[p.id]) })),
                 cart: byProduct(useShopCartStore.getState().lines),
                 onAdd: (id) => useShopCartStore.getState().add(id, 1),
-                onDetails: (id) => router.push(data.links[id] ?? shopHref),
+                onDetails: (id) => router.push(data.links[id] ?? links.shop),
                 about,
                 signedIn: signedInNow.current,
                 // After signing in they are back in the 3D shop, with this product in hand.
-                onAccount: (id) => router.push(signedInNow.current ? accountHref : `${loginHref}?callbackUrl=${encodeURIComponent(shop3DAt(window.location.pathname, id))}`),
-                onCart: () => router.push(cartHref),
-                onExit: () => (cameFromShop() ? router.back() : router.push(shopHref)),
+                onAccount: (id) => router.push(signedInNow.current ? links.account : `${links.login}?callbackUrl=${encodeURIComponent(shop3DAt(window.location.pathname, id))}`),
+                onCart: () => router.push(links.cart),
+                onScreen: setScreen,
+                onCounter: () => setAtCounter(true),
+                atCounter: new URLSearchParams(window.location.search).has("counter"),
+                onDesk: (what) => router.push(links[what]),
+                onExit: () => (cameFromShop() ? router.back() : router.push(links.shop)),
                 resume: savedPlace(visit),
                 start: Number(start) || null, // one we do not have starts at the door
             });
+            roughBill(useShopCartStore.getState().lines);
             setState("ready");
         })().catch((e: unknown) => {
             console.error("[shop3d] not loaded", e);
             if (!gone) setState("failed");
         });
-        const stop = useShopCartStore.subscribe((s) => handle.current?.setCart(byProduct(s.lines)));
+        const stop = useShopCartStore.subscribe((s) => {
+            handle.current?.setCart(byProduct(s.lines));
+            roughBill(s.lines);
+        });
         return () => {
             gone = true;
             stop();
@@ -93,16 +123,27 @@ export default function Shop3DView({ data, shopHref, cartHref, loginHref, accoun
             handle.current?.destroy();
             handle.current = null;
         };
-    }, [data, router, shopHref, cartHref, loginHref, accountHref, start]);
+    }, [data, router, links, start]);
 
     return (
-        <div className="fixed inset-0 z-[60] bg-[#0c1020] text-white">
+        <div className="fixed inset-0 z-50 bg-[#0c1020] text-white">
             <div ref={host} className="absolute inset-0" />
+            {atCounter && (
+                <CounterBill
+                    at={screen}
+                    signedIn={signedIn}
+                    onBill={showBill}
+                    onClose={() => handle.current?.closeScreen()}
+                    onLogin={() => router.push(`${links.login}?callbackUrl=${encodeURIComponent(shop3DAtCounter(window.location.pathname))}`)}
+                    onPlaced={(id) => router.push(`${links.order}/${id}`)}
+                    cartHref={links.cart}
+                />
+            )}
             {state !== "ready" && (
                 <div className="absolute inset-0 grid place-content-center gap-4 p-6 text-center">
                     <p role="status">{state === "loading" ? "Opening the 3D shop…" : "The 3D shop could not open."}</p>
                     <Link
-                        href={shopHref}
+                        href={links.shop}
                         onClick={(e) => {
                             if (!cameFromShop()) return;
                             e.preventDefault();

@@ -195,9 +195,10 @@ export function useShopCheckout({ onPlaced }: { onPlaced: (orderId: number) => v
                 if (cancelled) return;
                 const opts = r.data.options ?? [];
                 setOptions(opts);
-                // Auto-select the first real (non-dev-hidden) option.
-                const firstVisible = opts.find((o) => !o.hidden);
-                setSelectedOptionId(firstVisible?.optionId ?? null);
+                // Keep their choice when it is still offered (a new quantity or payment
+                // asks again); else the first real (non-dev-hidden) option.
+                const visible = opts.filter((o) => !o.hidden);
+                setSelectedOptionId((was) => (visible.find((o) => o.optionId === was) ?? visible[0])?.optionId ?? null);
                 if (opts.length === 0) setQuoteError("No courier serves this pincode yet.");
             })
             .catch(() => {

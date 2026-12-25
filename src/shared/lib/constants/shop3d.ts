@@ -7,7 +7,7 @@
  * other, so they change in one commit: upload the new version first, then change this.
  * App Settings → "3D files folder" can point elsewhere in an emergency (`shop3dFiles`).
  */
-export const SHOP_3D_FILES = "https://3d.networkservice.in/0.2.0";
+export const SHOP_3D_FILES = "https://3d.networkservice.in/0.3.0";
 
 /** Website page. The customer app's own is `${APP}/3d`. */
 export const SHOP_3D_PATH = "/3d";
@@ -19,6 +19,9 @@ export const SHOP_3D_INVITE = "Walk into our shop (3D)";
 /** The button on a product page; the 3D shop then opens with that product in hand. */
 export const SHOP_3D_SEE_IT = "See it in the Walk-in Shop";
 export const shop3DAt = (page: string, productId: number) => `${page}?product=${productId}`;
+
+/** Back from the login to the bill they were looking at. */
+export const shop3DAtCounter = (page: string) => `${page}?counter=1`;
 
 /**
  * What stands on the shelves, by collection name, in walking order. A product in two

@@ -45,8 +45,14 @@ export type Section3D = { title: string; productIds: number[] };
 /** Where the customer stands, which way they look, and what is in their hand. */
 export type Place3D = { x: number; z: number; yaw: number; pitch: number; held: number | null; opened: boolean };
 
+/** The counter's screen seen from afar: rows (name, amount, `true` = a saving) and the total, as text. */
+export type Bill3D = { rows: [string, string, boolean?][]; total: string };
+/** Where the counter's screen is on the page now, in CSS pixels inside the 3D shop. */
+export type ScreenRect3D = { left: number; top: number; width: number; height: number };
+export type DeskAction3D = "chat" | "repairs" | "bills";
+
 /** `place`: null while the customer is still outside the door. */
-export type Shop3DHandle = { setCart: (cart: Record<number, number>) => void; setSignedIn: (signedIn: boolean) => void; place: () => Place3D | null; destroy: () => void };
+export type Shop3DHandle = { setCart: (cart: Record<number, number>) => void; setSignedIn: (signedIn: boolean) => void; setBill: (bill: Bill3D | null) => void; openScreen: () => void; closeScreen: () => void; place: () => Place3D | null; destroy: () => void };
 
 export type Shop3DModule = {
     mount: (
@@ -63,7 +69,16 @@ export type Shop3DModule = {
             signedIn: boolean;
             /** Asked when they open "More details". */
             about: (productId: number) => Promise<About3D>;
+            /** The cart page: only where the 3D cannot run, else Cart leads to the counter. */
             onCart: () => void;
+            /** They look at the counter's screen: our bill goes over this place. Null = they stepped back. */
+            onScreen: (at: ScreenRect3D | null) => void;
+            /** They came to the counter: time to work out the real bill. */
+            onCounter: () => void;
+            /** Open at the counter's screen. */
+            atCounter: boolean;
+            /** The buttons at the counters. */
+            onDesk: (what: DeskAction3D) => void;
             onExit: () => void;
             /** What `place()` gave when they left. */
             resume?: Place3D | null;
