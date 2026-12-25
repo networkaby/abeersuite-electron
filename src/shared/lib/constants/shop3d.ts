@@ -12,6 +12,10 @@ export const SHOP_3D_SECTIONS: { title: string; collection: string }[] = [
     { title: "CCTV & security", collection: "CCTV & Security Setup" },
 ];
 
-/** Photo widths asked from Cloudinary: on the shelf, and in the customer's hand. */
-export const SHOP_3D_SHELF_PHOTO_PX = 400;
+/** The most pieces of one product sent to the 3D shop: a shelf holds no more, and the full stock count stays ours. */
+export const SHOP_3D_MAX_PIECES = 24;
+
+/** Photo widths asked from Cloudinary: in the list, on the shelf, and in the customer's hand. */
+export const SHOP_3D_LIST_PHOTO_PX = 400;
+export const SHOP_3D_SHELF_PHOTO_PX = 700;
 export const SHOP_3D_HAND_PHOTO_PX = 1200;

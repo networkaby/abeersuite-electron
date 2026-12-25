@@ -3,6 +3,15 @@
  * same). The 3D side draws and walks; products, prices and the cart stay here.
  */
 
+export type PackSide = "front" | "back" | "left" | "right" | "top" | "bottom";
+/** The product's own box, from the photos the shop already has. */
+export type Pack3D = {
+    /** `small` stands on the shelf, `url` is for the hand. Corners: 0-1 shares of the photo, top-left first, clockwise as the print reads. */
+    faces: Partial<Record<PackSide, { url: string; small: string; corners: [number, number][] }>>;
+    /** Longest edge in mm. */
+    longMm: number | null;
+};
+
 export type Product3D = {
     id: number;
     name: string;
@@ -10,8 +19,14 @@ export type Product3D = {
     price: number;
     mrp: number | null;
     photo: string | null;
-    photoLarge: string | null;
     sizeMm: [number, number, number] | null;
+    pack: Pack3D;
+    /** The product out of its box; null = we only have photos of the box. */
+    item: { small: string; large: string } | null;
+    /** What comes in the box, as our specs say it; null = not written, so not shown. */
+    inBox: string | null;
+    /** Pieces to stand in the shop: what we really have, never more. */
+    pieces: number;
     orderable: boolean;
     tags: string[];
 };
