@@ -48,6 +48,8 @@ export function useShopProducts(ids: number[]) {
     return {
         byId,
         loading: missing !== "" && !failed,
+        /** Every asked product is answered, so a total may be shown. */
+        ready: missing === "",
         failed: missing !== "" && failed,
         retry: () => {
             setFailed(false);

@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Lock, ShieldCheck, Loader2, Truck, CreditCard, HandCoins } from "lucide-react";
 import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
 import { useShopCheckout } from "@/modules/external/shop/useShopCheckout";
+import CartPrice, { CartPriceFailed } from "@/modules/external/shop/CartPrice";
 import CheckoutCoupons from "@/modules/external/shop/CheckoutCoupons";
 import CheckoutAddressPicker from "@/modules/external/shop/CheckoutAddressPicker";
 import AddressForm from "@/shared/components/address/AddressForm";
@@ -23,6 +24,9 @@ export default function ShopCheckoutPage() {
     const {
         lines,
         byId,
+        priced,
+        pricesFailed,
+        retryPrices,
         total,
         loading,
         error,
@@ -310,7 +314,7 @@ export default function ShopCheckoutPage() {
                                                 href={p ? productPath(p) : "/shop"}
                                                 className="text-sm font-medium leading-snug hover:text-primary line-clamp-2"
                                             >
-                                                {p?.displayName ?? `Product #${l.productId}`}
+                                                {p?.displayName ?? (p === null ? "This item is no longer sold" : "…")}
                                             </Link>
                                             <p className="text-xs text-muted-foreground mt-0.5">Qty {l.quantity}</p>
                                         </div>
@@ -324,7 +328,7 @@ export default function ShopCheckoutPage() {
                         <div className="h-px bg-border" role="separator" />
                         <div className="flex justify-between text-sm">
                             <span className="text-muted-foreground">Subtotal</span>
-                            <span className="tabular-nums font-medium">{formatRupeesFromPaise(total)}</span>
+                            <span className="tabular-nums font-medium"><CartPrice paise={total} ready={priced} /></span>
                         </div>
                         {tierDiscount > 0 && (
                             <div className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
@@ -449,10 +453,11 @@ export default function ShopCheckoutPage() {
                         </div>
                         <div className="flex justify-between text-lg font-bold">
                             <span>Total</span>
-                            <span className="tabular-nums">{formatRupeesFromPaise(grand)}</span>
+                            <span className="tabular-nums"><CartPrice paise={grand} ready={priced} /></span>
                         </div>
                     </CardContent>
                     <CardFooter className="flex flex-col gap-3">
+                        {pricesFailed ? <CartPriceFailed onRetry={retryPrices} /> : null}
                         {error ? <p className="text-sm text-destructive w-full">{error}</p> : null}
                         <Button
                             type="button"

@@ -127,7 +127,7 @@ export function useShopCheckout({ onPlaced }: { onPlaced: (orderId: number) => v
     const [quoteError, setQuoteError] = useState("");
     const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
 
-    const { byId } = useShopProducts(useMemo(() => lines.map((l) => l.productId), [lines]));
+    const { byId, ready: priced, failed: pricesFailed, retry: retryPrices } = useShopProducts(useMemo(() => lines.map((l) => l.productId), [lines]));
     const total = useMemo(() => {
         let t = 0;
         for (const l of lines) {
@@ -292,7 +292,7 @@ export function useShopCheckout({ onPlaced }: { onPlaced: (orderId: number) => v
         address.state.trim() &&
         pincodeValid;
 
-    const canPlace = !!activeAccountId && !!addressComplete && !!selected && hasRail && !loading;
+    const canPlace = !!activeAccountId && !!addressComplete && !!selected && hasRail && !loading && priced;
 
     const submit = async () => {
         setLoading(true);
@@ -352,6 +352,9 @@ export function useShopCheckout({ onPlaced }: { onPlaced: (orderId: number) => v
     return {
         lines,
         byId,
+        priced,
+        pricesFailed,
+        retryPrices,
         total,
         loading,
         error,

@@ -4,13 +4,16 @@ import Link from "next/link";
 import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import CartPrice, { CartPriceFailed } from "@/modules/external/shop/CartPrice";
+import { useShopProducts } from "@/modules/external/shop/useShopProducts";
+import { noSubscribe } from "@/modules/mobile/components/installPlace";
 import { useShopCartStore } from "@/store/external/shopCartStore";
 import { usePortalAccountStore } from "@/store/external/portalAccountStore";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import axios from "axios";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { productPath } from "@/shared/lib/shop/productPublic";
+import { cn } from "@/shared/lib/format/utils";
 import { Input } from "@/components/ui/input";
 import { Truck, Shield, CreditCard } from "lucide-react";
 import AdUnit from "@/modules/external/shop/ads/AdUnit";
@@ -36,20 +39,23 @@ type TierPreview = {
 
 export default function ShopCartPage() {
     const { lines, setQty, remove, clear } = useShopCartStore();
-    const [products, setProducts] = useState<ShopProductPublic[]>([]);
-    const adContext = useShopAdContext();
+    // The cart is in the browser: until the page runs there, say nothing rather than "empty".
+    const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false);
+    // undefined = still on its way, null = no longer sold.
+    const { byId, ready: priced, failed, retry } = useShopProducts(useMemo(() => lines.map((l) => l.productId), [lines]));
+    const adContext = useShopAdContext(true);
     // One rectangle under the order summary. A product ad never repeats
     // something already in the cart.
     const summaryAd = useMemo(() => {
         if (!adContext || lines.length === 0) return null;
         return new AdPicker(adContext.ads, {
             todayIso: adContext.todayIso,
-            products,
+            products: adContext.products,
             onPageProductIds: lines.map((l) => l.productId),
             seed: adContext.adSeed,
             showPlaceholders: adContext.adPreview,
         }).pick("cart");
-    }, [adContext, products, lines]);
+    }, [adContext, lines]);
     // Level (spend-tier) discount preview — logged-in customers only. The
     // server owns the number (/api/shop/tier-preview, same helper the order
     // route freezes at checkout); guests silently see plain prices.
@@ -59,13 +65,6 @@ export default function ShopCartPage() {
     // else the one-shot fetch below fills the fallback.
     const accountId = storeAccountId ?? fetchedAccountId;
     const [tierPreview, setTierPreview] = useState<TierPreview | null>(null);
-
-    useEffect(() => {
-        axios
-            .get<ShopProductPublic[]>("/api/shop/products")
-            .then((r) => setProducts(r.data))
-            .catch(() => setProducts([]));
-    }, []);
 
     // Resolve the active portal account when the store hasn't been hydrated
     // yet — ask once; a 401/403 (guest) just leaves the fallback null.
@@ -97,8 +96,6 @@ export default function ShopCartPage() {
         return () => { cancelled = true; clearTimeout(timer); };
     }, [accountId, lines]);
 
-    const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-
     let subtotal = 0;
     for (const l of lines) {
         const p = byId.get(l.productId);
@@ -116,7 +113,9 @@ export default function ShopCartPage() {
             <h1 className="text-3xl font-bold tracking-tight">Shopping cart</h1>
             <p className="text-muted-foreground mt-1 text-sm">Review items before secure checkout in ₹</p>
 
-            {lines.length === 0 ? (
+            {!inBrowser ? (
+                <div role="status" aria-label="Loading your cart" className="mt-10 h-36 animate-pulse rounded-xl bg-muted" />
+            ) : lines.length === 0 ? (
                 <Card className="mt-10 border-dashed">
                     <CardContent className="py-16 text-center text-muted-foreground">
                         Your cart is empty.
@@ -145,35 +144,43 @@ export default function ShopCartPage() {
                                             </Link>
                                             <div className="min-w-0 flex-1 flex flex-col gap-3">
                                                 <div>
-                                                    <Link
-                                                        href={p ? productPath(p) : "/shop"}
-                                                        className="font-semibold leading-snug hover:text-primary line-clamp-2"
-                                                    >
-                                                        {p?.displayName ?? `Product #${l.productId}`}
-                                                    </Link>
+                                                    {p ? (
+                                                        <Link href={productPath(p)} className="font-semibold leading-snug hover:text-primary line-clamp-2">
+                                                            {p.displayName}
+                                                        </Link>
+                                                    ) : p === null ? (
+                                                        <p className="text-muted-foreground">This item is no longer sold. Please remove it.</p>
+                                                    ) : (
+                                                        <span role="status" aria-label="Loading" className={cn("block h-5 w-2/3 rounded bg-muted", !failed && "animate-pulse")} />
+                                                    )}
                                                 </div>
                                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                                     <p className="text-lg font-semibold tabular-nums">
-                                                        {p ? formatRupeesFromPaise(p.pricePaise) : ""}
-                                                        <span className="text-sm font-normal text-muted-foreground">
-                                                            {" "}
-                                                            each
-                                                        </span>
+                                                        {p && (
+                                                            <>
+                                                                {formatRupeesFromPaise(p.pricePaise)}
+                                                                <span className="text-sm font-normal text-muted-foreground"> each</span>
+                                                            </>
+                                                        )}
                                                     </p>
                                                     <div className="flex items-center gap-2">
-                                                        <label className="sr-only" htmlFor={`qty-${l.productId}`}>
-                                                            Quantity
-                                                        </label>
-                                                        <Input
-                                                            id={`qty-${l.productId}`}
-                                                            type="text"
-                                                            inputMode="numeric"
-                                                            className="h-9 w-16 text-center tabular-nums"
-                                                            value={l.quantity}
-                                                            onChange={(e) =>
-                                                                setQty(l.productId, parseInt(e.target.value, 10) || 1)
-                                                            }
-                                                        />
+                                                        {p !== null && (
+                                                            <>
+                                                                <label className="sr-only" htmlFor={`qty-${l.productId}`}>
+                                                                    Quantity
+                                                                </label>
+                                                                <Input
+                                                                    id={`qty-${l.productId}`}
+                                                                    type="text"
+                                                                    inputMode="numeric"
+                                                                    className="h-9 w-16 text-center tabular-nums"
+                                                                    value={l.quantity}
+                                                                    onChange={(e) =>
+                                                                        setQty(l.productId, parseInt(e.target.value, 10) || 1)
+                                                                    }
+                                                                />
+                                                            </>
+                                                        )}
                                                         <Button
                                                             type="button"
                                                             variant="ghost"
@@ -204,7 +211,7 @@ export default function ShopCartPage() {
                         <CardContent className="space-y-3 text-sm">
                             <div className="flex justify-between gap-4">
                                 <span className="text-muted-foreground">Subtotal</span>
-                                <span className="tabular-nums font-medium">{formatRupeesFromPaise(subtotal)}</span>
+                                <span className="tabular-nums font-medium"><CartPrice paise={subtotal} ready={priced} /></span>
                             </div>
                             {tierDiscountPaise > 0 && (
                                 <div className="flex justify-between gap-4 text-emerald-600 dark:text-emerald-400">
@@ -248,11 +255,12 @@ export default function ShopCartPage() {
                             <div className="h-px bg-border" role="separator" />
                             <div className="flex justify-between gap-4 text-base">
                                 <span className="font-semibold">Total</span>
-                                <span className="tabular-nums font-bold">{formatRupeesFromPaise(netTotal)}</span>
+                                <span className="tabular-nums font-bold"><CartPrice paise={netTotal} ready={priced} /></span>
                             </div>
                             <p className="text-[11px] text-muted-foreground">Plus shipping, added at checkout.</p>
                         </CardContent>
                         <CardFooter className="flex flex-col gap-3">
+                            {failed && <CartPriceFailed onRetry={retry} />}
                             <Button size="lg" className="w-full rounded-full shadow-md" asChild>
                                 <Link href="/shop/checkout">Proceed to checkout</Link>
                             </Button>

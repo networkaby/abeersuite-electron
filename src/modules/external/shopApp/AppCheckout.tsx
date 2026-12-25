@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -8,6 +8,7 @@ import { Check, CreditCard, HandCoins, Loader2, Truck } from "lucide-react";
 import MobileHeader from "@/modules/mobile/components/MobileHeader";
 import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
 import PortalProfileSwitch from "@/modules/external/portal/PortalProfileSwitch";
+import CartPrice, { CartPriceFailed } from "@/modules/external/shop/CartPrice";
 import CheckoutCoupons from "@/modules/external/shop/CheckoutCoupons";
 import CheckoutAddressPicker from "@/modules/external/shop/CheckoutAddressPicker";
 import AddressForm from "@/shared/components/address/AddressForm";
@@ -206,7 +207,7 @@ export default function AppCheckout() {
                         <CouponAndPoints c={c} />
                         <section className="space-y-2 rounded-xl border bg-background p-3 text-sm">
                             <h2 className="text-base font-semibold">Price details</h2>
-                            <Row k="Items" v={formatRupeesFromPaise(c.total)} />
+                            <Row k="Items" v={<CartPrice paise={c.total} ready={c.priced} />} />
                             {c.tierDiscount > 0 && <Row k={`Level discount${c.tierPreview?.tierLabel ? ` (${c.tierPreview.tierLabel})` : ""}`} v={`−${formatRupeesFromPaise(c.tierDiscount)}`} good />}
                             {c.couponDiscount > 0 && <Row k={`Coupon (${c.tierPreview?.coupon?.code})`} v={`−${formatRupeesFromPaise(c.couponDiscount)}`} good />}
                             {c.onTopDiscount > 0 && <Row k={`On top (${c.tierPreview?.onTop?.name})`} v={`−${formatRupeesFromPaise(c.onTopDiscount)}`} good />}
@@ -217,9 +218,10 @@ export default function AppCheckout() {
                             <Row k={`Delivery${c.selected ? ` · ${c.selected.label}` : ""}`} v={c.shipping === 0 ? "FREE" : formatRupeesFromPaise(c.shipping)} />
                             <div className="flex justify-between border-t pt-2 text-base font-semibold">
                                 <span>Total</span>
-                                <span className="tabular-nums">{formatRupeesFromPaise(c.grand)}</span>
+                                <span className="tabular-nums"><CartPrice paise={c.grand} ready={c.priced} /></span>
                             </div>
                         </section>
+                        {c.pricesFailed && <CartPriceFailed onRetry={c.retryPrices} />}
                         {c.error && <p className="text-sm text-destructive">{c.error}</p>}
                     </>
                 )}
@@ -230,7 +232,7 @@ export default function AppCheckout() {
             <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background pb-[env(safe-area-inset-bottom)]">
                 <div className="mx-auto flex max-w-xl items-center gap-3 px-4 py-2">
                     <div className="min-w-0">
-                        <p className="text-lg font-bold leading-tight tabular-nums">{formatRupeesFromPaise(step === 0 ? c.total : c.grand)}</p>
+                        <p className="text-lg font-bold leading-tight tabular-nums"><CartPrice paise={step === 0 ? c.total : c.grand} ready={c.priced} /></p>
                         {step === 0 && <p className="text-xs text-muted-foreground">+ delivery</p>}
                     </div>
                     <button
@@ -247,7 +249,7 @@ export default function AppCheckout() {
     );
 }
 
-function Row({ k, v, good }: { k: string; v: string; good?: boolean }) {
+function Row({ k, v, good }: { k: string; v: ReactNode; good?: boolean }) {
     return (
         <div className={`flex justify-between gap-3 ${good ? "text-emerald-700" : ""}`}>
             <span className="min-w-0">{k}</span>

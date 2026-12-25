@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Heart, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import MobileHeader from "@/modules/mobile/components/MobileHeader";
 import ChatHeaderButton from "@/modules/external/portal/chat/ChatHeaderButton";
+import CartPrice, { CartPriceFailed } from "@/modules/external/shop/CartPrice";
 import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
 import { APP, appProductPath } from "@/modules/external/shopApp/appPaths";
 import { noSubscribe } from "@/modules/mobile/components/installPlace";
@@ -34,7 +35,7 @@ export default function AppCart() {
     // The cart is on the phone — until the page runs there, draw nothing rather than "empty".
     const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
 
-    const { byId, failed, retry } = useShopProducts(useMemo(() => lines.map((l) => l.productId), [lines]));
+    const { byId, ready: priced, failed, retry } = useShopProducts(useMemo(() => lines.map((l) => l.productId), [lines]));
     // undefined = still on its way, null = no longer sold.
     const rows = lines.map((l) => ({ line: l, product: byId.get(l.productId) }));
     const live = rows.filter((r) => r.product?.orderable);
@@ -68,12 +69,9 @@ export default function AppCart() {
         <>
             <MobileHeader title={`Cart (${lines.reduce((n, l) => n + l.quantity, 0)})`} menu={false} actions={chatButton} />
             {failed && (
-                <p className="bg-background px-4 py-3 text-sm text-muted-foreground">
-                    Could not load the prices.{" "}
-                    <button type="button" onClick={retry} className="font-medium text-primary">
-                        Try again
-                    </button>
-                </p>
+                <div className="bg-background px-4 py-3">
+                    <CartPriceFailed onRetry={retry} />
+                </div>
             )}
             <ul className="space-y-2 py-2">
                 {rows.map(({ line, product: p }) => (
@@ -151,7 +149,7 @@ export default function AppCart() {
                 <h2 className="text-base font-semibold">Price details</h2>
                 <div className="flex justify-between">
                     <span>Price ({items} {items === 1 ? "item" : "items"})</span>
-                    <span className="tabular-nums">{formatRupeesFromPaise(mrpPaise)}</span>
+                    <span className="tabular-nums"><CartPrice paise={mrpPaise} ready={priced} /></span>
                 </div>
                 {savedPaise > 0 && (
                     <div className="flex justify-between text-emerald-700">
@@ -165,7 +163,7 @@ export default function AppCart() {
                 </div>
                 <div className="flex justify-between border-t pt-2.5 text-base font-semibold">
                     <span>Total</span>
-                    <span className="tabular-nums">{formatRupeesFromPaise(pricePaise)}</span>
+                    <span className="tabular-nums"><CartPrice paise={pricePaise} ready={priced} /></span>
                 </div>
                 {savedPaise > 0 && <p className="text-sm font-medium text-emerald-700">You save {formatRupeesFromPaise(savedPaise)} on this order</p>}
             </section>
@@ -175,7 +173,7 @@ export default function AppCart() {
             <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t bg-background">
                 <div className="mx-auto flex max-w-xl items-center gap-3 px-4 py-2">
                     <div className="min-w-0">
-                        <p className="text-lg font-bold leading-tight tabular-nums">{formatRupeesFromPaise(pricePaise)}</p>
+                        <p className="text-lg font-bold leading-tight tabular-nums"><CartPrice paise={pricePaise} ready={priced} /></p>
                         {savedPaise > 0 && <p className="text-xs text-emerald-700">Saving {formatRupeesFromPaise(savedPaise)}</p>}
                     </div>
                     <button

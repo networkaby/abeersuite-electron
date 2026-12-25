@@ -29,6 +29,9 @@ export default function Shop3DView({ data, shopHref, cartHref, start }: { data: 
     const router = useRouter();
     const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
+    // Fetched while they walk around, so Cart opens at once: the 3D view has no "opening" sign.
+    useEffect(() => router.prefetch(cartHref), [router, cartHref]);
+
     useEffect(() => {
         let gone = false;
         const visit = visitKey();

@@ -69,4 +69,4 @@ to the same spot and "See it in the Walk-in Shop" were tried in Chrome on a comp
 **Traps:** `dist/<version>` may hold the heavy dev-server build (3.8 MB, the real one is about 0.5 MB):
 run `node scripts/publish.mjs --check`, which rebuilds it, before uploading by hand. After sending forms
 the first visit still gets the old saved list (5 minutes), so load `/3d` twice before calling it broken.
-Open: `/shop/cart` downloads the whole product list and shows "Product #id" at Rs 0 until it arrives.
+The cart showing "Product #id" at Rs 0 was fixed the same evening (deploys with `d_shop`).
