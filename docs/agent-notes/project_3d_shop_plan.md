@@ -70,4 +70,6 @@ to the same spot and "See it in the Walk-in Shop" were tried in Chrome on a comp
 run `node scripts/publish.mjs --check`, which rebuilds it, before uploading by hand. After sending forms
 the first visit still gets the old saved list (5 minutes), so load `/3d` twice before calling it broken.
 The cart showing "Product #id" at Rs 0 was fixed the same evening (deploys with `d_shop`).
+- **3D actions and buying are kept apart** (owner, 2026-12-25; 3D 0.2.0): Open the box, More details and the photo strip float over the product; the white panel holds only price, Login / My account and Add to cart ("in this point fun is secondary"). No "Put back": a tap outside does it. "Full details" was replaced by Login / My account; the product page is a link at the end of More details.
+- **Two sessions wrote in the 3D repo at once** on 2026-12-25 and one commit took both. Look at `git status` there before `git add`.
 - **Every published product in stock stands in 3D** (owner, 2026-12-25; 3D 0.2.0). Sold-out ones do not. The room grows by itself (`makePlan` in the 3D repo): two aisles, middle shelves; 233 products = 24 units. Set `SHOP_3D_URL` to 0.2.0 before or with the web deploy. On localhost `NEXT_PUBLIC_DB_PRIMARY` must name the live primary to see the newest 3D details; `/3d` is a 404 when no product has a 3D form.

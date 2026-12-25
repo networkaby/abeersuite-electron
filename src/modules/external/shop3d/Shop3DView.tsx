@@ -1,14 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Shop3DData } from "@/modules/external/shop3d/loadShop3D";
-import type { Shop3DHandle, Shop3DModule } from "@/modules/external/shop3d/engine";
+import type { About3D, Shop3DHandle, Shop3DModule } from "@/modules/external/shop3d/engine";
 import { cameFromShop, savedPlace, savePlace, visitKey } from "@/modules/external/shop3d/visit";
+import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
+import { SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, shop3DAt } from "@/shared/lib/constants/shop3d";
 import { useShopCartStore, type CartLine } from "@/store/external/shopCartStore";
 
 const byProduct = (lines: CartLine[]) => Object.fromEntries(lines.map((l) => [l.productId, l.quantity]));
+
+async function about(id: number): Promise<About3D> {
+    const res = await fetch(`/api/shop/products?about=${id}`);
+    if (!res.ok) throw new Error(`details of ${id}: ${res.status}`);
+    return res.json();
+}
+
+const sized = (urls: string[] = []) => urls.map((url) => ({
+    small: cloudinaryThumb(url, SHOP_3D_TINY_PHOTO_PX), medium: cloudinaryThumb(url, SHOP_3D_SHELF_PHOTO_PX), large: cloudinaryThumb(url, SHOP_3D_READ_PHOTO_PX),
+}));
 
 /** Dev only: a phone on the shop Wi-Fi opens this PC by its address, where "localhost" would be the phone itself. */
 function reachable(assets: string): string {
@@ -23,14 +36,23 @@ function reachable(assets: string): string {
  * time, so nothing of it is in the normal shop's download. The cart is the shop's.
  * Leaving returns to the page they came from; coming Back finds them at the same spot (visit.ts).
  */
-export default function Shop3DView({ data, shopHref, cartHref, start }: { data: Shop3DData; shopHref: string; cartHref: string; /** `?product=` as typed. */ start?: string | string[] }) {
+export default function Shop3DView({ data, shopHref, cartHref, loginHref, accountHref, start }: { data: Shop3DData; shopHref: string; cartHref: string; loginHref: string; accountHref: string; /** `?product=` as typed. */ start?: string | string[] }) {
     const host = useRef<HTMLDivElement>(null);
     const handle = useRef<Shop3DHandle | null>(null);
     const router = useRouter();
+    const { data: session } = useSession();
+    // Staff signed in at the counter are no customer: they get "Login" too.
+    const signedIn = (session?.user as { kind?: string } | undefined)?.kind === "customer";
+    const signedInNow = useRef(signedIn);
     const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
     // Fetched while they walk around, so Cart opens at once: the 3D view has no "opening" sign.
     useEffect(() => router.prefetch(cartHref), [router, cartHref]);
+
+    useEffect(() => {
+        signedInNow.current = signedIn;
+        handle.current?.setSignedIn(signedIn);
+    }, [signedIn]);
 
     useEffect(() => {
         let gone = false;
@@ -44,10 +66,14 @@ export default function Shop3DView({ data, shopHref, cartHref, start }: { data: 
             handle.current = mount(host.current, {
                 assets,
                 sections: data.sections,
-                products: data.products,
+                products: data.products.map((p) => ({ ...p, photos: sized(data.photos[p.id]) })),
                 cart: byProduct(useShopCartStore.getState().lines),
                 onAdd: (id) => useShopCartStore.getState().add(id, 1),
                 onDetails: (id) => router.push(data.links[id] ?? shopHref),
+                about,
+                signedIn: signedInNow.current,
+                // After signing in they are back in the 3D shop, with this product in hand.
+                onAccount: (id) => router.push(signedInNow.current ? accountHref : `${loginHref}?callbackUrl=${encodeURIComponent(shop3DAt(window.location.pathname, id))}`),
                 onCart: () => router.push(cartHref),
                 onExit: () => (cameFromShop() ? router.back() : router.push(shopHref)),
                 resume: savedPlace(visit),
@@ -67,7 +93,7 @@ export default function Shop3DView({ data, shopHref, cartHref, start }: { data: 
             handle.current?.destroy();
             handle.current = null;
         };
-    }, [data, router, shopHref, cartHref, start]);
+    }, [data, router, shopHref, cartHref, loginHref, accountHref, start]);
 
     return (
         <div className="fixed inset-0 z-[60] bg-[#0c1020] text-white">

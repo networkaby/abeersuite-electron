@@ -42,3 +42,5 @@ export const SHOP_3D_TINY_PHOTO_PX = 240;
 export const SHOP_3D_LIST_PHOTO_PX = 400;
 export const SHOP_3D_SHELF_PHOTO_PX = 700;
 export const SHOP_3D_HAND_PHOTO_PX = 1200;
+/** One of the other photos opened large, where small print is read. */
+export const SHOP_3D_READ_PHOTO_PX = 2000;

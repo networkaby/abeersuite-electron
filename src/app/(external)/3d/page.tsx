@@ -17,7 +17,7 @@ export default async function Shop3DPage({ searchParams }: { searchParams: Promi
         <>
             {/* The shop's header normally carries this; this page has no header. */}
             <CartServerSync />
-            <Shop3DView data={data} start={(await searchParams).product} shopHref="/shop" cartHref="/shop/cart" />
+            <Shop3DView data={data} start={(await searchParams).product} shopHref="/shop" cartHref="/shop/cart" loginHref="/login" accountHref="/portal" />
         </>
     );
 }

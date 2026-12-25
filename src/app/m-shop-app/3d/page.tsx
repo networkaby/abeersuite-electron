@@ -10,5 +10,5 @@ export const dynamic = "force-dynamic";
 export default async function CustomerApp3DPage({ searchParams }: { searchParams: Promise<{ product?: string | string[] }> }) {
     const data = await loadShop3D("app");
     if (!data) notFound();
-    return <Shop3DView data={data} start={(await searchParams).product} shopHref={APP} cartHref={`${APP}/cart`} />;
+    return <Shop3DView data={data} start={(await searchParams).product} shopHref={APP} cartHref={`${APP}/cart`} loginHref={`${APP}/login`} accountHref={`${APP}/account`} />;
 }

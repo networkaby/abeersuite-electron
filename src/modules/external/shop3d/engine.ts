@@ -25,6 +25,8 @@ export type Product3D = {
     pack: Pack3D;
     /** The product out of its box; null = we only have photos of the box. */
     item: { small: string; large: string; tiny?: string } | null;
+    /** Other photos of it, which the 3D does not show. */
+    photos?: { small: string; medium: string; large: string }[];
     /** What comes in the box, as our specs say it; null = not written, so not shown. */
     inBox: string | null;
     /** Pieces to stand in the shop: what we really have, never more. */
@@ -33,13 +35,16 @@ export type Product3D = {
     tags: string[];
 };
 
+/** What "More details" tells: our description (plain text) and specs. */
+export type About3D = { text: string; specs: [string, string][] };
+
 export type Section3D = { title: string; productIds: number[] };
 
 /** Where the customer stands, which way they look, and what is in their hand. */
 export type Place3D = { x: number; z: number; yaw: number; pitch: number; held: number | null; opened: boolean };
 
 /** `place`: null while the customer is still outside the door. */
-export type Shop3DHandle = { setCart: (cart: Record<number, number>) => void; place: () => Place3D | null; destroy: () => void };
+export type Shop3DHandle = { setCart: (cart: Record<number, number>) => void; setSignedIn: (signedIn: boolean) => void; place: () => Place3D | null; destroy: () => void };
 
 export type Shop3DModule = {
     mount: (
@@ -51,6 +56,11 @@ export type Shop3DModule = {
             cart: Record<number, number>;
             onAdd: (productId: number) => void;
             onDetails: (productId: number) => void;
+            /** "Login" / "My account", with the product in their hand. */
+            onAccount: (productId: number) => void;
+            signedIn: boolean;
+            /** Asked when they open "More details". */
+            about: (productId: number) => Promise<About3D>;
             onCart: () => void;
             onExit: () => void;
             /** What `place()` gave when they left. */

@@ -17,6 +17,8 @@ export type Shop3DData = {
     products: Product3D[];
     /** Product page address by id — the website's or the app's. */
     links: Record<number, string>;
+    /** Shop photos the 3D itself does not show, by product id: plain addresses, sized in the browser to keep the page small. */
+    photos: Record<number, string[]>;
 };
 
 type SizeMm = Product3D["sizeMm"];
@@ -116,6 +118,10 @@ export async function loadShop3D(surface: "web" | "app"): Promise<Shop3DData | n
                 tags: [p.brand, p.category].filter((t): t is string => !!t),
             };
         }),
+        photos: Object.fromEntries(shown.flatMap((p) => {
+            const { item, pack } = real.get(p.id)!, seen = new Set([item, ...Object.values(pack.faces).map((f) => f.url)]), more = p.galleryUrls.filter((url) => !seen.has(url));
+            return more.length ? [[p.id, more]] : [];
+        })),
         links: Object.fromEntries(shown.map((p) => [p.id, surface === "app" ? appProductPath(p) : productPath(p)])),
     };
 }
