@@ -1,3 +1,5 @@
+import { SHOP_3D_FILES } from "@/shared/lib/constants/shop3d";
+
 /**
  * The contract with the 3D build (`abhayapuri-3d/src/types.ts` — keep the two the
  * same). The 3D side draws and walks; products, prices and the cart stay here.
@@ -85,3 +87,7 @@ export function cleanShop3DUrl(raw: string | undefined | null): string | null {
         return null;
     }
 }
+
+/** The first usable address wins: saved in App Settings, this PC's own build, the one in code. */
+export const pickShop3DUrl = (saved: string | undefined, onThisPc: string | undefined): string =>
+    cleanShop3DUrl(saved) ?? cleanShop3DUrl(onThisPc) ?? SHOP_3D_FILES;

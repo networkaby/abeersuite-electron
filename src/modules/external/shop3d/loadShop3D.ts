@@ -1,15 +1,14 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
-import { appSetting } from "@/shared/lib/settings/appSettings.server";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
 import { SHOP_3D_HAND_PHOTO_PX, SHOP_3D_LIST_PHOTO_PX, SHOP_3D_MAX_PIECES, SHOP_3D_REST, SHOP_3D_SECTIONS, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX } from "@/shared/lib/constants/shop3d";
-import { shop3dOnShow } from "@/modules/external/shop3d/shop3dOnShow";
+import { shop3dFiles, shop3dOnShow } from "@/modules/external/shop3d/shop3dOnShow";
 import { loadStorefrontProductsLive, STOREFRONT_PRODUCTS_TAG } from "@/shared/lib/shop/storefrontProducts";
 import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { appProductPath } from "@/modules/external/shopApp/appPaths";
 import { flatFront, isMainView, mediaView, packFaces } from "@/modules/ecommerce/lib/threeDReady";
-import { cleanShop3DUrl, type Pack3D, type PackSide, type Product3D, type Section3D } from "@/modules/external/shop3d/engine";
+import { type Pack3D, type PackSide, type Product3D, type Section3D } from "@/modules/external/shop3d/engine";
 
 export type Shop3DData = {
     assets: string;
@@ -85,13 +84,10 @@ export async function standsIn3D(product: ShopProductPublic, list: ShopProductPu
 
 /**
  * Everything the 3D shop shows, from the same product list as the app (price live; pieces up to 5 minutes old).
- * Null = switched off (no address saved) or nothing to show; the page is a 404 then.
+ * Null = nothing to show; the page is a 404 then.
  */
 export async function loadShop3D(surface: "web" | "app"): Promise<Shop3DData | null> {
-    const assets = cleanShop3DUrl(await appSetting("SHOP_3D_URL"));
-    if (!assets) return null;
-
-    const list = await loadStorefrontProductsLive();
+    const [assets, list] = await Promise.all([shop3dFiles(), loadStorefrontProductsLive()]);
     const real = await realOnes(list), shown = list.filter((p) => real.has(p.id));
     if (!shown.length) return null;
     const shelfOf = (p: ShopProductPublic) => SHOP_3D_SECTIONS.find((s) => p.collections.includes(s.collection))?.title ?? SHOP_3D_REST;

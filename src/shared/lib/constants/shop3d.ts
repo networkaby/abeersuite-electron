@@ -1,7 +1,13 @@
 /**
- * The walk-in 3D shop (repo `abhayapuri-3d`, its files served from App Settings →
- * SHOP_3D_URL; blank = the /3d pages do not exist). Client-safe.
+ * The walk-in 3D shop (repo `abhayapuri-3d`). Client-safe.
  */
+
+/**
+ * The published 3D version this website was made for. The two are written to fit each
+ * other, so they change in one commit: upload the new version first, then change this.
+ * App Settings → "3D files folder" can point elsewhere in an emergency (`shop3dFiles`).
+ */
+export const SHOP_3D_FILES = "https://3d.networkservice.in/0.2.0";
 
 /** Website page. The customer app's own is `${APP}/3d`. */
 export const SHOP_3D_PATH = "/3d";
