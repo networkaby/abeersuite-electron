@@ -6,8 +6,10 @@
 export type PackSide = "front" | "back" | "left" | "right" | "top" | "bottom";
 /** The product's own box, from the photos the shop already has. */
 export type Pack3D = {
-    /** `small` stands on the shelf, `url` is for the hand. Corners: 0-1 shares of the photo, top-left first, clockwise as the print reads. */
-    faces: Partial<Record<PackSide, { url: string; small: string; corners: [number, number][] }>>;
+    /** A carton. Else a pouch, card or the bare product: one flat picture, never piled up. */
+    box: boolean;
+    /** `small` stands on the shelf, `url` is for the hand. Corners: 0-1 shares of the photo, top-left first, clockwise as the print reads. Null = nobody marked them: cut out of its plain background. */
+    faces: Partial<Record<PackSide, { url: string; small: string; corners: [number, number][] | null }>>;
     /** Longest edge in mm. */
     longMm: number | null;
 };

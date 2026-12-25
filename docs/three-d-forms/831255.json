@@ -8,6 +8,25 @@
    "https://res.cloudinary.com/dolxss5ha/image/upload/v1796921963/shop/products/ydoidur30wwjattd8ycq.webp": "front",
    "https://res.cloudinary.com/dolxss5ha/image/upload/v1796220902/shop/products/qra3cbiqtzgclawuy1ly.jpg": "box_front"
   },
-  "corners": {}
+  "corners": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796220902/shop/products/qra3cbiqtzgclawuy1ly.jpg": [
+    [
+     0.1371,
+     0.2616
+    ],
+    [
+     0.8657,
+     0.2574
+    ],
+    [
+     0.8797,
+     0.7194
+    ],
+    [
+     0.1174,
+     0.7194
+    ]
+   ]
+  }
  }
 }

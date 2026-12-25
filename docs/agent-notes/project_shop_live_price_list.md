@@ -4,7 +4,7 @@ description: Shop and customer app show live price and stock over a saved copy o
 type: project
 ---
 
-Owner, 2026-12-25: cut the shop's database reading, but keep price and stock live, and let visits in the same second share one read. Done the same day for the website, the customer app and the shop APIs. The 3D shop gets it through the old name `loadStorefrontProductsCached`; its sizes and box photos may still be saved for a day.
+Owner, 2026-12-25: cut the shop's database reading, but keep price and stock live, and let visits in the same second share one read. Done the same day for the website, the customer app and the shop APIs. The 3D shop uses it too; its sizes, photos and piece counts are saved for 5 minutes, and sizes and photos may be saved for a day.
 
 Owner, same day: *"We will have 1000 sku in stock most time now and other 1000 out of stock."* Measured with 2,016 products on the local copy: the list works, but the app Home sends 14 MB (1.5 MB zipped; 2.1 MB / 0.25 MB with 252), its product list 10 MB, its cart 5 MB. Fixed the same day for the app (40 at a time, Home 0.45 MB); the website's full catalogue, search, cart, wishlist and compare still send or download everything.
 

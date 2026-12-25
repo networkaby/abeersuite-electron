@@ -45,6 +45,8 @@ Runs only on the owner's computer, from the `abeersuite-electron` folder, with t
    - front, back, left, right: the end near the box's top is up. The print nearly always reads that way too; on a flat box a side may be printed sideways, then follow the box, not the print. Cannot tell which end is up → leave that side out.
    - top: the edge touching the **front** is its lower edge. Bottom: the edge touching the front is its **upper** edge.
 
+   A **card, pouch or loose** product stands there as one flat photo: its `box_front`, or `front` when loose. Mark that photo's corners too when the thing is four-sided and its background is not plain white (a table, a hand, a shadow); without corners the shop cuts it out of the background itself, which only works on a plain light one. Never mark corners on a shape that is not four-sided: it would be cut and stretched.
+
    Stay a hair inside the edge so no table shows; a rounded or crushed corner → where the two edges would meet. Leave out the hang tab.
 5. **`sides`** — only what you know: `"same"` when another photo proves the opposite side is identical, `"plain"` when it is seen to be empty, `"na"` when the side does not exist. Never use them to fill a gap.
 6. **Sizes** (`packMm`, `productMm`, whole mm: length, width, height) only when printed on the pack or read from a ruler. Never from the internet, the courier parcel or a guess. A printed product size must cover everything photo 1 shows: a router's body size without its aerials would make it tiny, so leave it out.
@@ -67,7 +69,7 @@ Write `$WORK/draft-<SKU>.json`:
 8. **`node $T keep <SKU...>`** — only what you looked at. It refuses a draft changed after its check.
 9. **`node scripts/send-3d-forms.mjs local <SKU...>`** — must say "saved" for each. "photos changed since" → those photos were replaced; start again at step 1 for that product.
 
-At the end, for a carton, open the local `/3d` page (names in `SHOP_3D_SECTIONS` only) and pick up one or two of the new boxes. The page's list is kept for 5 minutes, so a new one may take that long to come.
+At the end open the local `/3d` page (names in `SHOP_3D_SECTIONS` only) and pick up one or two of the new products. The page's list is kept for 5 minutes, so a new one may take that long to come.
 
 ## Going to live
 
@@ -81,7 +83,7 @@ Owner says "live" and the release is out: `node scripts/send-3d-forms.mjs live <
 
 ## Report
 
-A short table: SKU + name, pack type, sides found, and **3D box / flat photo / not in the 3D shop yet** (card, pouch and loose do not stand there yet). Then:
+A short table: SKU + name, pack type, sides found, and **3D box / flat photo** (card, pouch and loose are always a flat photo). Then:
 
 - photos left out because the side was not certain (SKU, photo number);
 - what one more photo would bring, most useful first: usually the two box sides, then the top;

@@ -146,7 +146,7 @@ async function check() {
         const C = 420, comp = [], shapes = {};
         for (const [i, p] of photos.filter((q) => form.corners[q.url]).entries()) {
             const { data, info } = await sharp(at(p.file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-            const o = unwarp({ data: new Uint8ClampedArray(data), width: info.width, height: info.height }, form.corners[p.url], 900), side = form.retag[p.url].slice(4);
+            const o = unwarp({ data: new Uint8ClampedArray(data), width: info.width, height: info.height }, form.corners[p.url], 900), side = form.retag[p.url].replace("box_", "");
             shapes[side] = o.aspect;
             const x = (i % 3) * C, y = Math.floor(i / 3) * C;
             comp.push({ input: await sharp(Buffer.from(o.data), { raw: { width: o.width, height: o.height, channels: 4 } }).resize(C - 8, C - 8, { fit: "contain", background: "#0c0" }).png().toBuffer(), left: x, top: y }, label(`${p.n} ${side}`, x, y));
@@ -156,7 +156,7 @@ async function check() {
         if (comp.length) await sharp({ create: { width: C * Math.min(3, comp.length / 2), height: C * Math.ceil(comp.length / 6), channels: 3, background: "#888" } }).composite(comp).jpeg({ quality: 88 }).toFile(at(`flat-${sku}.jpg`));
         fs.writeFileSync(at(`ok-${sku}`), fs.readFileSync(at(`draft-${sku}.json`)));
         const round = ["front", "back", "left", "right"].every((s) => shapes[s] || (form.sides[`box_${s}`] === "same" && shapes[{ front: "back", back: "front", left: "right", right: "left" }[s]]));
-        console.log(`${sku}: ${form.box}, ${form.box !== "carton" ? "no 3D box" : round ? "3D box" : "flat photo (not all 4 sides)"}${comp.length ? ` | look at ${at(`flat-${sku}.jpg`)}` : ""}${odd.length ? `\n  LOOK AGAIN, shapes differ: ${odd.join("; ")}` : ""}`);
+        console.log(`${sku}: ${form.box}, ${form.box !== "carton" ? "flat photo" : round ? "3D box" : "flat photo (not all 4 sides)"}${comp.length ? ` | look at ${at(`flat-${sku}.jpg`)}` : ""}${odd.length ? `\n  LOOK AGAIN, shapes differ: ${odd.join("; ")}` : ""}`);
     }
 }
 

@@ -154,9 +154,6 @@ export async function loadStorefrontProductsLive(): Promise<ShopProductPublic[]>
     return toStorefront(rows, live.context, new Map(groups));
 }
 
-/** The old name, still imported by the 3D shop (loadShop3D.ts) only. */
-export const loadStorefrontProductsCached = loadStorefrontProductsLive;
-
 export type StorefrontCategory = { name: string; count: number; fallbackImageUrl: string | null };
 
 /** Categories that have something to show, biggest first, each with a picture

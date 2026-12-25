@@ -8,6 +8,25 @@
    "https://res.cloudinary.com/dolxss5ha/image/upload/v1796920787/shop/products/vbdxlodrkoeaufqhz0ow.webp": "coil",
    "https://res.cloudinary.com/dolxss5ha/image/upload/v1794489666/shop/products/egf8hwt0m9yi3fyfdkgj.jpg": "box_front"
   },
-  "corners": {}
+  "corners": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1794489666/shop/products/egf8hwt0m9yi3fyfdkgj.jpg": [
+    [
+     0.075,
+     0.21
+    ],
+    [
+     0.875,
+     0.145
+    ],
+    [
+     0.92,
+     0.84
+    ],
+    [
+     0.125,
+     0.9
+    ]
+   ]
+  }
  }
 }

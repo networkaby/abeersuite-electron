@@ -127,6 +127,14 @@ export function packFaces(photos: { view: string | null; url: string; corners: u
     return faces.front ? faces : null;
 }
 
+/** One photo that can stand as a flat picture: the pack's front, else the product itself. Corners are a help here, not a must. */
+export function flatFront(photos: { view: string | null; url: string; corners: unknown }[]): { url: string; corners: Corners | null; packed: boolean } | null {
+    const p = photos.find((q) => q.view === "box_front") ?? photos.find((q) => isMainView(q.view));
+    return p ? { url: p.url, corners: readCorners(p.corners), packed: p.view === "box_front" } : null;
+}
+/** The product out of its pack, seen whole. */
+export const isMainView = (view: string | null) => view === "front" || view === "coil";
+
 export const packTypeOf = (v: unknown): BoxType | null => (typeof v === "string" && Object.hasOwn(BOX_TYPES, v) ? (v as BoxType) : null);
 export const formOf = (v: unknown): ThreeDForm => (v === "cable" ? "cable" : "solid");
 

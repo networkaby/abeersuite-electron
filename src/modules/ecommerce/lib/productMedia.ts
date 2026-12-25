@@ -281,7 +281,8 @@ export async function saveAgentMedia(
             const known = kind !== undefined && (kind === null || isPhotoKind(kind) || isThreeDView(kind));
             const moved = known && now !== kind && !(keepViews && now);
             const view = moved ? kind : now;
-            const corners = b && view?.startsWith("box_") && Object.hasOwn(b.corners, m.id) ? b.corners[m.id] : undefined;
+            // A loose product has no pack: its own front may be cut out by corners.
+            const corners = b && (view === "front" || view?.startsWith("box_")) && Object.hasOwn(b.corners, m.id) ? b.corners[m.id] : undefined;
             if (!moved && !corners) continue;
             await tx.productMedia.update({
                 where: { id: m.id },

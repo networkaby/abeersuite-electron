@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mediaPlace, mediaView, packFaces, readCorners, readSides, threeDFileProblem, threeDReady, type ThreeDInput } from "./threeDReady";
+import { flatFront, mediaPlace, mediaView, packFaces, readCorners, readSides, threeDFileProblem, threeDReady, type ThreeDInput } from "./threeDReady";
 import { PHOTO_KIND_KEYS } from "./photoChecklist";
 
 const blank: ThreeDInput = {
@@ -48,6 +48,13 @@ test("pack faces: needs a front, copies only a side said to be the same", () => 
     const f = packFaces([at("box_front"), at("box_left"), at("front")], { box_right: "same", box_back: "plain" });
     assert.deepEqual(Object.keys(f!).sort(), ["front", "left", "right"]);
     assert.equal(f!.right!.url, "box_left");
+});
+
+test("a flat picture takes the pack's front, then the product, with or without corners", () => {
+    const at = (view: string, corners: unknown = null) => ({ view, url: view, corners });
+    assert.equal(flatFront([at("back"), at("box_back")]), null);
+    assert.deepEqual(flatFront([at("back"), at("coil")]), { url: "coil", corners: null, packed: false });
+    assert.deepEqual(flatFront([at("front"), at("box_front", "bad")]), { url: "box_front", corners: null, packed: true });
 });
 
 test("same as opposite counts only while the opposite has a photo", () => {
