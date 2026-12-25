@@ -34,3 +34,15 @@ Still open: may a 3D copy cover the maker's printed MRP; the owner's scale photo
 Stage 1 built 2026-12-25, trial only on the owner's PC so far (address in `.env.local`). Repo:
 `devloperakramul/abhayapuri-3d`, private, `origin` only. Next: the owner's look, a public place for the files (the R2 bucket we
 have is private), a real phone, then the 3D models, then many customers together.
+
+## 3D form filled by AI, once (owner, 2026-12-25)
+
+- 3D stays optional and never blocks. AI fills the form from the photos we already have; staff change it only if they want. An AI-read size counts without staff confirming it.
+- **Never do the work twice.** Each filled form is a file, `docs/three-d-forms/<SKU>.json`, naming photos by link (media ids differ in every database). `node scripts/send-3d-forms.mjs local|live` sends them; live only after the release that carries `20261225120000` and `20261225180000`, and only on the owner's word. Local was restored from live on 2026-12-24, 10:30 pm.
+- `product_media.corners` = the four corners of a pack side in its photo, so the 3D shop can straighten it. Hang tab / open lid is the back: tab on the viewer's left = that is the **left** side, on the right = the **right** side.
+- Saving media rows moves `InvProduct.updatedAt` (trigger `sync_touch_parent`, so counters get them), so prep's `changedSinceRun` turns true after a 3D fill.
+- **No false product in the 3D shop** (owner, 2026-12-25): only products whose box front is ready stand there, in their own boxes, and only as many pieces as `InvProduct.stock` (at most 24; out of stock = not there). The other shelves stay empty; no filler cartons. The offers table takes its piece from that same count. Big boxes low, best savings near the eyes, one brand together, cheaper to dearer.
+- **No forced 3D: not enough photos = flat 2D** (owner, 2026-12-25). A box is 3D only with photos of all four sides round it (front, back, left, right: `isBox` in the 3D repo's `pack.ts`); else a flat picture that turns over only if the back is there. It never turns towards a side without a photo. The product itself has one usable photo today, so it is always a flat cut-out.
+- **Open piece and unboxing** (owner, 2026-12-25): with two pieces or more left on the shelf and a clean cut-out, one stands open beside its boxes, counted in the stock. Customers can open a box, or ask to see the box of an open piece; "In the box" comes from our specs and is hidden when not written.
+- **Skill `product-3d`** (2026-12-25) fills the 3D form of products already in the shop, from their own photos: contact sheet, side per photo, corners, straightened check by eye, kept in `docs/three-d-forms/`, sent by `scripts/send-3d-forms.mjs`. All in-stock Gaming and CCTV products were done on the local copy. Corners follow how the box stands, not how the print reads. A side whose place cannot be proven is left out.
+- Private 3D-only photos (R2) are not shown in the 3D shop yet: only shop photos are.
