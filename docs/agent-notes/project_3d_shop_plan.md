@@ -67,7 +67,9 @@ all 34 forms were sent to live. `/3d` opened with 33 products; pick up, open the
 to the same spot and "See it in the Walk-in Shop" were tried in Chrome on a computer, not on a phone.
 
 **Traps:** `dist/<version>` may hold the heavy dev-server build (3.8 MB, the real one is about 0.5 MB):
-run `node scripts/publish.mjs --check`, which rebuilds it, before uploading by hand. After sending forms
+run `node scripts/publish.mjs --check`, which rebuilds it, before uploading by hand. A hand upload through Chrome stores `shop3d.js` as `application/octet-stream`, which a browser
+refuses to run: give the file its type before the page takes it (`text/javascript`, fonts `font/woff2`), then
+read back type, CORS and bytes. 0.2.0 went up on 2026-12-25 this way (replaced once, before any page used it). After sending forms
 the first visit still gets the old saved list (5 minutes), so load `/3d` twice before calling it broken.
 The cart showing "Product #id" at Rs 0 was fixed the same evening (deploys with `d_shop`).
 - **3D actions and buying are kept apart** (owner, 2026-12-25; 3D 0.2.0): Open the box, More details and the photo strip float over the product; the white panel holds only price, Login / My account and Add to cart ("in this point fun is secondary"). No "Put back": a tap outside does it. "Full details" was replaced by Login / My account; the product page is a link at the end of More details.
