@@ -3476,6 +3476,7 @@ CREATE TABLE IF NOT EXISTS "product_media" (
     "url" TEXT NOT NULL,
     "subject" "ProductMediaSubject",
     "side" TEXT,
+    "corners" JSONB,
     "sortOrder" INTEGER NOT NULL DEFAULT 0,
     "width" INTEGER,
     "height" INTEGER,
@@ -3492,6 +3493,8 @@ ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "subject" "ProductMediaSubj
 ALTER TABLE "product_media" ALTER COLUMN "subject" DROP NOT NULL;
 ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "side" TEXT;
 ALTER TABLE "product_media" ALTER COLUMN "side" DROP NOT NULL;
+ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "corners" JSONB;
+ALTER TABLE "product_media" ALTER COLUMN "corners" DROP NOT NULL;
 ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "product_media" ADD COLUMN IF NOT EXISTS "width" INTEGER;
 ALTER TABLE "product_media" ALTER COLUMN "width" DROP NOT NULL;

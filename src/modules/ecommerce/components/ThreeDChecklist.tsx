@@ -271,7 +271,7 @@ function Sizes({ info, busy, onSave }: { info: ThreeDInfo; busy: boolean; onSave
                     <Check className="size-3.5" aria-hidden /> Sizes are correct
                 </button>
                 <span className="text-xs text-muted-foreground">
-                    {info.sizeConfirmedBy ? `Confirmed by ${info.sizeConfirmedBy}` : full ? "Read from a photo. Please measure and confirm." : "1 cm = 10 mm"}
+                    {info.sizeConfirmedBy ? `Confirmed by ${info.sizeConfirmedBy}` : full ? "Filled by AI. Change it if you measure differently." : "1 cm = 10 mm"}
                 </span>
             </div>
         </div>

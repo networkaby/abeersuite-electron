@@ -87,7 +87,6 @@ export type ThreeDInput = ThreeDSizes & {
     packType: BoxType | null;
     form: ThreeDForm;
     sides: Partial<Record<ThreeDView, SideReason>>;
-    sizeConfirmed: boolean;
     checked: boolean;
     modelVersion: number | null;
     /** Views some media row shows, with its type. */
@@ -95,6 +94,38 @@ export type ThreeDInput = ThreeDSizes & {
 };
 export type ThreeDRow = { view: ThreeDView; state: "have" | SideReason | "missing" };
 export type ThreeDResult = { status: ProductThreeDStatus; rows: ThreeDRow[]; missing: string[] };
+
+/** A pack side's corners in its photo: 0-1 shares, top-left first, clockwise as the print reads. */
+export type Corners = [[number, number], [number, number], [number, number], [number, number]];
+/** Saved corners → a proper four-sided shape that turns clockwise (not crossed, not mirrored), or null. */
+export function readCorners(raw: unknown): Corners | null {
+    if (!Array.isArray(raw) || raw.length !== 4) return null;
+    const ok = raw.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && n >= 0 && n <= 1));
+    if (!ok) return null;
+    const c = raw as Corners;
+    const convex = c.every(([ax, ay], i) => {
+        const [bx, by] = c[(i + 1) % 4], [dx, dy] = c[(i + 2) % 4];
+        return (bx - ax) * (dy - by) - (by - ay) * (dx - bx) > 0.0005;
+    });
+    return convex ? c : null;
+}
+export const PACK_SIDES = ["front", "back", "left", "right", "top", "bottom"] as const;
+export type PackSide = (typeof PACK_SIDES)[number];
+export type PackFace = { url: string; corners: Corners };
+/** The pack sides 3D can draw now: each photo with corners, and "same as opposite" answered by the opposite one. Null without a front. */
+export function packFaces(photos: { view: string | null; url: string; corners: unknown }[], rawSides: unknown): Partial<Record<PackSide, PackFace>> | null {
+    const faces: Partial<Record<PackSide, PackFace>> = {};
+    for (const p of photos) {
+        const side = PACK_SIDES.find((s) => p.view === `box_${s}`), corners = readCorners(p.corners);
+        if (side && corners && !faces[side]) faces[side] = { url: p.url, corners };
+    }
+    const own = { ...faces }, sides = readSides(rawSides);
+    for (const s of PACK_SIDES) {
+        const view = `box_${s}` as const, opposite = threeDView(view).opposite?.slice(4) as PackSide | undefined;
+        if (!own[s] && opposite && own[opposite] && sides[view] === "same") faces[s] = own[opposite];
+    }
+    return faces.front ? faces : null;
+}
 
 export const packTypeOf = (v: unknown): BoxType | null => (typeof v === "string" && Object.hasOwn(BOX_TYPES, v) ? (v as BoxType) : null);
 export const formOf = (v: unknown): ThreeDForm => (v === "cable" ? "cable" : "solid");
@@ -126,7 +157,6 @@ export function threeDReady(x: ThreeDInput): ThreeDResult {
     const productSized = x.form === "cable" ? !!x.productLengthMm : !!x.productLengthMm && !!x.productWidthMm && !!x.productHeightMm;
     if (!packSized) missing.push("Pack size");
     if (!productSized) missing.push(x.form === "cable" ? "Cable length" : "Product size");
-    if (packSized && productSized && !x.sizeConfirmed) missing.push("Size confirmed by staff");
 
     const status: ProductThreeDStatus = missing.length ? "MEDIA_NEEDED" : !x.checked ? "TO_CHECK" : x.modelVersion ? "READY" : "MEDIA_COMPLETE";
     return { status, rows, missing };
@@ -140,7 +170,7 @@ export const THREE_D_STATUS_LABEL: Record<ProductThreeDStatus, string> = {
 };
 
 /** One media row as the screens get it. `src` can be opened: the public link, or a short-lived private one. */
-export type ThreeDMedia = { id: string; view: string | null; type: ProductMediaType; inShop: boolean; src: string };
+export type ThreeDMedia = { id: string; view: string | null; type: ProductMediaType; inShop: boolean; src: string; corners: Corners | null };
 /** GET / PATCH answer of the 3D routes (office, phone) and `threeD` for the agents. `started` false = no row yet. */
 export type ThreeDInfo = ThreeDResult & ThreeDSizes & {
     started: boolean;

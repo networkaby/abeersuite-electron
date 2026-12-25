@@ -41,8 +41,10 @@ export const backlogQuery = z.object({
     q: z.string().trim().min(2).max(100).optional(),
     /** Which shop stage. Default: unpublished, or all when sku / q is sent. */
     stage: z.enum(["unpublished", "waiting", "touchup", "draft", "attention", "ready", "published", "all"]).optional(),
-    /** copy = no description yet; all = every product. Default: copy, or all when sku / q / stage is sent. */
-    need: z.enum(["copy", "all"]).optional(),
+    /** copy = no description yet; 3d = has photos but nobody filled its 3D form; all = every product. Default: copy, or all when sku / q / stage is sent. */
+    need: z.enum(["copy", "3d", "all"]).optional(),
+    /** Only one collection, by its exact name ("Gaming"). */
+    collection: z.string().trim().min(1).max(100).optional(),
     /** At least this many photos usable by AI ("Skip for AI" ones not counted). */
     minPhotos: z.coerce.number().int().min(0).max(30).optional(),
     /** Only products with stock on hand (stock above 0). */
@@ -81,6 +83,8 @@ export async function productBacklog(q: z.infer<typeof backlogQuery>) {
         }),
         ...(stage !== "all" && { shopStatus: stage.toUpperCase() as ShopStatus }),
         ...(need === "copy" && { OR: [{ shopDescription: null }, { shopDescription: "" }] }),
+        ...(need === "3d" && { threeD: null, media: { some: {} } }),
+        ...(q.collection && { collections: { some: { category: { name: { equals: q.collection, mode: "insensitive" as const } } } } }),
         ...(q.inStock && { stock: { gt: 0 } }),
         ...(q.brand && { brand: { name: { contains: q.brand, mode: "insensitive" } } }),
         ...(q.group && { group: { name: { contains: q.group, mode: "insensitive" } } }),

@@ -615,6 +615,9 @@ model ProductMedia {
   subject   ProductMediaSubject?
   /// front, back, left, right, top, bottom, ports, size, turn, plug_a …
   side      String?
+  /// Pack side only: its 4 corners in the photo, [[x, y] × 4] as 0-1 shares, top-left
+  /// first and clockwise as the PRINT reads. The 3D shop straightens the side with them.
+  corners   Json?
   sortOrder Int                 @default(0)
   width     Int?
   height    Int?

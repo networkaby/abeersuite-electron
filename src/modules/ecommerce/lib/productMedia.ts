@@ -8,7 +8,7 @@ import { deleteR2, isR2Configured, messagesBucket, presignR2 } from "@/shared/li
 import { BOX_TYPE_KEYS, isPhotoKind, type BoxType } from "@/modules/ecommerce/lib/photoChecklist";
 import {
     SIDE_REASONS, THREE_D_FILE_TYPES, THREE_D_FORMS, THREE_D_MAX_BYTES, THREE_D_MAX_FILES, THREE_D_VIEW_KEYS,
-    formOf, isThreeDView, mediaPlace, mediaView, packTypeOf, readSides, threeDFileProblem, threeDReady, threeDView,
+    formOf, isThreeDView, readCorners, mediaPlace, mediaView, packTypeOf, readSides, threeDFileProblem, threeDReady, threeDView,
     type SideReason, type ThreeDForm, type ThreeDInfo, type ThreeDInput, type ThreeDView,
 } from "@/modules/ecommerce/lib/threeDReady";
 
@@ -54,7 +54,7 @@ export async function syncShopMedia(tx: Tx, productId: number, gallery: string[]
     for (const [sortOrder, url] of urls.entries()) {
         const row = match.get(url);
         if (!row) added.push({ productId, url, sortOrder });
-        else if (row.url !== url || row.sortOrder !== sortOrder) await tx.productMedia.update({ where: { id: row.id }, data: { url, sortOrder } });
+        else if (row.url !== url || row.sortOrder !== sortOrder) await tx.productMedia.update({ where: { id: row.id }, data: { url, sortOrder, ...(row.url !== url && { corners: Prisma.DbNull }) } }); // an adjusted photo has its sides elsewhere
     }
     if (added.length) await tx.productMedia.createMany({ data: added });
     if (free.size) await refreshThreeD(tx, productId);
@@ -69,7 +69,7 @@ function inputOf(t: ThreeDRecord | null, media: ProductMedia[]): ThreeDInput {
         packType: packTypeOf(t?.packType), form: formOf(t?.form), sides: readSides(t?.sidesJson),
         packLengthMm: t?.packLengthMm ?? null, packWidthMm: t?.packWidthMm ?? null, packHeightMm: t?.packHeightMm ?? null,
         productLengthMm: t?.productLengthMm ?? null, productWidthMm: t?.productWidthMm ?? null, productHeightMm: t?.productHeightMm ?? null,
-        sizeConfirmed: !!t?.sizeConfirmedAt, checked: !!t?.checkedAt, modelVersion: t?.modelVersion ?? null,
+        checked: !!t?.checkedAt, modelVersion: t?.modelVersion ?? null,
         have: media.flatMap((m) => { const view = mediaView(m); return view ? [{ view, type: m.type }] : []; }),
     };
 }
@@ -91,7 +91,7 @@ async function refreshThreeD(tx: Tx, productId: number): Promise<void> {
 export async function loadThreeD(productId: number): Promise<ThreeDInfo | null> {
     const p = await prismaWhereSaved().invProduct.findUnique({ where: { id: productId }, select: { threeD: true, media: { orderBy: mediaOrder } } });
     if (!p) return null;
-    const { have: _have, sides: _sides, sizeConfirmed: _confirmed, checked: _checked, modelVersion: _model, ...shown } = inputOf(p.threeD, p.media);
+    const { have: _have, sides: _sides, checked: _checked, modelVersion: _model, ...shown } = inputOf(p.threeD, p.media);
     const r2 = isR2Configured();
     return {
         ...threeDReady(inputOf(p.threeD, p.media)), ...shown,
@@ -99,7 +99,7 @@ export async function loadThreeD(productId: number): Promise<ThreeDInfo | null> 
         sizeConfirmedBy: p.threeD?.sizeConfirmedAt ? p.threeD.sizeConfirmedBy ?? "staff" : null,
         checkedBy: p.threeD?.checkedAt ? p.threeD.checkedBy ?? "staff" : null,
         media: p.media.map((m) => ({
-            id: m.id, view: mediaView(m), type: m.type, inShop: m.inShop,
+            id: m.id, view: mediaView(m), type: m.type, inShop: m.inShop, corners: readCorners(m.corners),
             src: m.inShop ? m.url : r2 ? presignR2({ bucket: messagesBucket(), key: m.url, method: "GET", expiresSec: 3600 }) : "",
         })),
     };
@@ -186,7 +186,7 @@ export async function changeThreeD(productId: number, op: ThreeDOp, by: string):
             }
         } else if ("tag" in op) {
             const place = op.view ? mediaPlace(op.view) : { subject: null, side: null };
-            if (!(await tx.productMedia.updateMany({ where: { id: op.tag, productId }, data: place })).count) throw new ThreeDError("That photo is no longer on this product. Refresh.");
+            if (!(await tx.productMedia.updateMany({ where: { id: op.tag, productId }, data: { ...place, corners: Prisma.DbNull } })).count) throw new ThreeDError("That photo is no longer on this product. Refresh.");
         } else if ("remove" in op) {
             const row = await tx.productMedia.findFirst({ where: { id: op.remove, productId } });
             if (row?.inShop) throw new ThreeDError("That is a shop photo — remove it in the gallery.");
@@ -222,10 +222,44 @@ export const agentThreeDSchema = z.object({
     productMm: size3.optional(),
     /** What a media row shows for 3D (threeD.media[].id → view, or null): a wrong 3D-only file, or a shop photo beside a ruler ("scale"). */
     retag: z.record(z.string(), viewKey.nullable()).default({}),
+    /** Pack side photos: media id → its 4 corners as 0-1 shares, top-left first, clockwise as the print reads. */
+    corners: z.record(z.string(), z.unknown().transform((v, ctx) => {
+        const c = readCorners(v);
+        if (!c) ctx.addIssue({ code: "custom", message: "corners: 4 points [x, y] from 0 to 1, top-left first, clockwise as the print reads" });
+        return c ?? z.NEVER;
+    })).default({}),
     /** Part 4 only: every side, size photo and pack was opened and is right. */
     verified: z.boolean().default(false),
 });
 export type AgentThreeD = z.infer<typeof agentThreeDSchema>;
+
+/** POST /api/agent/prep/<id>/3d — the 3D form alone, for a product already prepared or on the shop. */
+export const agentThreeDOnlySchema = agentThreeDSchema.omit({ verified: true }).extend({
+    box: z.enum(BOX_TYPE_KEYS as [BoxType, ...BoxType[]]),
+    /** true = also change photos that already have a side. */
+    redo: z.boolean().default(false),
+}).strict();
+
+/**
+ * Fill the 3D form from the photos we have (owner, 2026-12-25). Writes the media rows'
+ * sides and ProductThreeD only: text, price, gallery, notes and stage stay as they are.
+ */
+export async function saveThreeDOnly(productId: number, { box, redo, ...b }: z.infer<typeof agentThreeDOnlySchema>) {
+    const media = await prismaWhereSaved().productMedia.findMany({ where: { productId }, select: { id: true, url: true } });
+    // Photos may be named by their link: a media id is different in every database, the link is
+    // not, so a form filled on the local copy can be sent to live as it is.
+    const idOf = new Map(media.flatMap((m) => [[m.id, m.id], [m.url, m.id]]));
+    const notFound = new Set<string>();
+    const byId = <V,>(o: Record<string, V>) => Object.fromEntries(Object.entries(o).flatMap(([k, v]) => {
+        const id = idOf.get(k);
+        if (!id) notFound.add(k);
+        return id ? [[id, v] as const] : [];
+    })) as Record<string, V>;
+    await saveAgentMedia(productId, 0, box, [], new Map(), { ...b, retag: byId(b.retag), corners: byId(b.corners), verified: false }, !redo);
+    const info = await loadThreeD(productId);
+    if (!info) throw new ThreeDError("Product not found");
+    return { result: "3d" as const, status: info.status, missing: info.missing, ...(notFound.size && { photosNotFound: [...notFound] }), media: info.media.map(({ id, view, corners }) => ({ id, view, corners: !!corners })) };
+}
 
 /**
  * After a part saved the product: which photo shows what goes onto its media row, and the
@@ -233,7 +267,7 @@ export type AgentThreeD = z.infer<typeof agentThreeDSchema>;
  * "same / plain" answers and confirmed sizes always win.
  */
 export async function saveAgentMedia(
-    productId: number, part: number, box: BoxType, tags: { url: string; kind: string }[], alias: Map<string, string>, b: AgentThreeD | undefined,
+    productId: number, part: number, box: BoxType, tags: { url: string; kind: string }[], alias: Map<string, string>, b: AgentThreeD | undefined, keepViews = false,
 ): Promise<{ status: ThreeDInfo["status"]; missing: string[] } | null> {
     const kindOf = new Map(tags.map((t) => [alias.get(t.url) ?? t.url, t.kind]));
     await prisma.$transaction(async (tx) => {
@@ -244,8 +278,15 @@ export async function saveAgentMedia(
             // A shop photo marked for 3D ("scale") keeps it: the photo list only knows it as "size".
             const tagged = m.inShop && !(isThreeDView(now) && !isPhotoKind(now)) ? kindOf.get(m.url) : undefined;
             const kind = b && Object.hasOwn(b.retag, m.id) ? b.retag[m.id] : tagged;
-            if (kind === undefined || (kind !== null && !isPhotoKind(kind) && !isThreeDView(kind)) || now === kind) continue;
-            await tx.productMedia.update({ where: { id: m.id }, data: kind ? mediaPlace(kind) : { subject: null, side: null } });
+            const known = kind !== undefined && (kind === null || isPhotoKind(kind) || isThreeDView(kind));
+            const moved = known && now !== kind && !(keepViews && now);
+            const view = moved ? kind : now;
+            const corners = b && view?.startsWith("box_") && Object.hasOwn(b.corners, m.id) ? b.corners[m.id] : undefined;
+            if (!moved && !corners) continue;
+            await tx.productMedia.update({
+                where: { id: m.id },
+                data: { ...(moved && (kind ? mediaPlace(kind) : { subject: null, side: null })), corners: corners ?? Prisma.DbNull },
+            });
         }
         if (b) {
             const t = await tx.productThreeD.findUnique({ where: { productId } });
