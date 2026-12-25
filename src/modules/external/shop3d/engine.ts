@@ -35,7 +35,11 @@ export type Product3D = {
 
 export type Section3D = { title: string; productIds: number[] };
 
-export type Shop3DHandle = { setCart: (cart: Record<number, number>) => void; destroy: () => void };
+/** Where the customer stands, which way they look, and what is in their hand. */
+export type Place3D = { x: number; z: number; yaw: number; pitch: number; held: number | null; opened: boolean };
+
+/** `place`: null while the customer is still outside the door. */
+export type Shop3DHandle = { setCart: (cart: Record<number, number>) => void; place: () => Place3D | null; destroy: () => void };
 
 export type Shop3DModule = {
     mount: (
@@ -49,6 +53,8 @@ export type Shop3DModule = {
             onDetails: (productId: number) => void;
             onCart: () => void;
             onExit: () => void;
+            /** What `place()` gave when they left. */
+            resume?: Place3D | null;
         },
     ) => Shop3DHandle;
 };
