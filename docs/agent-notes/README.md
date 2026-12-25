@@ -56,7 +56,7 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Backup secret masking deferred](project_backup_secret_masking_deferred.md) — secrets stay duplicated in Vercel and git until production DB/hosting settle; do not re-propose.
 - [Seed guard trips on LOCAL_DATABASE_URL](project_seed_guard_local_database_url.md) — blank it inline to seed the local copy; never while .env.local points at live.
 - [migrate dev refuses here; use migrate diff](project_migrate_dev_refuses_here.md) — hand-named migration folder + db:migrate; never run prisma format.
-- [Restart next dev after prisma generate; clear .next/dev](project_next_dev_restart_after_generate.md) — stale client gives 500s, stale cache gives 404s or hangs changed routes on compile.
+- [Restart next dev after prisma generate; clear .next/dev](project_next_dev_restart_after_generate.md) — stale client gives 500s, stale cache gives 404s, hangs changed routes on compile, or reloads the page for ever (2026-12-25).
 - [HR & People phase 1 landed 2026-09-20](project_hr_module_phase1.md) — 2a7e8010 + 259a4e12 on dev+main, browser-verified; attendance/payroll next.
 - [Prefer --no-revoke when syncing permissions](feedback_sync_permissions_no_revoke.md) — the default signs the owner out mid-test.
 - [Compute balances, do not cache them](project_balance_compute_over_cache.md) — every display sums the ledger since 2026-10-12, whole-chart surfaces included; see [project_account_balance_column_to_drop](project_account_balance_column_to_drop.md).
@@ -144,4 +144,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Owner photo: neutral, as a supplement](feedback_owner_photo_neutral.md) — company site: one among staff photos, never a big banner, never replacing others (2026-12-20).
 - [Owner is the brand face](project_owner_is_brand_face.md) — acts in ads and content; one true feeling each, casual photos on the shop PC, never invented; full guide, calendar and posts in D:\AbeerSuite\social-media-branding (2026-12-21).
 - [3D shop / virtual bazar plan](project_3d_shop_plan.md) — owner's wishes 2026-12-25; media table, 3D readiness and stage 1 (repo `abhayapuri-3d`, hidden `/3d`) built 2026-12-25; files public at 3d.networkservice.in (R2) since 2026-12-25, not switched on in live yet.
-- [Shop: live price over a saved copy](project_shop_live_price_list.md) — `unstable_cache` hands out the expired price first; every shop and app screen uses loadStorefrontProductsLive; 2,000 SKUs coming, app Home still sends every product (2026-12-25).
+- [Shop: live price over a saved copy](project_shop_live_price_list.md) — `unstable_cache` hands out the expired price first; every shop and app screen uses loadStorefrontProductsLive; 2,000 SKUs coming, so app lists load 40 at a time; sold-out stays off website lists but its own page opens (2026-12-25).

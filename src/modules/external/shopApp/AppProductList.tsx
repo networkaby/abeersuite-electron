@@ -1,83 +1,46 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowDownUp, Check, Search, ShoppingCart, SlidersHorizontal } from "lucide-react";
 import MobileHeader from "@/modules/mobile/components/MobileHeader";
 import AppBottomSheet from "@/modules/external/shopApp/AppBottomSheet";
-import { AppProductTile } from "@/modules/external/shopApp/AppProductRail";
+import { AppBrowseGrid } from "@/modules/external/shopApp/AppBrowseGrid";
+import { useBrowse } from "@/modules/external/shopApp/useBrowse";
 import { useCartCount } from "@/modules/external/shopApp/CustomerAppShell";
 import { APP } from "@/modules/external/shopApp/appPaths";
-import { buildPriceBands, categoriesUnder, discountPct, DISCOUNT_OPTIONS, matchesQuery } from "@/shared/lib/shop/catalogFilters";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
-
-const SORTS = [
-    { id: "relevance", label: "Relevance" },
-    { id: "price-asc", label: "Price — low to high" },
-    { id: "price-desc", label: "Price — high to low" },
-    { id: "discount", label: "Discount" },
-    { id: "name", label: "Name A–Z" },
-] as const;
-type SortId = (typeof SORTS)[number]["id"];
-
-type Filters = { categories: string[]; priceIds: string[]; discountMin: number | null; inStockOnly: boolean };
-const NO_FILTERS: Filters = { categories: [], priceIds: [], discountMin: null, inStockOnly: false };
+import { DISCOUNT_OPTIONS } from "@/shared/lib/shop/catalogFilters";
+import { BROWSE_SORTS, browseParams, NO_FILTERS, type BrowseFilters, type browseFacets, type BrowsePart, type BrowseSort } from "@/shared/lib/shop/browse";
 
 /**
  * Results and category lists, Flipkart-style: a 2-column grid, with Sort and
- * Filter in a bar that stays under the header and opens bottom sheets. The whole
- * (small) catalogue came with the page, so every change is instant and costs no
- * server call. Same search and filter rules as the website (catalogFilters.ts).
+ * Filter in a bar that stays under the header and opens bottom sheets. The server
+ * searches, filters and sorts every product and sends a part at a time
+ * (`useBrowse`), in stock first. Same rules as the website (catalogFilters.ts).
  */
 export default function AppProductList({
-    products,
-    initialQuery,
-    initialCategory,
+    query,
+    title,
+    initialCategories,
+    facets: { categories, priceBands },
+    first,
 }: {
-    products: ShopProductPublic[];
-    initialQuery: string;
-    initialCategory: string | null;
+    query: string;
+    title: string;
+    initialCategories: string[];
+    facets: ReturnType<typeof browseFacets>;
+    /** The first part, for `initialCategories` and no other filter. */
+    first: BrowsePart;
 }) {
     const cartCount = useCartCount();
-    const [sort, setSort] = useState<SortId>("relevance");
-    const [filters, setFilters] = useState<Filters>({
-        ...NO_FILTERS,
-        categories: initialCategory ? categoriesUnder(products, initialCategory) : [],
-    });
-    const [draft, setDraft] = useState<Filters>(filters);
+    const [sort, setSort] = useState<BrowseSort>("relevance");
+    const [filters, setFilters] = useState<BrowseFilters>({ ...NO_FILTERS, categories: initialCategories });
+    const [draft, setDraft] = useState<BrowseFilters>(filters);
     const [sheet, setSheet] = useState<"sort" | "filter" | null>(null);
-
-    const searched = useMemo(() => products.filter((p) => matchesQuery(p, initialQuery)), [products, initialQuery]);
-    const categories = useMemo(() => [...new Set(searched.map((p) => p.category))].sort(), [searched]);
-    const priceBands = useMemo(() => buildPriceBands(searched), [searched]);
-
-    const shown = useMemo(() => {
-        const bands = priceBands.filter((b) => filters.priceIds.includes(b.id));
-        const list = searched.filter(
-            (p) =>
-                (filters.categories.length === 0 || filters.categories.includes(p.category)) &&
-                (bands.length === 0 || bands.some((b) => p.pricePaise >= b.minPaise && (b.maxPaise == null || p.pricePaise < b.maxPaise))) &&
-                (filters.discountMin == null || discountPct(p) >= filters.discountMin) &&
-                (!filters.inStockOnly || p.stockStatus === "in_stock")
-        );
-        switch (sort) {
-            case "price-asc":
-                return list.sort((a, b) => a.pricePaise - b.pricePaise);
-            case "price-desc":
-                return list.sort((a, b) => b.pricePaise - a.pricePaise);
-            case "discount":
-                return list.sort((a, b) => discountPct(b) - discountPct(a));
-            case "name":
-                return list.sort((a, b) => a.displayName.localeCompare(b.displayName));
-            default:
-                // Badged products first, then the catalogue's own order.
-                return list.sort((a, b) => Number(!!b.badge) - Number(!!a.badge));
-        }
-    }, [searched, filters, sort, priceBands]);
+    const list = useBrowse(browseParams({ q: query, sort, ...filters }), first);
 
     const activeCount =
         filters.categories.length + filters.priceIds.length + (filters.discountMin != null ? 1 : 0) + (filters.inStockOnly ? 1 : 0);
-    const title = initialQuery ? `“${initialQuery}”` : initialCategory ?? "All products";
 
     const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
     const chip = (on: boolean) =>
@@ -126,16 +89,12 @@ export default function AppProductList({
             </div>
 
             <p className="px-4 pb-1 pt-3 text-xs text-muted-foreground">
-                {shown.length} {shown.length === 1 ? "product" : "products"}
+                {list.total} {list.total === 1 ? "product" : "products"}
             </p>
-            {shown.length > 0 ? (
-                <ul className="grid grid-cols-2 gap-2.5 px-3 pb-4">
-                    {shown.map((p) => (
-                        <li key={p.id}>
-                            <AppProductTile product={p} />
-                        </li>
-                    ))}
-                </ul>
+            {list.total > 0 || list.changing || list.failed ? (
+                <div className="pb-4">
+                    <AppBrowseGrid list={list} />
+                </div>
             ) : (
                 <div className="space-y-3 px-6 py-14 text-center">
                     <p className="text-base font-medium">Nothing matches</p>
@@ -150,7 +109,7 @@ export default function AppProductList({
 
             <AppBottomSheet open={sheet === "sort"} title="Sort by" onClose={() => setSheet(null)}>
                 <ul className="py-1">
-                    {SORTS.map((s) => (
+                    {BROWSE_SORTS.map((s) => (
                         <li key={s.id}>
                             <button
                                 type="button"

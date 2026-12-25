@@ -8,7 +8,7 @@ export type ShopOutOfStockPolicy = "HIDE" | "NOTIFY" | "BACKORDER";
 export const DEFAULT_OUT_OF_STOCK_POLICY: ShopOutOfStockPolicy = "NOTIFY";
 
 export const OUT_OF_STOCK_POLICY_LABELS: Record<ShopOutOfStockPolicy, string> = {
-    HIDE: "Hide from shop",
+    HIDE: "Hide from every list and search (its own page still opens)",
     NOTIFY: "Show with a “Show interest” button — creates a deal (can’t order)",
     BACKORDER: "Allow orders anyway (backorder / procure later)",
 };

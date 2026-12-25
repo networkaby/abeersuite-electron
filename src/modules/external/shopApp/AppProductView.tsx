@@ -9,17 +9,15 @@ import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
 import AppProductRail from "@/modules/external/shopApp/AppProductRail";
 import { ImageViewer } from "@/shared/components/ImageViewer";
 import { viewerPhotoUrl } from "@/shared/lib/cloudinaryImage";
-import type { CompatRows } from "@/shared/lib/shop/compatibility";
 import type { VariantOption } from "@/shared/lib/shop/variants";
 import VariantPicker from "@/modules/external/shop/VariantPicker";
-import type { BridgeRow } from "@/shared/lib/shop/productRelations";
 import { useCartCount } from "@/modules/external/shopApp/CustomerAppShell";
 import { APP, appLoginPath } from "@/modules/external/shopApp/appPaths";
 import { useShowInterest } from "@/modules/external/shop/useShowInterest";
 import { noteViewed, savePincode, useSavedPincode } from "@/modules/external/shopApp/appDevicePrefs";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { parseDigitsInput } from "@/shared/lib/format";
-import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import { productPath, type ShopCardProduct, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { useShopCartStore } from "@/store/external/shopCartStore";
 import { useShopWishlistStore } from "@/store/external/shopWishlistStore";
 
@@ -34,16 +32,12 @@ const roundButton = "flex size-10 items-center justify-center rounded-full bg-ba
  */
 export default function AppProductView({
     product: p,
-    similar,
-    bridges = [],
-    compat,
+    rows,
     variants = [],
 }: {
     product: ShopProductPublic;
-    similar: ShopProductPublic[];
-    bridges?: BridgeRow[];
-    /** printer ↔ ink, razor ↔ blade (compatibility.ts). */
-    compat?: CompatRows;
+    /** The rows under the product (fits this, similar, goes with this), top first; an empty one is not drawn. */
+    rows: { title: string; items: ShopCardProduct[] }[];
     /** Option buttons — the variant family (lib/shop/variants.ts). */
     variants?: VariantOption[];
 }) {
@@ -207,24 +201,9 @@ export default function AppProductView({
                 )}
             </div>
 
-            {[
-                { title: "Made for this one", items: compat?.forThis ?? [] },
-                { title: "For the same machine", items: compat?.sameFamily ?? [] },
-                { title: "Works with these", items: compat?.fits ?? [] },
-            ].filter((r) => r.items.length > 0).map((r) => (
-                <div key={r.title} className="mt-6">
+            {rows.filter((r) => r.items.length > 0).map((r) => (
+                <div key={r.title} className="py-5">
                     <AppProductRail title={r.title} products={r.items} />
-                </div>
-            ))}
-            {similar.length > 0 && (
-                <div className="py-5">
-                    <AppProductRail title="Similar products" products={similar} />
-                </div>
-            )}
-
-            {bridges.map((row) => (
-                <div key={row.collection} className="py-5">
-                    <AppProductRail title={`Goes with this · ${row.collection}`} products={row.items} />
                 </div>
             ))}
 

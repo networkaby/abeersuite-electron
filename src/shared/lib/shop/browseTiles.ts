@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
+import { forCatalogue } from "@/shared/lib/shop/browse";
 import { groupSubtreeIds, loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 
 /**
@@ -9,6 +10,7 @@ import { groupSubtreeIds, loadShopGroupIndex } from "@/shared/lib/shop/groupCate
  * (`/laptops`, `/gaming`, `/hp`). The home page shows a daily handful of each
  * with a "More" link; `/shop?view=…` lists them all.
  *
+ * Each count is what the tile's page lists (in stock, see `forCatalogue`).
  * Only rows with a slug become tiles: a tile must open an indexable page,
  * never a `/shop?category=` filter copy.
  */
@@ -33,20 +35,14 @@ async function buildBrowseTiles(): Promise<BrowseTiles> {
         }),
         prisma.invBrand.findMany({
             where: { isActive: true, slug: { not: null } },
-            select: {
-                name: true,
-                slug: true,
-                imageUrl: true,
-                // Public products carry no brand, so brands count at the DB (listed + active).
-                _count: { select: { products: { where: { isListedInShop: true, isActive: true } } } },
-            },
+            select: { name: true, slug: true, imageUrl: true },
         }),
     ]);
 
     const categories: BrowseTile[] = [];
     for (const g of groups) {
         const ids = new Set(groupSubtreeIds(groupIndex, g.id));
-        const items = products.filter((p) => p.groupId != null && ids.has(p.groupId));
+        const items = forCatalogue(products.filter((p) => p.groupId != null && ids.has(p.groupId)));
         if (items.length === 0) continue;
         const pic = items.find(firstImage);
         categories.push({ name: g.name, href: `/${g.slug}`, count: items.length, imageUrl: g.imageUrl ?? (pic ? firstImage(pic) : null) });
@@ -54,7 +50,7 @@ async function buildBrowseTiles(): Promise<BrowseTiles> {
 
     const collectionTiles: BrowseTile[] = [];
     for (const c of collections) {
-        const items = products.filter((p) => p.collections.includes(c.name));
+        const items = forCatalogue(products.filter((p) => p.collections.includes(c.name)));
         if (items.length === 0) continue;
         const pic = items.find(firstImage);
         collectionTiles.push({ name: c.name, href: `/${c.slug}`, count: items.length, imageUrl: c.imageUrl ?? (pic ? firstImage(pic) : null) });
@@ -62,8 +58,9 @@ async function buildBrowseTiles(): Promise<BrowseTiles> {
 
     const brandTiles: BrowseTile[] = [];
     for (const b of brands) {
-        if (b._count.products === 0) continue;
-        brandTiles.push({ name: b.name, href: `/${b.slug}`, count: b._count.products, imageUrl: b.imageUrl });
+        const count = forCatalogue(products.filter((p) => p.brand === b.name)).length;
+        if (count === 0) continue;
+        brandTiles.push({ name: b.name, href: `/${b.slug}`, count, imageUrl: b.imageUrl });
     }
 
     return {

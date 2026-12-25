@@ -18,10 +18,10 @@ import { resolveProductAvailability } from "@/modules/ecommerce/lib/shopStock";
  * product page quote two different numbers for the same item.
  *
  * `includeHidden` is the office preview: it drops the customer gates (listed in
- * the shop, visible under the stock policy) so a draft is reachable before it
+ * the shop) so a draft is reachable before it
  * ever goes live, and `liveInShop` then says whether a customer could see it.
- * The shop page never sets it — a product the catalogue hides must not stay
- * reachable (and indexable) on its own URL.
+ * The shop page never sets it — an unlisted product must not stay reachable
+ * (and indexable) on its own URL. A sold-out one does stay.
  *
  * `cache()` dedupes the whole thing across generateMetadata and the page body,
  * which both need the product — one render, one set of queries.
@@ -52,9 +52,8 @@ export const loadShopProduct = cache(
         const bundleMap = await loadBundleShopMap(prisma, [p.id], bands, { includeInactive: includeHidden });
         const b = bundleMap.get(p.id);
         const avail = resolveProductAvailability(p, policy, b);
-        const liveInShop = p.isListedInShop && avail.visible;
-        if (!liveInShop && !includeHidden) return null;
-
-        return { product: invProductToPublic(p, { bands, avail, groupIndex, bundle: b }), liveInShop };
+        // Sold out never closes the page, whatever the stock policy hides from the lists: a 404
+        // would lose its place in Google. It opens as out of stock, with "Show interest".
+        return { product: invProductToPublic(p, { bands, avail, groupIndex, bundle: b }), liveInShop: p.isListedInShop };
     }
 );

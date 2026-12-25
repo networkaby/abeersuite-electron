@@ -11,7 +11,7 @@ import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
 import { APP, appProductPath } from "@/modules/external/shopApp/appPaths";
 import { noSubscribe } from "@/modules/mobile/components/installPlace";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import { useShopProducts } from "@/modules/external/shop/useShopProducts";
 import { useShopCartStore } from "@/store/external/shopCartStore";
 import { useShopWishlistStore } from "@/store/external/shopWishlistStore";
 
@@ -24,7 +24,7 @@ import { useShopWishlistStore } from "@/store/external/shopWishlistStore";
 /** Top bar's "Chat with us" — the same on every state of the cart screen. */
 const chatButton = <ChatHeaderButton href={`${APP}/chat`} className="mr-1 active:bg-muted" />;
 
-export default function AppCart({ products }: { products: ShopProductPublic[] }) {
+export default function AppCart() {
     const router = useRouter();
     const lines = useShopCartStore((s) => s.lines);
     const setQty = useShopCartStore((s) => s.setQty);
@@ -34,8 +34,9 @@ export default function AppCart({ products }: { products: ShopProductPublic[] })
     // The cart is on the phone — until the page runs there, draw nothing rather than "empty".
     const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
 
-    const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-    const rows = lines.map((l) => ({ line: l, product: byId.get(l.productId) ?? null }));
+    const { byId, failed, retry } = useShopProducts(useMemo(() => lines.map((l) => l.productId), [lines]));
+    // undefined = still on its way, null = no longer sold.
+    const rows = lines.map((l) => ({ line: l, product: byId.get(l.productId) }));
     const live = rows.filter((r) => r.product?.orderable);
     const items = live.reduce((n, r) => n + r.line.quantity, 0);
     const pricePaise = live.reduce((n, r) => n + r.product!.pricePaise * r.line.quantity, 0);
@@ -66,6 +67,14 @@ export default function AppCart({ products }: { products: ShopProductPublic[] })
     return (
         <>
             <MobileHeader title={`Cart (${lines.reduce((n, l) => n + l.quantity, 0)})`} menu={false} actions={chatButton} />
+            {failed && (
+                <p className="bg-background px-4 py-3 text-sm text-muted-foreground">
+                    Could not load the prices.{" "}
+                    <button type="button" onClick={retry} className="font-medium text-primary">
+                        Try again
+                    </button>
+                </p>
+            )}
             <ul className="space-y-2 py-2">
                 {rows.map(({ line, product: p }) => (
                     <li key={line.productId} className="bg-background px-4 py-3">
@@ -91,8 +100,13 @@ export default function AppCart({ products }: { products: ShopProductPublic[] })
                                     ) : null}
                                 </div>
                             </div>
-                        ) : (
+                        ) : p === null ? (
                             <p className="text-sm text-muted-foreground">This item is no longer sold.</p>
+                        ) : (
+                            <div className="flex gap-3" role="status" aria-label="Loading">
+                                <span className={`size-20 shrink-0 rounded-xl bg-muted ${failed ? "" : "animate-pulse"}`} />
+                                <span className={`h-4 w-2/3 rounded bg-muted ${failed ? "" : "animate-pulse"}`} />
+                            </div>
                         )}
                         <div className="mt-3 flex items-center gap-2">
                             {p?.orderable && (

@@ -6,6 +6,7 @@ import { similarProducts } from "@/shared/lib/shop/similarProducts";
 import { buildBridgeRows } from "@/shared/lib/shop/productRelations";
 import { buildCompatRows } from "@/shared/lib/shop/compatibility";
 import { buildVariantOptions } from "@/shared/lib/shop/variants";
+import { toCardProduct } from "@/shared/lib/shop/productPublic";
 import { appProductPath } from "@/modules/external/shopApp/appPaths";
 
 /**
@@ -18,10 +19,18 @@ export default async function CustomerAppProductPage({ params }: { params: Promi
     const [products, groupIndex] = await Promise.all([loadStorefrontProductsLive(), loadShopGroupIndex()]);
     const product = products.find((p) => p.slug === handle || String(p.id) === handle);
     if (!product) notFound();
-    const similar = similarProducts(product, products, groupIndex);
+    // The rows offer what can be bought now; the option buttons still show a sold-out variant.
+    const ready = products.filter((p) => p.orderable);
+    const similar = similarProducts(product, ready, groupIndex);
+    const compat = buildCompatRows(product, ready);
     // Collection bridges to other groups — from the same list, no extra read.
-    const bridges = buildBridgeRows(product, products, similar.map((p) => p.id));
-    return <AppProductView product={product} similar={similar} bridges={bridges} compat={buildCompatRows(product, products)}
-            variants={buildVariantOptions(product, products, appProductPath)}
-        />;
+    const bridges = buildBridgeRows(product, ready, similar.map((p) => p.id));
+    const rows = [
+        { title: "Made for this one", items: compat.forThis },
+        { title: "For the same machine", items: compat.sameFamily },
+        { title: "Works with these", items: compat.fits },
+        { title: "Similar products", items: similar },
+        ...bridges.map((b) => ({ title: `Goes with this · ${b.collection}`, items: b.items })),
+    ].map((r) => ({ ...r, items: r.items.map(toCardProduct) }));
+    return <AppProductView product={product} rows={rows} variants={buildVariantOptions(product, products, appProductPath)} />;
 }

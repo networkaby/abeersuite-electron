@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { handleApiError } from "@/shared/lib/api";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { loadStorefrontProductsLive, pickDeals } from "@/shared/lib/shop/storefrontProducts";
+import { forCatalogue } from "@/shared/lib/shop/browse";
 import { productPath } from "@/shared/lib/shop/productPublic";
 
 /**
@@ -12,7 +13,7 @@ import { productPath } from "@/shared/lib/shop/productPublic";
  */
 export async function GET() {
     try {
-        const deals = pickDeals(await loadStorefrontProductsLive(), 6).map((p) => ({
+        const deals = pickDeals(forCatalogue(await loadStorefrontProductsLive()), 6).map((p) => ({
             name: p.displayName,
             url: `${COMPANY_DETAILS.sites.shop}${productPath(p)}`,
             imageUrl: p.galleryUrls[0] ?? p.imageUrl,

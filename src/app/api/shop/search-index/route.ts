@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/shared/lib/api";
 import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
+import { inStockFirst } from "@/shared/lib/shop/browse";
 import { loadBrowseTiles } from "@/shared/lib/shop/browseTiles";
 import { compatibleModels } from "@/shared/lib/shop/compatibility";
 
@@ -15,7 +16,8 @@ export async function GET() {
     try {
         const [products, tiles] = await Promise.all([loadStorefrontProductsLive(), loadBrowseTiles()]);
         const body = {
-            products: products.map((p) => ({
+            // In stock first: the box suggests only the first few matches.
+            products: inStockFirst(products).map((p) => ({
                 id: p.id,
                 slug: p.slug,
                 displayName: p.displayName,

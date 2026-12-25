@@ -1,26 +1,39 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Heart } from "lucide-react";
+import { Heart, Loader2 } from "lucide-react";
 import MobileHeader from "@/modules/mobile/components/MobileHeader";
 import { AppProductTile } from "@/modules/external/shopApp/AppProductRail";
 import { APP } from "@/modules/external/shopApp/appPaths";
 import { noSubscribe } from "@/modules/mobile/components/installPlace";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import { useShopProducts } from "@/modules/external/shop/useShopProducts";
+import { inStockFirst } from "@/shared/lib/shop/browse";
 import { useShopWishlistStore } from "@/store/external/shopWishlistStore";
 
-/** Wishlist as a 2-column grid, with a heart on each tile to take it off. */
-export default function AppWishlist({ products }: { products: ShopProductPublic[] }) {
+/** Wishlist as a 2-column grid, in stock first, with a heart on each tile to take it off. */
+export default function AppWishlist() {
     const ids = useShopWishlistStore((s) => s.productIds);
     const toggle = useShopWishlistStore((s) => s.toggle);
     const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
-    const list = useMemo(() => products.filter((p) => ids.includes(p.id)), [products, ids]);
+    const { byId, loading, failed, retry } = useShopProducts(ids);
+    const list = inStockFirst(ids.flatMap((id) => byId.get(id) ?? []));
 
     return (
         <>
             <MobileHeader title="Wishlist" back={`${APP}/account`} />
-            {!ready ? null : list.length === 0 ? (
+            {!ready ? null : failed ? (
+                <p className="px-8 py-20 text-center text-sm text-muted-foreground">
+                    Could not load your wishlist.{" "}
+                    <button type="button" onClick={retry} className="font-medium text-primary">
+                        Try again
+                    </button>
+                </p>
+            ) : loading && list.length === 0 ? (
+                <div className="flex justify-center py-20" role="status" aria-label="Loading">
+                    <Loader2 className="size-6 animate-spin text-muted-foreground" />
+                </div>
+            ) : list.length === 0 ? (
                 <div className="flex flex-col items-center gap-3 px-8 py-20 text-center">
                     <span className="flex size-20 items-center justify-center rounded-full bg-rose-50 text-rose-500">
                         <Heart className="size-9" />

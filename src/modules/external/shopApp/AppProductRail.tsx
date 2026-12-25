@@ -1,6 +1,6 @@
 import Link from "next/link";
 import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import type { ShopCardProduct } from "@/shared/lib/shop/productPublic";
 import { appProductPath } from "@/modules/external/shopApp/appPaths";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 
@@ -9,7 +9,7 @@ import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
  * app's version of the website's rail: smaller tiles, two and a bit on screen so
  * the next one peeks in and says "swipe". Taps open the product page.
  */
-export default function AppProductRail({ title, products }: { title: string; products: ShopProductPublic[] }) {
+export default function AppProductRail({ title, products }: { title: string; products: ShopCardProduct[] }) {
     if (products.length === 0) return null;
     return (
         <section className="space-y-2.5">
@@ -26,7 +26,7 @@ export default function AppProductRail({ title, products }: { title: string; pro
 }
 
 /** One product as a tile — the rails and the 2-column result grid both use it. */
-export function AppProductTile({ product: p }: { product: ShopProductPublic }) {
+export function AppProductTile({ product: p }: { product: ShopCardProduct }) {
     const img = p.galleryUrls[0] ?? p.imageUrl;
     const off = p.mrpPaise && p.mrpPaise > p.pricePaise ? Math.round((1 - p.pricePaise / p.mrpPaise) * 100) : 0;
     return (

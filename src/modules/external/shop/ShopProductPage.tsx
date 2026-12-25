@@ -8,6 +8,7 @@ import AdUnit from "@/modules/external/shop/ads/AdUnit";
 import { similarProducts, SIMILAR_PRODUCTS_LIMIT } from "@/shared/lib/shop/similarProducts";
 import { loadShopAdContext } from "@/shared/lib/shop/adContext";
 import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
+import { forCatalogue } from "@/shared/lib/shop/browse";
 import { buildBridgeRows } from "@/shared/lib/shop/productRelations";
 import { buildCompatRows } from "@/shared/lib/shop/compatibility";
 import { buildVariantOptions } from "@/shared/lib/shop/variants";
@@ -76,11 +77,13 @@ export default async function ShopProductPage({
     // A few rows past the rail's limit are taken on purpose: they are what a
     // product ad on this page may pick from, since everything in the rail is
     // already on the page and an ad never repeats a visible product.
-    const [adContext, groupIndex, catalogue] = await Promise.all([
+    const [adContext, groupIndex, all] = await Promise.all([
         loadShopAdContext(searchParams),
         loadShopGroupIndex(),
         loadStorefrontProductsLive(),
     ]);
+    // The rows offer what can be bought now; the option buttons still show a sold-out variant.
+    const catalogue = forCatalogue(all);
     const similarPool = similarProducts(product, catalogue, groupIndex, SIMILAR_PRODUCTS_LIMIT + 4);
     const similar = similarPool.slice(0, SIMILAR_PRODUCTS_LIMIT);
     // Collections bridge to OTHER groups: one row per collection the product
@@ -159,7 +162,7 @@ export default async function ShopProductPage({
                 </p>
             ) : null}
 
-            <ProductDetailView product={product} variants={buildVariantOptions(product, catalogue)} />
+            <ProductDetailView product={product} variants={buildVariantOptions(product, all)} />
             <NoteViewed productId={product.id} />
 
             {pageAd ? <AdUnit ad={pageAd} className="mt-12" /> : null}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
+import { forCatalogue, inStockFirst } from "@/shared/lib/shop/browse";
 import { buildHubTopRows } from "@/shared/lib/shop/hubRails";
 import { BEST_SELLERS_POOL, loadBestSellers } from "@/shared/lib/shop/salesSignals";
 import { dailyPick, loadBrowseTiles, type BrowseKind, type BrowseTile } from "@/shared/lib/shop/browseTiles";
@@ -109,7 +110,9 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     }
 
     const searching = !!query || sp.view === "all" || categoryParam.length > 0 || !!sp.collection;
-    const [products, adContext] = await Promise.all([loadStorefrontProductsLive(), loadShopAdContext(sp)]);
+    const [all, adContext] = await Promise.all([loadStorefrontProductsLive(), loadShopAdContext(sp)]);
+    // Browsing leaves sold-out products out; a search still finds them, last.
+    const products = query ? inStockFirst(all) : forCatalogue(all);
 
     if (searching) {
         const initialCategory = categoryParam.join("|") || "all";

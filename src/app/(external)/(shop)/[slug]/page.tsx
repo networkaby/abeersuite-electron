@@ -4,6 +4,7 @@ import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadShopProduct } from "@/shared/lib/shop/loadShopProduct";
+import { forCatalogue } from "@/shared/lib/shop/browse";
 import { loadStorefrontProducts, loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { groupHref, groupSubtreeIds, loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { resolveShopSlugTarget, type ShopSlugTarget } from "@/shared/lib/shop/shopSlug";
@@ -32,7 +33,10 @@ import { toCardProduct, type ShopProductPublic } from "@/shared/lib/shop/product
  * dynamic segment in Next's own routing.
  */
 
-const loadListing = cache(async (target: ShopSlugTarget) => {
+// Sold-out products stay out of the list (browse.ts); their own page still opens.
+const loadListing = cache(async (target: ShopSlugTarget) => forCatalogue(await loadListed(target)));
+
+async function loadListed(target: ShopSlugTarget) {
     switch (target.kind) {
         case "brand":
             return loadStorefrontProducts({ brandId: target.id });
@@ -41,7 +45,7 @@ const loadListing = cache(async (target: ShopSlugTarget) => {
         case "group":
             return loadStorefrontProducts({ groupIds: groupSubtreeIds(await loadShopGroupIndex(), target.id) });
     }
-});
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
     const { slug } = await params;
@@ -90,7 +94,7 @@ export default async function ShopSlugPage({
         loadShopAdContext(sp),
         loadBrowseTiles(),
         loadShopGroupIndex(),
-        loadStorefrontProductsLive(),
+        loadStorefrontProductsLive().then(forCatalogue),
     ]);
     const related = relatedTiles(target, products, tiles, groupIndex);
 

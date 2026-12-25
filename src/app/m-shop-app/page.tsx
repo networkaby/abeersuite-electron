@@ -2,8 +2,11 @@ import AppHomeHeader from "@/modules/external/shopApp/AppHomeHeader";
 import AppHeroSwiper from "@/modules/external/shopApp/AppHeroSwiper";
 import AppProductRail from "@/modules/external/shopApp/AppProductRail";
 import AppRecentlyViewed from "@/modules/external/shopApp/AppRecentlyViewed";
-import { BrandRow, CategoryStrip, DealsGrid, HomeSection, ProductGrid } from "@/modules/external/shopApp/AppHomeSections";
+import { BrandRow, CategoryStrip, DealsGrid, HomeSection } from "@/modules/external/shopApp/AppHomeSections";
 import { loadStorefrontProductsLive, pickDeals, pickFeatured, storefrontCategories } from "@/shared/lib/shop/storefrontProducts";
+import AppSuggested from "@/modules/external/shopApp/AppBrowseGrid";
+import { browseProducts, forCatalogue, NO_FILTERS } from "@/shared/lib/shop/browse";
+import { SHOP_LIST_PART } from "@/shared/lib/constants/paging";
 import { loadShopBrands } from "@/shared/lib/shop/shopBrands";
 import { loadHomeLayout } from "@/shared/lib/shop/loadHomeLayout";
 import { activeSlides, resolveHomeSections, toHeroSlide } from "@/shared/lib/shop/homeLayout";
@@ -23,7 +26,7 @@ const loadShopBrandsCached = unstable_cache(loadShopBrands, ["shop-app:brands"],
  * App Home, laid out like Flipkart / Amazon: brand-colour top bar with
  * delivery pincode and search, a swipeable category row, sliding banners,
  * Deals for you (2×2), Top picks, Recently viewed, Shop by brand, then every
- * product as a grid so Home keeps scrolling. The banners are the website hero's
+ * product as a grid that loads more as it is scrolled, in stock first. The banners are the website hero's
  * own slides (Customize Home), so one edit updates both.
  */
 export default async function CustomerAppHomePage() {
@@ -31,8 +34,10 @@ export default async function CustomerAppHomePage() {
     const todayIso = businessTodayIso();
     const hero = resolveHomeSections(instances, todayIso).find((i) => i.type === "hero");
     const slides = hero ? activeSlides(hero.content, todayIso).map(toHeroSlide) : [];
-    const deals = pickDeals(products);
-    const picks = pickFeatured(products);
+    const ready = forCatalogue(products);
+    const deals = pickDeals(ready);
+    const picks = pickFeatured(ready);
+    const suggested = browseProducts(products, { q: "", sort: "relevance", ...NO_FILTERS }, 0, SHOP_LIST_PART);
 
     return (
         // Grey page, white section cards — the usual shopping-app look.
@@ -53,7 +58,7 @@ export default async function CustomerAppHomePage() {
                         <AppProductRail title="Top picks" products={picks} />
                     </div>
                 )}
-                <AppRecentlyViewed products={products} />
+                <AppRecentlyViewed />
                 {brands.length > 0 && (
                     <HomeSection title="Shop by brand">
                         <BrandRow brands={brands} />
@@ -61,7 +66,7 @@ export default async function CustomerAppHomePage() {
                 )}
                 {products.length > 0 && (
                     <HomeSection title="Suggested for you" href={appProductsPath()}>
-                        <ProductGrid products={products} />
+                        <AppSuggested first={suggested} />
                     </HomeSection>
                 )}
             </div>

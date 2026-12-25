@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useShopCartStore } from "@/store/external/shopCartStore";
 import { usePortalAccountStore } from "@/store/external/portalAccountStore";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import { useShopProducts } from "@/modules/external/shop/useShopProducts";
 import { useValueChange } from "@/shared/hooks/useValueChange";
 import { isDeliverable, type AddressRow } from "@/shared/lib/address/address";
 import { EMPTY_ADDRESS_DRAFT, type AddressDraft } from "@/shared/components/address/AddressForm";
@@ -56,7 +56,6 @@ export function useShopCheckout({ onPlaced }: { onPlaced: (orderId: number) => v
     const activeAccountId = usePortalAccountStore((s) => s.activeAccountId);
     const accountOptions = usePortalAccountStore((s) => s.options);
     const accountLoading = usePortalAccountStore((s) => s.loading);
-    const [products, setProducts] = useState<ShopProductPublic[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     // Enabled online gateways (0..n) — any of them enables the "Pay online" rail;
@@ -128,14 +127,7 @@ export function useShopCheckout({ onPlaced }: { onPlaced: (orderId: number) => v
     const [quoteError, setQuoteError] = useState("");
     const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
 
-    useEffect(() => {
-        axios
-            .get<ShopProductPublic[]>("/api/shop/products")
-            .then((r) => setProducts(r.data))
-            .catch(() => setProducts([]));
-    }, []);
-
-    const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+    const { byId } = useShopProducts(useMemo(() => lines.map((l) => l.productId), [lines]));
     const total = useMemo(() => {
         let t = 0;
         for (const l of lines) {
@@ -359,7 +351,6 @@ export function useShopCheckout({ onPlaced }: { onPlaced: (orderId: number) => v
 
     return {
         lines,
-        products,
         byId,
         total,
         loading,

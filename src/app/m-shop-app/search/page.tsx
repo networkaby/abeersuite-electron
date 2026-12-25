@@ -1,4 +1,5 @@
 import AppSearch from "@/modules/external/shopApp/AppSearch";
+import { inStockFirst } from "@/shared/lib/shop/browse";
 import { loadStorefrontProductsLive, storefrontCategories } from "@/shared/lib/shop/storefrontProducts";
 
 // Rendered on request, never at build time: the build must not read the catalogue
@@ -11,8 +12,8 @@ export default async function CustomerAppSearchPage() {
     const products = await loadStorefrontProductsLive();
     return (
         <AppSearch
-            // Only what a suggestion shows — not the whole product.
-            products={products.map((p) => ({ id: p.id, slug: p.slug, displayName: p.displayName, category: p.category, description: p.description }))}
+            // Only what a suggestion needs — not the whole product; the start of the text is enough to match.
+            products={inStockFirst(products).map((p) => ({ id: p.id, slug: p.slug, displayName: p.displayName, category: p.category, description: p.description?.slice(0, 200) ?? null }))}
             categories={storefrontCategories(products).map((c) => c.name)}
         />
     );

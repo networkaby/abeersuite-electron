@@ -19,5 +19,11 @@ export const BROWSE_PAGE_SIZE = 50;
  *  deleted — Help's search still finds them on the server. */
 export const CLOSED_TICKET_WINDOW_DAYS = 30;
 
+/** Products one part of a shop list carries (the customer app's Home and lists). */
+export const SHOP_LIST_PART = 40;
+
+/** The most products one `/api/shop/products?ids=` call returns; a longer list is asked in parts. */
+export const SHOP_IDS_MAX = 60;
+
 /** Cards a board column draws before its "Show more" button. */
 export const BOARD_COLUMN_PAGE = 20;

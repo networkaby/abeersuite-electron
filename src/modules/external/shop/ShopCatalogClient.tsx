@@ -442,9 +442,9 @@ function ShopCatalogInner({
                 break;
             case "featured":
             default:
-                // With a search, "Featured" is relevance: the best title match first.
+                // With a search, "Featured" is relevance: the best title match first, sold out last.
                 if (q.trim()) {
-                    list.sort((a, b) => searchRelevance(b, q) - searchRelevance(a, q) || a.displayName.localeCompare(b.displayName));
+                    list.sort((a, b) => Number(b.orderable) - Number(a.orderable) || searchRelevance(b, q) - searchRelevance(a, q) || a.displayName.localeCompare(b.displayName));
                     break;
                 }
                 list.sort((a, b) => {

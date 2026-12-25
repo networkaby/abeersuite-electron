@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fragment, type ReactNode } from "react";
 import { loadStorefrontProductsLive, pickDealOfTheDay, pickDeals, pickFeatured } from "@/shared/lib/shop/storefrontProducts";
+import { forCatalogue, inStockFirst } from "@/shared/lib/shop/browse";
 import { dailyPick, loadBrowseTiles, type BrowseTile, type BrowseTiles } from "@/shared/lib/shop/browseTiles";
 import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { STORE_PAGE_HEADING } from "@/shared/lib/shop/storeContent";
@@ -54,6 +55,8 @@ type PageData = {
     deals: ShopProductPublic[];
     dealOfTheDay: ShopProductPublic | null;
     products: ShopProductPublic[];
+    /** The same, plus sold-out ones when the visitor searched. */
+    searched: ShopProductPublic[];
     allCategories: string[];
     query: string;
     initialCategory: string;
@@ -167,7 +170,7 @@ function renderSection(inst: HomeSectionInstance, data: PageData, todayIso: stri
         case "fullCatalog":
             return (
                 <ShopCatalogClient
-                    products={data.products}
+                    products={data.searched}
                     allCategories={data.allCategories}
                     initialQuery={data.query}
                     initialCategory={data.initialCategory}
@@ -200,16 +203,19 @@ export default async function StoreHomePage({
     const sp = await searchParams;
     const initialCategory = sp.category && sp.category !== "" ? sp.category : "all";
 
-    const [products, instances, adContext, tiles] = await Promise.all([
+    const [all, instances, adContext, tiles] = await Promise.all([
         loadStorefrontProductsLive(),
         loadHomeLayout(),
         loadShopAdContext(sp),
         loadBrowseTiles(),
     ]);
+    const products = forCatalogue(all);
+    // The catalog section answers ?q=, and a search still finds a sold-out product, last.
+    const searched = sp.q?.trim() ? inStockFirst(all) : products;
     const bestSellers = await loadBestSellers(products, BEST_SELLERS_POOL);
 
     const todayIso = businessTodayIso();
-    const allCategories = [...new Set(products.map((p) => p.category))];
+    const allCategories = [...new Set(searched.map((p) => p.category))];
     const winners = resolveHomeSections(instances, todayIso);
     const data: PageData = {
         sections: winners,
@@ -219,6 +225,7 @@ export default async function StoreHomePage({
         deals: pickDeals(products),
         dealOfTheDay: pickDealOfTheDay(products),
         products,
+        searched,
         allCategories,
         query: sp.q ?? "",
         initialCategory,

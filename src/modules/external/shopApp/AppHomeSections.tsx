@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { ChevronRight, LayoutGrid } from "lucide-react";
 import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
-import { AppProductTile } from "@/modules/external/shopApp/AppProductRail";
 import { APP, appProductPath, appProductsPath } from "@/modules/external/shopApp/appPaths";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
-import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import type { ShopCardProduct } from "@/shared/lib/shop/productPublic";
 import type { StorefrontCategory } from "@/shared/lib/shop/storefrontProducts";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
 
@@ -55,7 +54,7 @@ export function CategoryStrip({ categories }: { categories: StorefrontCategory[]
 }
 
 /** Four deals in a 2×2 card — photo, name, the discount in green. */
-export function DealsGrid({ products }: { products: ShopProductPublic[] }) {
+export function DealsGrid({ products }: { products: ShopCardProduct[] }) {
     return (
         <ul className="grid grid-cols-2 gap-2 px-3">
             {products.slice(0, 4).map((p) => {
@@ -91,19 +90,6 @@ export function BrandRow({ brands }: { brands: { name: string; imageUrl: string 
                             <span className="text-xs font-semibold">{b.name}</span>
                         )}
                     </Link>
-                </li>
-            ))}
-        </ul>
-    );
-}
-
-/** Every product as a 2-column grid — Home keeps scrolling, as in Flipkart. */
-export function ProductGrid({ products }: { products: ShopProductPublic[] }) {
-    return (
-        <ul className="grid grid-cols-2 gap-2.5 px-3">
-            {products.map((p) => (
-                <li key={p.id}>
-                    <AppProductTile product={p} />
                 </li>
             ))}
         </ul>
