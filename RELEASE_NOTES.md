@@ -1,36 +1,31 @@
-# v1.21.0
+# v2.0.0
 
-Every counter should install this one. It corrects totals on Orders, Estimates and coupon bills, and adds a whole-bill Discount box and coupons on WhatsApp. There is no database change.
+Every counter should install this one. The online shop now has a 3D walk-in shop, and product photos are kept in a new way that every counter must know about. This version adds two new database tables, so please update all counters soon.
 
-## Billing (POS)
+## 3D Walk-in Shop (online shop)
 
-- New **Discount** box, last in the bill summary after R-off: type one amount (with GST) for the whole bill. It is shared into the product prices and never takes an item below its lowest price. If you type too much, it comes down to the most the bill can take.
-- An Order or Estimate now saves the same total you see on the screen, with coupons and shipping included.
-- Converting an Order or Estimate to a Sale now brings its shipping and services along.
-- On Orders and Estimates, the customer's level discount also stops at the item's lowest price, same as on a Sale.
-- A bill with a coupon for only some items now shows the same total it saves.
+- Customers can walk into our shop in 3D, pick up a product, open the box, see its photos and details, and add it to the cart. It uses the same cart and login as the normal shop.
+- The 3D shop now has departments: the quick counter near the door, the sales and help desk, Service & repair, and the Business office.
+- Customers can check out inside the 3D shop. The screen at the quick counter shows their bill with discount and delivery charge, and they place the order there. "Checkout in old version" is still available.
+- The way in is a banner on the Home page, a "Walk-in Shop" link in the menu, and "See it in the Walk-in Shop" on product pages. Going back returns the customer to the page they came from.
+- Every published product in stock can stand there. Sold-out products do not.
+- To hide it, set "Show it to customers" to off in Settings → App Settings.
 
-## Coupons
+## Online shop and customer app
 
-- **Send** a coupon to a customer on WhatsApp from the Coupons page or from a POS offer. It goes as a picture card with the offer, code, minimum bill and last date. Staff need the new "Send coupon on WhatsApp" permission.
-- When a customer writes "discount", "offer", "coupon", "promo" or "deal" on WhatsApp, they get the coupons they can use, once in 24 hours.
-- An automatic coupon is used only when it gives the customer more than their level discount. Press ✕ on it to skip it for that bill.
-- A coupon's minimum bill is now checked on the total with GST, at the counter and on the online shop.
-- A coupon for a product group now covers its sub-groups too, and rules with only a group or only a brand are saved properly.
-- A coupon works till the end of its last day. For older coupons, open and save them once.
-- Protected products are never given free.
+- Price and stock are live on the home page, shop page, product pages and app.
+- App lists load 40 products at a time, with in-stock products first. Sold-out products stay off the website lists, but their own page still opens.
+- The cart opens faster and never shows a price of 0 while loading.
+- At checkout, the delivery option a customer picks now stays when they change the payment type or quantity.
+- A main category link now shows everything under it, on the website and in the app.
+- Banners now say only what we sell, with our own photos. The free-delivery line is removed, because checkout never gave it.
 
-## Online shop
+## Products
 
-- Checkout on the website and app lists the customer's coupons with an **Apply** button, and says why one does not fit the cart.
-- The home page and the shop page show more product rows, by collection. Short category pages are filled with related products.
-- Shop timing is the same everywhere, with Friday closed.
+- New 3D details on the product page: pack type, real sizes, and which photos are still missing. This never stops a product from selling.
+- On the phone's Photos screen, a new "3D media" list shows products still waiting for 3D photos or sizes.
+- The maker's barcode (EAN / UPC) and product weight now go to Google, and the barcode to Facebook and Instagram too.
 
-## Product photos
+## Settings
 
-- Adjust image has a fine **Straighten** slider and fits on one screen, with Save always in view.
-- Clean up and Edit photo now keep the rotation you set.
-
-## Purchase costing
-
-- The allocate popup joins a product billed on two lines, shows totals, and scrolls properly to the last product.
+- Backup & Restore now supports three databases. Each standby shows its own last copy and has its own copy button.
