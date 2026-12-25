@@ -5,7 +5,7 @@
 //   node three-d.mjs photos <SKU...>      download; one contact sheet per product: sheet-<SKU>.jpg
 //   node three-d.mjs look <SKU> <n> [x,y,w,h]   photo n large with a 0-100 ruler; a box (percent) zooms in
 //   node three-d.mjs check <SKU...>       draft-<SKU>.json -> flat-<SKU>.jpg, every pack side straightened
-//   node three-d.mjs keep <SKU...>        a checked draft -> docs/three-d-forms/<SKU>.json
+//   node three-d.mjs keep <SKU...>        a checked draft -> ../abhayapuri-3d/product-forms/<SKU>.json
 //
 // Needs $WORK (a temp folder), $PRODUCT_COPY_READ_URL and $PRODUCT_COPY_API_KEY.
 import fs from "node:fs";
@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const APP = process.cwd();
-if (!fs.existsSync(path.join(APP, "docs/three-d-forms"))) stop("Run this from the abeersuite-electron folder.");
+if (!fs.existsSync(path.join(APP, "../abhayapuri-3d/product-forms"))) stop("Run this from the abeersuite-electron folder, with the abhayapuri-3d repo beside it.");
 const sharp = createRequire(path.join(APP, "package.json"))("sharp");
 const { WORK, PRODUCT_COPY_READ_URL: BASE, PRODUCT_COPY_API_KEY: KEY } = process.env;
 if (!WORK) stop("Set WORK to a temp folder.");
@@ -164,7 +164,7 @@ function keep() {
     for (const sku of rest) {
         const same = fs.existsSync(at(`ok-${sku}`)) && fs.readFileSync(at(`ok-${sku}`), "utf8") === fs.readFileSync(at(`draft-${sku}.json`), "utf8");
         if (!same) { process.exitCode = 1; console.log(`${sku}: NOT kept - run check on this draft first`); continue; }
-        fs.writeFileSync(path.join(APP, `docs/three-d-forms/${sku}.json`), `${JSON.stringify({ sku, form: readDraft(sku).form }, null, 1)}\n`);
+        fs.writeFileSync(path.join(APP, `../abhayapuri-3d/product-forms/${sku}.json`), `${JSON.stringify({ sku, form: readDraft(sku).form }, null, 1)}\n`);
         console.log(`${sku}: kept`);
     }
 }

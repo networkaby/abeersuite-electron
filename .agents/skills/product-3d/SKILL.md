@@ -14,7 +14,7 @@ Rules from the owner:
 - **3D is optional.** It never holds a product back. A side with no photo stays "missing"; that is a correct answer.
 - **No false product.** Only what a photo really shows. Not sure which side it is → leave the photo out and name it in the report.
 - **No forced 3D.** Fewer than all four sides round the box → the shop shows a flat photo. Do not stretch answers to reach four.
-- **Do the work once.** Every form is kept in `docs/three-d-forms/<SKU>.json`; photos are named by link, so the same file fits the local copy and live.
+- **Do the work once.** Every form is kept in `../abhayapuri-3d/product-forms/<SKU>.json`; photos are named by link, so the same file fits the local copy and live.
 
 ## Setup
 
