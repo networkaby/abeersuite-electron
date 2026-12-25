@@ -4,8 +4,9 @@ import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { appSetting } from "@/shared/lib/settings/appSettings.server";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
 import { SHOP_3D_HAND_PHOTO_PX, SHOP_3D_LIST_PHOTO_PX, SHOP_3D_MAX_PIECES, SHOP_3D_SECTIONS, SHOP_3D_SHELF_PHOTO_PX } from "@/shared/lib/constants/shop3d";
+import { shop3dOnShow } from "@/modules/external/shop3d/shop3dOnShow";
 import { loadStorefrontProductsLive, STOREFRONT_PRODUCTS_TAG } from "@/shared/lib/shop/storefrontProducts";
-import { productPath } from "@/shared/lib/shop/productPublic";
+import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { appProductPath } from "@/modules/external/shopApp/appPaths";
 import { flatFront, isMainView, mediaView, packFaces } from "@/modules/ecommerce/lib/threeDReady";
 import { cleanShop3DUrl, type Pack3D, type Product3D, type Section3D } from "@/modules/external/shop3d/engine";
@@ -69,6 +70,14 @@ const loadReal = unstable_cache(
     { revalidate: 300, tags: [STOREFRONT_PRODUCTS_TAG] },
 );
 
+const hasShelf = (p: ShopProductPublic) => SHOP_3D_SECTIONS.some((s) => p.collections.includes(s.collection));
+const realOnes = async (wanted: ShopProductPublic[]) => new Map(await loadReal(wanted.map((p) => p.id).sort((a, b) => a - b)));
+
+/** Does this product's page get "See it in the Walk-in Shop"? `list` = the whole live list the page already has. */
+export async function standsIn3D(product: ShopProductPublic, list: ShopProductPublic[]): Promise<boolean> {
+    return hasShelf(product) && (await shop3dOnShow()) && (await realOnes(list.filter(hasShelf))).has(product.id);
+}
+
 /**
  * Everything the 3D shop shows, from the same product list as the app (price live; pieces up to 5 minutes old).
  * Null = switched off (no address saved) or nothing to show; the page is a 404 then.
@@ -78,8 +87,8 @@ export async function loadShop3D(surface: "web" | "app"): Promise<Shop3DData | n
     if (!assets) return null;
 
     const list = await loadStorefrontProductsLive();
-    const wanted = list.filter((p) => SHOP_3D_SECTIONS.some((s) => p.collections.includes(s.collection)));
-    const real = new Map(await loadReal(wanted.map((p) => p.id).sort((a, b) => a - b)));
+    const wanted = list.filter(hasShelf);
+    const real = await realOnes(wanted);
     const taken = new Set<number>();
     // A section with nothing ready keeps its shelves, empty.
     const sections = SHOP_3D_SECTIONS.map(({ title, collection }) => {

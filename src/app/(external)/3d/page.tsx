@@ -10,14 +10,14 @@ export const metadata: Metadata = { title: "3D shop", robots: { index: false, fo
 // The switch (App Settings → 3D shop) is read on request; the product list is cached.
 export const dynamic = "force-dynamic";
 
-export default async function Shop3DPage() {
+export default async function Shop3DPage({ searchParams }: { searchParams: Promise<{ product?: string | string[] }> }) {
     const data = await loadShop3D("web");
     if (!data) notFound();
     return (
         <>
             {/* The shop's header normally carries this; this page has no header. */}
             <CartServerSync />
-            <Shop3DView data={data} shopHref="/shop" cartHref="/shop/cart" />
+            <Shop3DView data={data} start={(await searchParams).product} shopHref="/shop" cartHref="/shop/cart" />
         </>
     );
 }

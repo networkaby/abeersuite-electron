@@ -55,6 +55,8 @@ export type Shop3DModule = {
             onExit: () => void;
             /** What `place()` gave when they left. */
             resume?: Place3D | null;
+            /** Open with this product in hand, at its shelf. `resume` wins. */
+            start?: number | null;
         },
     ) => Shop3DHandle;
 };

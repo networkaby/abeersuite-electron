@@ -5,6 +5,7 @@ import ProductDetailView from "@/modules/external/shop/ProductDetailView";
 import ProductRail from "@/modules/external/shop/ProductRail";
 import { NoteViewed, RecentlyViewedRail } from "@/modules/external/shop/PersonalRails";
 import AdUnit from "@/modules/external/shop/ads/AdUnit";
+import { standsIn3D } from "@/modules/external/shop3d/loadShop3D";
 import { similarProducts, SIMILAR_PRODUCTS_LIMIT } from "@/shared/lib/shop/similarProducts";
 import { loadShopAdContext } from "@/shared/lib/shop/adContext";
 import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
@@ -90,7 +91,7 @@ export default async function ShopProductPage({
     // sits in (productRelations.ts). Built from the same catalogue.
     const bridges = buildBridgeRows(product, catalogue, similar.map((p) => p.id));
     // Real bills first: what customers actually bought with this (cached daily).
-    const together = await loadBoughtTogether(product.id, catalogue);
+    const [together, in3D] = await Promise.all([loadBoughtTogether(product.id, catalogue), standsIn3D(product, all)]);
     // What fits what, from the products' "Compatible Models" (compatibility.ts) — printer ↔ ink, razor ↔ blade.
     const compat = buildCompatRows(product, catalogue);
     // "Recommended": same department, other categories, not already on the page.
@@ -162,7 +163,7 @@ export default async function ShopProductPage({
                 </p>
             ) : null}
 
-            <ProductDetailView product={product} variants={buildVariantOptions(product, all)} />
+            <ProductDetailView product={product} variants={buildVariantOptions(product, all)} in3D={in3D} />
             <NoteViewed productId={product.id} />
 
             {pageAd ? <AdUnit ad={pageAd} className="mt-12" /> : null}

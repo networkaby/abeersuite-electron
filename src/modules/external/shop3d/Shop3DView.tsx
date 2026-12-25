@@ -23,7 +23,7 @@ function reachable(assets: string): string {
  * time, so nothing of it is in the normal shop's download. The cart is the shop's.
  * Leaving returns to the page they came from; coming Back finds them at the same spot (visit.ts).
  */
-export default function Shop3DView({ data, shopHref, cartHref }: { data: Shop3DData; shopHref: string; cartHref: string }) {
+export default function Shop3DView({ data, shopHref, cartHref, start }: { data: Shop3DData; shopHref: string; cartHref: string; /** `?product=` as typed. */ start?: string | string[] }) {
     const host = useRef<HTMLDivElement>(null);
     const handle = useRef<Shop3DHandle | null>(null);
     const router = useRouter();
@@ -48,6 +48,7 @@ export default function Shop3DView({ data, shopHref, cartHref }: { data: Shop3DD
                 onCart: () => router.push(cartHref),
                 onExit: () => (cameFromShop() ? router.back() : router.push(shopHref)),
                 resume: savedPlace(visit),
+                start: Number(start) || null, // one we do not have starts at the door
             });
             setState("ready");
         })().catch((e: unknown) => {
@@ -63,7 +64,7 @@ export default function Shop3DView({ data, shopHref, cartHref }: { data: Shop3DD
             handle.current?.destroy();
             handle.current = null;
         };
-    }, [data, router, shopHref, cartHref]);
+    }, [data, router, shopHref, cartHref, start]);
 
     return (
         <div className="fixed inset-0 z-[60] bg-[#0c1020] text-white">

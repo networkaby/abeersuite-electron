@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import type { VariantOption } from "@/shared/lib/shop/variants";
+import SeeIn3DLink from "@/modules/external/shop3d/SeeIn3DLink";
+import { SHOP_3D_PATH } from "@/shared/lib/constants/shop3d";
 import VariantPicker from "@/modules/external/shop/VariantPicker";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { useShopCartStore } from "@/store/external/shopCartStore";
@@ -21,9 +23,12 @@ export default function ProductPurchasePanel({
     product,
     preview = false,
     variants = [],
+    in3D = false,
 }: {
     product: ShopProductPublic;
     variants?: VariantOption[];
+    /** It stands in the 3D shop, and customers may go there (`standsIn3D`). */
+    in3D?: boolean;
     /**
      * Office full-page preview: no Share (it would copy the office address), no
      * View cart and no portal line — the desktop app has no shop pages, so those
@@ -182,6 +187,7 @@ export default function ProductPurchasePanel({
                         Out of stock — tap Show interest and we will tell you when it is back.
                     </p>
                 ) : null}
+                {in3D ? <SeeIn3DLink page={SHOP_3D_PATH} productId={product.id} className="mt-4 rounded-full" /> : null}
                 <div className="mt-4 flex flex-wrap gap-2">
                     <Button
                         type="button"

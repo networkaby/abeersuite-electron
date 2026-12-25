@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import AppProductView from "@/modules/external/shopApp/AppProductView";
+import { standsIn3D } from "@/modules/external/shop3d/loadShop3D";
 import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { similarProducts } from "@/shared/lib/shop/similarProducts";
@@ -32,5 +33,5 @@ export default async function CustomerAppProductPage({ params }: { params: Promi
         { title: "Similar products", items: similar },
         ...bridges.map((b) => ({ title: `Goes with this · ${b.collection}`, items: b.items })),
     ].map((r) => ({ ...r, items: r.items.map(toCardProduct) }));
-    return <AppProductView product={product} rows={rows} variants={buildVariantOptions(product, products, appProductPath)} />;
+    return <AppProductView product={product} in3D={await standsIn3D(product, products)} rows={rows} variants={buildVariantOptions(product, products, appProductPath)} />;
 }

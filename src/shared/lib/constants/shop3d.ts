@@ -10,6 +10,10 @@ export const SHOP_3D_PATH = "/3d";
 export const SHOP_3D_NAME = "Walk-in Shop";
 export const SHOP_3D_INVITE = "Walk into our shop (3D)";
 
+/** The button on a product page; the 3D shop then opens with that product in hand. */
+export const SHOP_3D_SEE_IT = "See it in the Walk-in Shop";
+export const shop3DAt = (page: string, productId: number) => `${page}?product=${productId}`;
+
 /** What stands on the shelves, by collection name, in walking order. Trial: two sections. */
 export const SHOP_3D_SECTIONS: { title: string; collection: string }[] = [
     { title: "Gaming", collection: "Gaming" },

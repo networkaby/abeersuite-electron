@@ -10,6 +10,7 @@ import AppProductRail from "@/modules/external/shopApp/AppProductRail";
 import { ImageViewer } from "@/shared/components/ImageViewer";
 import { viewerPhotoUrl } from "@/shared/lib/cloudinaryImage";
 import type { VariantOption } from "@/shared/lib/shop/variants";
+import SeeIn3DLink from "@/modules/external/shop3d/SeeIn3DLink";
 import VariantPicker from "@/modules/external/shop/VariantPicker";
 import { useCartCount } from "@/modules/external/shopApp/CustomerAppShell";
 import { APP, appLoginPath } from "@/modules/external/shopApp/appPaths";
@@ -34,12 +35,15 @@ export default function AppProductView({
     product: p,
     rows,
     variants = [],
+    in3D = false,
 }: {
     product: ShopProductPublic;
     /** The rows under the product (fits this, similar, goes with this), top first; an empty one is not drawn. */
     rows: { title: string; items: ShopCardProduct[] }[];
     /** Option buttons — the variant family (lib/shop/variants.ts). */
     variants?: VariantOption[];
+    /** It stands in the 3D shop, and customers may go there (`standsIn3D`). */
+    in3D?: boolean;
 }) {
     const router = useRouter();
     const add = useShopCartStore((s) => s.add);
@@ -177,6 +181,7 @@ export default function AppProductView({
                           ? "Available · ships in a few days"
                           : "Out of stock — tap Show interest and we will tell you when it is back"}
                 </p>
+                {in3D && <SeeIn3DLink page={`${APP}/3d`} productId={p.id} className="mt-3 rounded-xl" />}
             </div>
 
             <DeliveryCheck />
