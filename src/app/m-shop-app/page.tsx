@@ -11,7 +11,9 @@ import { loadShopBrands } from "@/shared/lib/shop/shopBrands";
 import { loadHomeLayout } from "@/shared/lib/shop/loadHomeLayout";
 import { activeSlides, resolveHomeSections, toHeroSlide } from "@/shared/lib/shop/homeLayout";
 import { businessTodayIso } from "@/shared/lib/format/formatDate";
-import { appProductsPath } from "@/modules/external/shopApp/appPaths";
+import WalkInBanner from "@/modules/external/shop3d/WalkInBanner";
+import { shop3dOnShow } from "@/modules/external/shop3d/shop3dOnShow";
+import { APP, appProductsPath } from "@/modules/external/shopApp/appPaths";
 import { unstable_cache } from "next/cache";
 
 // Rendered on request, never at build time: the build must not read the catalogue
@@ -30,7 +32,7 @@ const loadShopBrandsCached = unstable_cache(loadShopBrands, ["shop-app:brands"],
  * own slides (Customize Home), so one edit updates both.
  */
 export default async function CustomerAppHomePage() {
-    const [products, instances, brands] = await Promise.all([loadStorefrontProductsLive(), loadHomeLayoutCached(), loadShopBrandsCached()]);
+    const [products, instances, brands, walkIn] = await Promise.all([loadStorefrontProductsLive(), loadHomeLayoutCached(), loadShopBrandsCached(), shop3dOnShow()]);
     const todayIso = businessTodayIso();
     const hero = resolveHomeSections(instances, todayIso).find((i) => i.type === "hero");
     const slides = hero ? activeSlides(hero.content, todayIso).map(toHeroSlide) : [];
@@ -45,6 +47,11 @@ export default async function CustomerAppHomePage() {
             <AppHomeHeader />
             <CategoryStrip categories={storefrontCategories(products)} />
             <div className="space-y-2 pb-4">
+                {walkIn && (
+                    <div className="bg-background px-3 pb-1">
+                        <WalkInBanner href={`${APP}/3d`} />
+                    </div>
+                )}
                 <div className="bg-background pb-3">
                     <AppHeroSwiper slides={slides} />
                 </div>

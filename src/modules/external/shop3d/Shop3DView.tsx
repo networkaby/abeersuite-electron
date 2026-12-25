@@ -62,9 +62,9 @@ export default function Shop3DView({ data, shopHref, cartHref }: { data: Shop3DD
             <div ref={host} className="absolute inset-0" />
             {state !== "ready" && (
                 <div className="absolute inset-0 grid place-content-center gap-4 p-6 text-center">
-                    <p role="status">{state === "loading" ? "Opening the 3D shop…" : "The 3D shop could not open. Please use the normal shop."}</p>
+                    <p role="status">{state === "loading" ? "Opening the 3D shop…" : "The 3D shop could not open."}</p>
                     <Link href={shopHref} className="mx-auto inline-flex min-h-12 items-center rounded-lg bg-white px-5 font-semibold text-slate-900">
-                        Normal shop
+                        Back to old version
                     </Link>
                 </div>
             )}

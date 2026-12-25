@@ -12,6 +12,7 @@ import { Heart, GitCompare, ShoppingBag, Menu, UserRound, ShieldCheck } from "lu
 import ShopSearchBar from "./ShopSearchBar";
 import ShopBrandMark from "./ShopBrandMark";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
+import { SHOP_3D_NAME, SHOP_3D_PATH } from "@/shared/lib/constants/shop3d";
 import CartServerSync from "@/store/external/CartServerSync";
 import {
     DropdownMenu,
@@ -25,7 +26,7 @@ import {
 const iconBtn =
     "relative inline-flex size-11 shrink-0 touch-manipulation items-center justify-center rounded-full sm:size-10";
 
-export default function ShopHeader() {
+export default function ShopHeader({ walkIn }: { walkIn: boolean }) {
     const cartCount = useShopCartStore((s) => s.lines.reduce((a, l) => a + l.quantity, 0));
     const wishCount = useShopWishlistStore((s) => s.productIds.length);
     const compareCount = useShopCompareStore((s) => s.productIds.length);
@@ -91,6 +92,11 @@ export default function ShopHeader() {
                                 <DropdownMenuItem asChild>
                                     <Link href="/shop">Browse shop</Link>
                                 </DropdownMenuItem>
+                                {walkIn ? (
+                                    <DropdownMenuItem asChild>
+                                        <Link href={SHOP_3D_PATH} prefetch={false}>{SHOP_3D_NAME}</Link>
+                                    </DropdownMenuItem>
+                                ) : null}
                                 <DropdownMenuItem asChild>
                                     <Link href="/shop/cart">Cart</Link>
                                 </DropdownMenuItem>
@@ -169,6 +175,11 @@ export default function ShopHeader() {
                     <Button variant="ghost" size="sm" className="touch-manipulation" asChild>
                         <Link href="/shop">Browse shop</Link>
                     </Button>
+                    {walkIn ? (
+                        <Button variant="ghost" size="sm" className="touch-manipulation" asChild>
+                            <Link href={SHOP_3D_PATH} prefetch={false}>{SHOP_3D_NAME}</Link>
+                        </Button>
+                    ) : null}
                     {/* When logged in, the account button (top-right) already links to the
                         portal — don't show a second Portal link. */}
                     {!authenticated ? (

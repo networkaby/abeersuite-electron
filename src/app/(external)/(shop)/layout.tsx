@@ -1,4 +1,5 @@
 import StorefrontChrome from "@/modules/external/shop/StorefrontChrome";
+import { shop3dOnShow } from "@/modules/external/shop3d/shop3dOnShow";
 
 /**
  * Shared chrome for the whole shopping surface. The `(shop)` group adds NO URL
@@ -11,6 +12,6 @@ import StorefrontChrome from "@/modules/external/shop/StorefrontChrome";
  * `shop/layout.tsx` names the catalog section, `[slug]/page.tsx` names the
  * product or listing.
  */
-export default function ShopGroupLayout({ children }: { children: React.ReactNode }) {
-    return <StorefrontChrome>{children}</StorefrontChrome>;
+export default async function ShopGroupLayout({ children }: { children: React.ReactNode }) {
+    return <StorefrontChrome walkIn={await shop3dOnShow()}>{children}</StorefrontChrome>;
 }

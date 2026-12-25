@@ -4,7 +4,7 @@ import CartServerSync from "@/store/external/CartServerSync";
 import Shop3DView from "@/modules/external/shop3d/Shop3DView";
 import { loadShop3D } from "@/modules/external/shop3d/loadShop3D";
 
-// A hidden trial: nothing links here and search engines are told to stay away.
+// Links lead here only when App Settings → 3D shop says "on" (shop3dOnShow). Search engines read the normal shop.
 export const metadata: Metadata = { title: "3D shop", robots: { index: false, follow: false } };
 
 // The switch (App Settings → 3D shop) is read on request; the product list is cached.

@@ -6,6 +6,10 @@
 /** Website page. The customer app's own is `${APP}/3d`. */
 export const SHOP_3D_PATH = "/3d";
 
+/** The words customers see on every way in. */
+export const SHOP_3D_NAME = "Walk-in Shop";
+export const SHOP_3D_INVITE = "Walk into our shop (3D)";
+
 /** What stands on the shelves, by collection name, in walking order. Trial: two sections. */
 export const SHOP_3D_SECTIONS: { title: string; collection: string }[] = [
     { title: "Gaming", collection: "Gaming" },

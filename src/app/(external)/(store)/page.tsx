@@ -29,6 +29,9 @@ import BrandStrip from "@/modules/external/store/BrandStrip";
 import ShopCatalogClient from "@/modules/external/shop/ShopCatalogClient";
 import { BuyAgainRail, RecentlyViewedRail } from "@/modules/external/shop/PersonalRails";
 import { BEST_SELLERS_POOL, loadBestSellers } from "@/shared/lib/shop/salesSignals";
+import WalkInBanner from "@/modules/external/shop3d/WalkInBanner";
+import { shop3dOnShow } from "@/modules/external/shop3d/shop3dOnShow";
+import { SHOP_3D_PATH } from "@/shared/lib/constants/shop3d";
 import JsonLd from "@/shared/components/JsonLd";
 import { buildSiteLd } from "@/shared/lib/seo/jsonLd";
 
@@ -203,11 +206,12 @@ export default async function StoreHomePage({
     const sp = await searchParams;
     const initialCategory = sp.category && sp.category !== "" ? sp.category : "all";
 
-    const [all, instances, adContext, tiles] = await Promise.all([
+    const [all, instances, adContext, tiles, walkIn] = await Promise.all([
         loadStorefrontProductsLive(),
         loadHomeLayout(),
         loadShopAdContext(sp),
         loadBrowseTiles(),
+        shop3dOnShow(),
     ]);
     const products = forCatalogue(all);
     // The catalog section answers ?q=, and a search still finds a sold-out product, last.
@@ -240,8 +244,16 @@ export default async function StoreHomePage({
             {/* The page's single h1 — see STORE_PAGE_HEADING for why it is hidden. */}
             <h1 className="sr-only">{STORE_PAGE_HEADING}</h1>
 
-            {winners.map((inst) => (
-                <Fragment key={inst.id}>{renderSection(inst, data, todayIso)}</Fragment>
+            {/* After the first section (the hero), so the shop still opens the way it always did. */}
+            {winners.map((inst, i) => (
+                <Fragment key={inst.id}>
+                    {renderSection(inst, data, todayIso)}
+                    {walkIn && i === 0 && (
+                        <div className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-6">
+                            <WalkInBanner href={SHOP_3D_PATH} />
+                        </div>
+                    )}
+                </Fragment>
             ))}
         </main>
     );

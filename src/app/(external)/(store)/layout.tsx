@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import StorefrontChrome from "@/modules/external/shop/StorefrontChrome";
+import { shop3dOnShow } from "@/modules/external/shop3d/shop3dOnShow";
 import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 
 export const metadata: Metadata = {
@@ -18,6 +19,6 @@ export const metadata: Metadata = {
     applicationName: COMPANY_DETAILS.brandName,
 };
 
-export default function StoreLayout({ children }: { children: React.ReactNode }) {
-    return <StorefrontChrome>{children}</StorefrontChrome>;
+export default async function StoreLayout({ children }: { children: React.ReactNode }) {
+    return <StorefrontChrome walkIn={await shop3dOnShow()}>{children}</StorefrontChrome>;
 }

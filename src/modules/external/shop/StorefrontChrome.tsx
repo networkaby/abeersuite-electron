@@ -16,10 +16,10 @@ import ShopFooter from "@/modules/external/shop/ShopFooter";
  * Each of those layouts keeps its OWN `metadata` export — the shell is the
  * markup they share, not their titles.
  */
-export default function StorefrontChrome({ children }: { children: React.ReactNode }) {
+export default function StorefrontChrome({ children, walkIn = false }: { children: React.ReactNode; /** Link the 3D shop in the menu (`shop3dOnShow`). */ walkIn?: boolean }) {
     return (
         <div className="min-h-screen flex flex-col bg-background text-foreground">
-            <ShopHeader />
+            <ShopHeader walkIn={walkIn} />
             <div className="flex-1">{children}</div>
             <ShopFooter />
         </div>

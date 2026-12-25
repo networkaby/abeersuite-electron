@@ -6,7 +6,7 @@ import { loadShop3D } from "@/modules/external/shop3d/loadShop3D";
 // The switch (App Settings → 3D shop) is read on request; the product list is cached.
 export const dynamic = "force-dynamic";
 
-/** The 3D shop inside the customer app — hidden trial, no button leads here yet. */
+/** The 3D shop inside the customer app — buttons lead here only when App Settings → 3D shop says "on". */
 export default async function CustomerApp3DPage() {
     const data = await loadShop3D("app");
     if (!data) notFound();
