@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/shared/lib/api";
 import { requirePortalAccountContext } from "@/shared/lib/auth/portalAuthGuard";
-import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { loadBuyAgain } from "@/shared/lib/shop/salesSignals";
 
 /**
@@ -15,7 +15,7 @@ export async function GET() {
         if (response) return response;
         const products = await loadBuyAgain(
             context.options.map((o) => o.accountId),
-            await loadStorefrontProductsCached()
+            await loadStorefrontProductsLive()
         );
         return NextResponse.json(products, { headers: { "Cache-Control": "private, no-store" } });
     } catch (e) {

@@ -3,7 +3,7 @@ import AppHeroSwiper from "@/modules/external/shopApp/AppHeroSwiper";
 import AppProductRail from "@/modules/external/shopApp/AppProductRail";
 import AppRecentlyViewed from "@/modules/external/shopApp/AppRecentlyViewed";
 import { BrandRow, CategoryStrip, DealsGrid, HomeSection, ProductGrid } from "@/modules/external/shopApp/AppHomeSections";
-import { loadStorefrontProductsCached, pickDeals, pickFeatured, storefrontCategories } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive, pickDeals, pickFeatured, storefrontCategories } from "@/shared/lib/shop/storefrontProducts";
 import { loadShopBrands } from "@/shared/lib/shop/shopBrands";
 import { loadHomeLayout } from "@/shared/lib/shop/loadHomeLayout";
 import { activeSlides, resolveHomeSections, toHeroSlide } from "@/shared/lib/shop/homeLayout";
@@ -12,8 +12,8 @@ import { appProductsPath } from "@/modules/external/shopApp/appPaths";
 import { unstable_cache } from "next/cache";
 
 // Rendered on request, never at build time: the build must not read the catalogue
-// (on a schema release the build DB lacks the new columns). The product list is
-// still cached 5 minutes (layout and brands too), so opening the app costs no extra database read.
+// (on a schema release the build DB lacks the new columns). Product
+// words and photos, layout and brands are saved 5 minutes; price and stock are read live.
 export const dynamic = "force-dynamic";
 
 const loadHomeLayoutCached = unstable_cache(loadHomeLayout, ["shop-app:home-layout"], { revalidate: 300 });
@@ -27,7 +27,7 @@ const loadShopBrandsCached = unstable_cache(loadShopBrands, ["shop-app:brands"],
  * own slides (Customize Home), so one edit updates both.
  */
 export default async function CustomerAppHomePage() {
-    const [products, instances, brands] = await Promise.all([loadStorefrontProductsCached(), loadHomeLayoutCached(), loadShopBrandsCached()]);
+    const [products, instances, brands] = await Promise.all([loadStorefrontProductsLive(), loadHomeLayoutCached(), loadShopBrandsCached()]);
     const todayIso = businessTodayIso();
     const hero = resolveHomeSections(instances, todayIso).find((i) => i.type === "hero");
     const slides = hero ? activeSlides(hero.content, todayIso).map(toHeroSlide) : [];

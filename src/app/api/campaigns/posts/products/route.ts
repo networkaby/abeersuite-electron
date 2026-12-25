@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/shared/lib/api";
 import { productPath } from "@/shared/lib/shop/productPublic";
-import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import type { PostProduct } from "@/modules/campaigns/lib/post";
 import { requireProductPickRead } from "@/modules/campaigns/lib/campaignAccess";
 
 /**
  * GET /api/campaigns/posts/products — the products a post can start from: what
- * the shop shows customers (the same 5-minute list the customer app reads),
+ * the shop shows customers (the same list the customer app reads),
  * trimmed to what the picker and the starting caption need. The composer reads
  * it once per page, only when "From a product" is used.
  */
@@ -28,7 +28,7 @@ export async function GET() {
     if (response) return response;
 
     try {
-        const products: PostProduct[] = (await loadStorefrontProductsCached()).map((p) => ({
+        const products: PostProduct[] = (await loadStorefrontProductsLive()).map((p) => ({
             id: p.id,
             name: p.displayName,
             category: p.category,

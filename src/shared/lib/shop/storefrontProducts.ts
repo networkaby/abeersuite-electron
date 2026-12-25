@@ -108,50 +108,54 @@ export async function loadStorefrontProducts(
  *  family or label) calls `revalidateTag(STOREFRONT_PRODUCTS_TAG, { expire: 0 })`. */
 export const STOREFRONT_PRODUCTS_TAG = "shop:storefront-products";
 
-/** No price or stock in here, and no rule applied yet: both are decided live, on each visit. */
+/** Products saved together: one saved entry may not pass 2 MB, and over that Next quietly
+ *  saves nothing, so every visit would read it all again. 252 products were 0.6 MB. */
+const SAVED_TOGETHER = 250;
+
+/** The words of one id range. No price or stock in here, and no rule applied yet: both are
+ *  decided live, on each visit. By id, not by page number, so a product never moves between two. */
 const loadContentCached = unstable_cache(
-    async () => {
-        const [rows, groupIndex] = await Promise.all([
-            prisma.invProduct.findMany({ where: LISTED, select: CONTENT_SELECT, orderBy: CATALOGUE_ORDER }),
-            loadShopGroupIndex(),
-        ]);
-        return { rows, groups: [...groupIndex] }; // the cache is JSON: a Map would come back empty
-    },
-    ["shop:storefront-content"],
+    (part: number) => prisma.invProduct.findMany({
+        where: { ...LISTED, id: { gte: part * SAVED_TOGETHER, lt: (part + 1) * SAVED_TOGETHER } },
+        select: CONTENT_SELECT,
+    }),
+    ["shop:storefront-words"],
     { revalidate: 300, tags: [STOREFRONT_PRODUCTS_TAG] },
 );
 
-/** Price, stock and the shop's own rules now; visits in the same moment share one read. */
-const loadLive = shareFor(SHOP_LIVE_SHARE_MS, async () => {
-    const reading = prisma.invProduct.findMany({ where: LISTED, select: LIVE_SELECT }).then((rows) => rows);
-    const [rows, context] = await Promise.all([reading, loadSellingContext(reading.then((r) => r.map((p) => p.id)))]);
-    return { byId: new Map(rows.map((r) => [r.id, r])), context };
-});
-
-/**
- * The same list for the home page and /shop: words and photos from the saved copy,
- * price and stock live. Unlisted since → gone at once; newly listed or edited →
- * when the saved copy is next refreshed.
- */
-export async function loadStorefrontProductsLive(): Promise<ShopProductPublic[]> {
-    const [content, live] = await Promise.all([loadContentCached(), loadLive()]);
-    const rows = content.rows.flatMap((c) => {
-        const now = live.byId.get(c.id);
-        return now ? [{ ...c, ...now }] : [];
-    });
-    return toStorefront(rows, live.context, new Map(content.groups));
-}
-
-/**
- * The same list, kept for 5 minutes — for the customer app's screens, which
- * read it on every open (search, lists). Price and stock are in the saved copy too:
- * after 5 minutes the next visitor still gets the old one while it refreshes, so
- * after a quiet hour a price can be an hour old. Use the live list where that matters.
- */
-export const loadStorefrontProductsCached = unstable_cache(() => loadStorefrontProducts(), ["shop:storefront-products"], {
+/** As a list: the cache is JSON, and a Map would come back empty. */
+const loadGroupsCached = unstable_cache(async () => [...await loadShopGroupIndex()], ["shop:storefront-groups"], {
     revalidate: 300,
     tags: [STOREFRONT_PRODUCTS_TAG],
 });
+
+/** Price, stock and the shop's own rules now; visits in the same moment share one read. */
+const loadLive = shareFor(SHOP_LIVE_SHARE_MS, async () => {
+    const reading = prisma.invProduct.findMany({ where: LISTED, select: LIVE_SELECT, orderBy: CATALOGUE_ORDER }).then((rows) => rows);
+    const [rows, context] = await Promise.all([reading, loadSellingContext(reading.then((r) => r.map((p) => p.id)))]);
+    return { rows, context };
+});
+
+/**
+ * The same list for every page and API many people open: words and photos from the
+ * saved copy, price and stock live. Unlisted since → gone at once; newly listed or
+ * edited → when the saved copy is next refreshed. (`unstable_cache` gives the expired
+ * copy to the next visitor and refreshes behind it, so price must never go in there.)
+ */
+export async function loadStorefrontProductsLive(): Promise<ShopProductPublic[]> {
+    const live = await loadLive();
+    const parts = [...new Set(live.rows.map((r) => Math.floor(r.id / SAVED_TOGETHER)))];
+    const [groups, ...content] = await Promise.all([loadGroupsCached(), ...parts.map((n) => loadContentCached(n))]);
+    const words = new Map(content.flat().map((c) => [c.id, c]));
+    const rows = live.rows.flatMap((now) => {
+        const c = words.get(now.id);
+        return c ? [{ ...c, ...now }] : [];
+    });
+    return toStorefront(rows, live.context, new Map(groups));
+}
+
+/** The old name, still imported by the 3D shop (loadShop3D.ts) only. */
+export const loadStorefrontProductsCached = loadStorefrontProductsLive;
 
 export type StorefrontCategory = { name: string; count: number; fallbackImageUrl: string | null };
 

@@ -4,7 +4,7 @@ import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadShopProduct } from "@/shared/lib/shop/loadShopProduct";
-import { loadStorefrontProducts, loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProducts, loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { groupHref, groupSubtreeIds, loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { resolveShopSlugTarget, type ShopSlugTarget } from "@/shared/lib/shop/shopSlug";
 import ShopRemoteImage from "@/modules/external/shop/ShopRemoteImage";
@@ -90,7 +90,7 @@ export default async function ShopSlugPage({
         loadShopAdContext(sp),
         loadBrowseTiles(),
         loadShopGroupIndex(),
-        loadStorefrontProductsCached(),
+        loadStorefrontProductsLive(),
     ]);
     const related = relatedTiles(target, products, tiles, groupIndex);
 

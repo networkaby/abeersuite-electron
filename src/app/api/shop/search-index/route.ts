@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/shared/lib/api";
-import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { loadBrowseTiles } from "@/shared/lib/shop/browseTiles";
 import { compatibleModels } from "@/shared/lib/shop/compatibility";
 
@@ -8,12 +8,12 @@ import { compatibleModels } from "@/shared/lib/shop/compatibility";
  * What the website search box suggests from, fetched once when the shopper
  * first touches the box — then every keystroke is answered in the browser,
  * never a server call per letter. Slim on purpose: only what a suggestion row
- * shows. Built from the 5-minute cached catalogue and tiles, and cached at the
- * edge for the same 5 minutes, so it costs no database read per visitor.
+ * shows. Cached at the edge for 5 minutes, so it costs
+ * no database read per visitor.
  */
 export async function GET() {
     try {
-        const [products, tiles] = await Promise.all([loadStorefrontProductsCached(), loadBrowseTiles()]);
+        const [products, tiles] = await Promise.all([loadStorefrontProductsLive(), loadBrowseTiles()]);
         const body = {
             products: products.map((p) => ({
                 id: p.id,

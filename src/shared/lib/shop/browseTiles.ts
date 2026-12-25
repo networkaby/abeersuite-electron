@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
-import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { groupSubtreeIds, loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 
 /**
@@ -21,7 +21,7 @@ const byCount = (a: BrowseTile, b: BrowseTile) => b.count - a.count || a.name.lo
 
 async function buildBrowseTiles(): Promise<BrowseTiles> {
     const [products, groupIndex, groups, collections, brands] = await Promise.all([
-        loadStorefrontProductsCached(),
+        loadStorefrontProductsLive(),
         loadShopGroupIndex(),
         prisma.invProductGroup.findMany({
             where: { isActive: true, slug: { not: null } },

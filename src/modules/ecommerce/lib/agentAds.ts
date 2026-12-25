@@ -7,7 +7,7 @@ import { shopAdsMode, type ShopAdsMode } from "@/modules/incoming/lib/incomingCa
 import { publishChangeServer } from "@/shared/lib/realtime/serverPublish";
 import { businessTodayIso } from "@/shared/lib/format/formatDate";
 import { uploadToCloudinary } from "@/shared/lib/cloudinary";
-import { loadStorefrontProductsCached, pickDeals, storefrontCategories } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive, pickDeals, storefrontCategories } from "@/shared/lib/shop/storefrontProducts";
 import { productPath, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { changeShopAds, readShopAdsSaved } from "@/shared/lib/shop/shopAdsStore";
 import {
@@ -109,7 +109,7 @@ async function productRows(list: ShopProductPublic[]) {
 
 /** Categories on the shop, and products: the best deals, or up to 30 matches for `q` (name, brand, category or SKU). */
 export async function agentAdCatalogue(q: string | null) {
-    const products = await loadStorefrontProductsCached();
+    const products = await loadStorefrontProductsLive();
     let picked: ShopProductPublic[];
     if (q) {
         const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -131,7 +131,7 @@ export async function agentAdCatalogue(q: string | null) {
 
 async function resolveInput(input: AdInput): Promise<Omit<AdInput, "sku">> {
     const { sku, ...rest } = input;
-    const products = await loadStorefrontProductsCached();
+    const products = await loadStorefrontProductsLive();
     if (sku) {
         const row = await prisma.invProduct.findFirst({ where: { sku: { equals: sku, mode: "insensitive" } }, select: { id: true } });
         if (!row) throw new AgentAdError(`sku: no product with SKU ${sku}`);

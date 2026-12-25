@@ -5,9 +5,9 @@ import ProductDetailView from "@/modules/external/shop/ProductDetailView";
 import ProductRail from "@/modules/external/shop/ProductRail";
 import { NoteViewed, RecentlyViewedRail } from "@/modules/external/shop/PersonalRails";
 import AdUnit from "@/modules/external/shop/ads/AdUnit";
-import { loadSimilarProducts, SIMILAR_PRODUCTS_LIMIT } from "@/shared/lib/shop/similarProducts";
+import { similarProducts, SIMILAR_PRODUCTS_LIMIT } from "@/shared/lib/shop/similarProducts";
 import { loadShopAdContext } from "@/shared/lib/shop/adContext";
-import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { buildBridgeRows } from "@/shared/lib/shop/productRelations";
 import { buildCompatRows } from "@/shared/lib/shop/compatibility";
 import { buildVariantOptions } from "@/shared/lib/shop/variants";
@@ -73,21 +73,18 @@ export default async function ShopProductPage({
     // which pooled every mouse, keyboard, cabinet and monitor together (all root
     // at "IT Products") and fetched them unbounded — now that the catalogue is
     // actually classified that is 80+ cards on a single product page.
-    // A few rows past the rail's limit are loaded on purpose: they are what a
+    // A few rows past the rail's limit are taken on purpose: they are what a
     // product ad on this page may pick from, since everything in the rail is
     // already on the page and an ad never repeats a visible product.
-    const [similarPool, adContext, groupIndex, catalogue] = await Promise.all([
-        loadSimilarProducts(
-            { id: product.id, groupId: product.groupId, collections: product.collections },
-            SIMILAR_PRODUCTS_LIMIT + 4
-        ),
+    const [adContext, groupIndex, catalogue] = await Promise.all([
         loadShopAdContext(searchParams),
         loadShopGroupIndex(),
-        loadStorefrontProductsCached(),
+        loadStorefrontProductsLive(),
     ]);
+    const similarPool = similarProducts(product, catalogue, groupIndex, SIMILAR_PRODUCTS_LIMIT + 4);
     const similar = similarPool.slice(0, SIMILAR_PRODUCTS_LIMIT);
     // Collections bridge to OTHER groups: one row per collection the product
-    // sits in (productRelations.ts). Built from the cached catalogue.
+    // sits in (productRelations.ts). Built from the same catalogue.
     const bridges = buildBridgeRows(product, catalogue, similar.map((p) => p.id));
     // Real bills first: what customers actually bought with this (cached daily).
     const together = await loadBoughtTogether(product.id, catalogue);

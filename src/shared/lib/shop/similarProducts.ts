@@ -1,12 +1,6 @@
-import { prisma } from "@/shared/lib/prisma/prismaClient";
-import { invProductToPublic, SHOP_PUBLIC_INCLUDE, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
-import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
-import { loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
-import { loadShopStockPolicy } from "@/shared/lib/shop/stockPolicy";
-import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
-import { resolveProductAvailability } from "@/modules/ecommerce/lib/shopStock";
+import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
+import type { ShopGroupIndex } from "@/shared/lib/shop/groupTree";
 import { sharedCollections } from "@/shared/lib/shop/productRelations";
-import { ancestorIds, childrenMap, subtreeIds } from "@/shared/lib/tree";
 
 /**
  * "Similar products" — substitutes for the item being viewed.
@@ -34,69 +28,29 @@ import { ancestorIds, childrenMap, subtreeIds } from "@/shared/lib/tree";
 /** How many "More like this" cards a product page shows. */
 export const SIMILAR_PRODUCTS_LIMIT = 12;
 
-/** Every group's id + parent, read once per request — both walks below use it. */
-async function loadGroupLinks() {
-    return prisma.invProductGroup.findMany({ select: { id: true, parentId: true } });
-}
-
-export async function loadSimilarProducts(
-    product: { id: number; groupId: number | null; collections?: string[] },
+/** Picked from the catalogue the page already has (`loadStorefrontProductsLive`), so it reads nothing itself. */
+export function similarProducts(
+    product: Pick<ShopProductPublic, "id" | "groupId" | "collections">,
+    catalogue: ShopProductPublic[],
+    groupIndex: ShopGroupIndex,
     limit = SIMILAR_PRODUCTS_LIMIT
-): Promise<ShopProductPublic[]> {
+): ShopProductPublic[] {
     if (product.groupId == null) return [];
-
-    const [bands, policy, groupIndex] = await Promise.all([
-        loadBarcodeBands(),
-        loadShopStockPolicy(),
-        loadShopGroupIndex(),
-    ]);
-
-    const picked: ShopProductPublic[] = [];
-    const takenIds = new Set<number>([product.id]);
-
-    // Widen one rung at a time: the exact group first, then each ancestor's
-    // whole subtree. Stop as soon as the row is full.
-    // One read of the group links (was one per ancestor).
-    const links = await loadGroupLinks();
-    const parentOf = new Map(links.map((g) => [g.id, g.parentId]));
-    const kids = childrenMap(links);
-    const rungs: number[][] = [[product.groupId]];
-    for (const a of ancestorIds(product.groupId, (id) => parentOf.get(id))) rungs.push(subtreeIds(kids, a));
-
-    for (const groupIds of rungs) {
-        if (picked.length >= limit) break;
-        const rows = await prisma.invProduct.findMany({
-            where: {
-                isListedInShop: true,
-                isActive: true,
-                groupId: { in: groupIds },
-                id: { notIn: [...takenIds] },
-            },
-            include: SHOP_PUBLIC_INCLUDE,
-            // Over-fetch: rows are dropped by the availability gate below and
-            // re-ranked by shared collections, so the rung is read wider than
-            // the row (a leaf group holds tens, not thousands).
-            take: Math.max(limit * 3, 120),
-            orderBy: { id: "asc" },
-        });
-
-        const bundleMap = rows.length > 0 ? await loadBundleShopMap(prisma, rows.map((r) => r.id), bands) : new Map();
-        const mine = new Set(product.collections ?? []);
-        const rung = [];
-        for (const p of rows) {
-            const b = bundleMap.get(p.id);
-            const avail = resolveProductAvailability(p, policy, b);
-            if (!avail.visible) continue;
-            rung.push(invProductToPublic(p, { bands, avail, groupIndex, bundle: b }));
-        }
-        // Stable: equal scores keep the id order the rail always had.
-        if (mine.size > 0) rung.sort((a, b) => sharedCollections(b, mine) - sharedCollections(a, mine));
-        for (const p of rung) {
-            if (picked.length >= limit) break;
-            takenIds.add(p.id);
-            picked.push(p);
-        }
-    }
-
-    return picked;
+    const mine = new Set(product.collections);
+    // Nearest first: the exact group, then each ancestor with everything under it.
+    const rungs = [product.groupId, ...(groupIndex.get(product.groupId)?.ancestors ?? []).map((a) => a.id)];
+    const rungOf = (p: ShopProductPublic) => {
+        if (p.groupId == null) return -1;
+        if (p.groupId === product.groupId) return 0;
+        const under = new Set([p.groupId, ...(groupIndex.get(p.groupId)?.ancestors ?? []).map((a) => a.id)]);
+        return rungs.findIndex((id, i) => i > 0 && under.has(id));
+    };
+    return catalogue
+        .flatMap((p) => {
+            const rung = p.id === product.id ? -1 : rungOf(p);
+            return rung < 0 ? [] : [{ p, rung, shared: sharedCollections(p, mine) }];
+        })
+        .sort((a, b) => a.rung - b.rung || b.shared - a.shared || a.p.id - b.p.id)
+        .slice(0, limit)
+        .map(({ p }) => p);
 }

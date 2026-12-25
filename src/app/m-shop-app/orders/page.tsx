@@ -8,7 +8,7 @@ import { orderHeadline } from "@/modules/external/shopApp/appOrderStatus";
 import { APP } from "@/modules/external/shopApp/appPaths";
 import ChatHeaderButton from "@/modules/external/portal/chat/ChatHeaderButton";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
-import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 
 /**
  * Orders tab: one card per order — the first item's photo, where it is
@@ -18,7 +18,7 @@ import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProduc
  */
 export default async function CustomerAppOrdersPage() {
     const customerId = await requireAppCustomer(`${APP}/orders`);
-    const [orders, products] = await Promise.all([loadPortalOrders(customerId), loadStorefrontProductsCached()]);
+    const [orders, products] = await Promise.all([loadPortalOrders(customerId), loadStorefrontProductsLive()]);
     // A photo for the card: the first line's product, when it is still in the shop.
     const photoByName = new Map(products.map((p) => [p.name, p.galleryUrls[0] ?? p.imageUrl]));
 

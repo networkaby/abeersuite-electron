@@ -4,7 +4,7 @@ import { COMPANY_DETAILS } from "@/shared/lib/constants/companyDetails";
 import { NEWSLETTER_DAILY_CAP, NEWSLETTER_GAP_MS } from "@/shared/lib/constants/campaigns";
 import { formatRupees } from "@/shared/lib/format/moneyInr";
 import { productPath } from "@/shared/lib/shop/productPublic";
-import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { emailBodyToHtml, fillEmail, unsubscribeLine } from "@/shared/lib/email/emailTemplates";
 import { sendMarketingEmail } from "@/shared/lib/email/marketingEmail";
 import { isEmailConfigured } from "@/shared/lib/email/sendEmail";
@@ -29,7 +29,7 @@ type Card = { name: string; price: string; mrp: string | null; link: string; ima
 /** The chosen shop products, in the order picked; one the shop no longer shows is skipped. */
 async function productCards(ids: number[]): Promise<Card[]> {
     if (!ids.length) return [];
-    const byId = new Map((await loadStorefrontProductsCached()).map((p) => [p.id, p]));
+    const byId = new Map((await loadStorefrontProductsLive()).map((p) => [p.id, p]));
     return ids.flatMap((id) => {
         const p = byId.get(id);
         if (!p) return [];

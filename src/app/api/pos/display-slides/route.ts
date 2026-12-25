@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/shared/lib/auth/permissions";
 import { handleApiError } from "@/shared/lib/api";
-import { loadStorefrontProductsCached } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { QR_SLIDE_PRODUCTS_MAX, type QrSlideProduct } from "@/modules/pos/lib/qrSlides";
 
 /**
@@ -11,7 +11,7 @@ import { QR_SLIDE_PRODUCTS_MAX, type QrSlideProduct } from "@/modules/pos/lib/qr
  *
  * "Offer" = what the shop itself shows: listed, orderable, with a photo, and
  * either priced below MRP or carrying a shop badge. Biggest saving first. The
- * shop's own 5-minute cached list, so a counter asking costs no extra query.
+ * shop's own list; many counters asking in one moment share one small read.
  */
 
 export async function GET() {
@@ -19,7 +19,7 @@ export async function GET() {
     if (response) return response;
 
     try {
-        const rows = (await loadStorefrontProductsCached())
+        const rows = (await loadStorefrontProductsLive())
             .map((p) => ({ p, image: p.imageUrl ?? p.galleryUrls[0] ?? null }))
             .filter(({ p, image }) => p.orderable && p.pricePaise > 0 && image && /^https?:\/\//.test(image))
             .map(({ p, image }) => {
