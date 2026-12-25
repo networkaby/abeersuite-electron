@@ -1,0 +1,50 @@
+{
+ "sku": "644805",
+ "form": {
+  "box": "carton",
+  "form": "solid",
+  "sides": {},
+  "retag": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796931139/shop/products/xgu7ov3nca1iwiomlwxj.webp": "box_front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1794741809/shop/products/ice2vluzufataxwdhddd.jpg": "box_back"
+  },
+  "corners": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796931139/shop/products/xgu7ov3nca1iwiomlwxj.webp": [
+    [
+     0.1751,
+     0.154
+    ],
+    [
+     0.8354,
+     0.154
+    ],
+    [
+     0.8481,
+     0.9198
+    ],
+    [
+     0.1709,
+     0.9093
+    ]
+   ],
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1794741809/shop/products/ice2vluzufataxwdhddd.jpg": [
+    [
+     0.1821,
+     0.2785
+    ],
+    [
+     0.8432,
+     0.2785
+    ],
+    [
+     0.8854,
+     0.8797
+    ],
+    [
+     0.1343,
+     0.8734
+    ]
+   ]
+  }
+ }
+}

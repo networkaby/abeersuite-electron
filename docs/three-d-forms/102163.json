@@ -1,0 +1,13 @@
+{
+ "sku": "102163",
+ "form": {
+  "box": "card",
+  "form": "solid",
+  "sides": {},
+  "retag": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796930382/shop/products/hhbkslftoppbkoxfspyu.webp": "box_front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796930392/shop/products/ulzfecn4fon4wk4vxkzy.webp": "box_back"
+  },
+  "corners": {}
+ }
+}

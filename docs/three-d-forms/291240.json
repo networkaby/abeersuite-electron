@@ -1,0 +1,91 @@
+{
+ "sku": "291240",
+ "form": {
+  "box": "carton",
+  "form": "solid",
+  "sides": {},
+  "retag": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796921020/shop/products/xxzazsipeq3p30xtalnd.webp": "front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796454266/shop/products/otrpzqclpon0xulsrgby.jpg": "right",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796454304/shop/products/bpf7t3eqyydxqjvena8k.jpg": "bottom",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1795267131/shop/products/cebfbwhmdiyn3gngkk10.jpg": "box_front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1795267175/shop/products/iedaxqlp1rjoouvmox1a.jpg": "box_back",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1795267199/shop/products/env1raswdmyyanpgeiqd.jpg": "box_left",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1795267225/shop/products/blxaihnnhoggbypl8lcj.jpg": "box_right"
+  },
+  "corners": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1795267131/shop/products/cebfbwhmdiyn3gngkk10.jpg": [
+    [
+     0.2215,
+     0.173
+    ],
+    [
+     0.8235,
+     0.1793
+    ],
+    [
+     0.8179,
+     0.9114
+    ],
+    [
+     0.2018,
+     0.9072
+    ]
+   ],
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1795267175/shop/products/iedaxqlp1rjoouvmox1a.jpg": [
+    [
+     0.2243,
+     0.2363
+    ],
+    [
+     0.801,
+     0.2384
+    ],
+    [
+     0.8094,
+     0.9494
+    ],
+    [
+     0.2159,
+     0.9494
+    ]
+   ],
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1795267199/shop/products/env1raswdmyyanpgeiqd.jpg": [
+    [
+     0.3425,
+     0.173
+    ],
+    [
+     0.68,
+     0.1751
+    ],
+    [
+     0.6772,
+     0.9768
+    ],
+    [
+     0.3481,
+     0.9768
+    ]
+   ],
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1795267225/shop/products/blxaihnnhoggbypl8lcj.jpg": [
+    [
+     0.3425,
+     0.154
+    ],
+    [
+     0.6632,
+     0.1519
+    ],
+    [
+     0.6603,
+     0.9557
+    ],
+    [
+     0.3284,
+     0.9536
+    ]
+   ]
+  }
+ }
+}

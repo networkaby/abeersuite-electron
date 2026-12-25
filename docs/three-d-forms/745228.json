@@ -1,0 +1,52 @@
+{
+ "sku": "745228",
+ "form": {
+  "box": "carton",
+  "form": "solid",
+  "sides": {},
+  "retag": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796931274/shop/products/jdj11vn2ytptmsc9phiq.webp": "front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796931287/shop/products/s79imjz2wt1krkycairm.webp": "back",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796566331/shop/products/m42lxuyliutnl1jqzx5i.jpg": "box_back",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796566408/shop/products/m92j3bfudoxnzee4bmcn.jpg": "box_front"
+  },
+  "corners": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796566331/shop/products/m42lxuyliutnl1jqzx5i.jpg": [
+    [
+     0.0376,
+     0.2996
+    ],
+    [
+     0.954,
+     0.2932
+    ],
+    [
+     0.9708,
+     0.7278
+    ],
+    [
+     0.032,
+     0.7363
+    ]
+   ],
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796566408/shop/products/m92j3bfudoxnzee4bmcn.jpg": [
+    [
+     0.0685,
+     0.2996
+    ],
+    [
+     0.9428,
+     0.2954
+    ],
+    [
+     0.9596,
+     0.7173
+    ],
+    [
+     0.0544,
+     0.7215
+    ]
+   ]
+  }
+ }
+}

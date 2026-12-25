@@ -1,0 +1,51 @@
+{
+ "sku": "563414",
+ "form": {
+  "box": "carton",
+  "form": "solid",
+  "sides": {},
+  "retag": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797946781/shop/products/consistent-cameras-d4g3m-dome-4g-3mp-warranty-1-year-563414-b4ca.jpg": "front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/a_270/c_pad,b_auto/v1797943755/shop/products/consistent-cameras-d4g3m-dome-4g-3mp-warranty-1-year-563414-ec20.jpg": "box_front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797944033/shop/products/consistent-cameras-d4g3m-dome-4g-3mp-warranty-1-year-563414-0d0a.jpg": "box_top"
+  },
+  "corners": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/a_270/c_pad,b_auto/v1797943755/shop/products/consistent-cameras-d4g3m-dome-4g-3mp-warranty-1-year-563414-ec20.jpg": [
+    [
+     0.1385,
+     0.1076
+    ],
+    [
+     0.8895,
+     0.097
+    ],
+    [
+     0.8951,
+     0.8945
+    ],
+    [
+     0.1413,
+     0.8945
+    ]
+   ],
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797944033/shop/products/consistent-cameras-d4g3m-dome-4g-3mp-warranty-1-year-563414-0d0a.jpg": [
+    [
+     0.0628,
+     0.2025
+    ],
+    [
+     0.9456,
+     0.2089
+    ],
+    [
+     0.9035,
+     0.8481
+    ],
+    [
+     0.0685,
+     0.8312
+    ]
+   ]
+  }
+ }
+}

@@ -1,0 +1,90 @@
+{
+ "sku": "570691",
+ "form": {
+  "box": "carton",
+  "form": "solid",
+  "sides": {},
+  "retag": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797943470/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-81c2.jpg": "front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797943418/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-38ef.jpg": "top",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797943558/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-2a14.jpg": "box_front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/a_270/c_pad,b_auto/v1797943598/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-3ea9.jpg": "box_right",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797943615/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-fa42.jpg": "box_left",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797944106/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-c203.jpg": "box_top"
+  },
+  "corners": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797943558/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-2a14.jpg": [
+    [
+     0.0949,
+     0.3207
+    ],
+    [
+     0.8987,
+     0.3122
+    ],
+    [
+     0.8987,
+     0.6878
+    ],
+    [
+     0.0949,
+     0.6934
+    ]
+   ],
+   "https://res.cloudinary.com/dolxss5ha/image/upload/a_270/c_pad,b_auto/v1797943598/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-3ea9.jpg": [
+    [
+     0.1077,
+     0.2658
+    ],
+    [
+     0.9035,
+     0.2574
+    ],
+    [
+     0.9007,
+     0.7932
+    ],
+    [
+     0.1161,
+     0.7932
+    ]
+   ],
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797943615/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-fa42.jpg": [
+    [
+     0.0909,
+     0.2553
+    ],
+    [
+     0.8839,
+     0.2574
+    ],
+    [
+     0.8811,
+     0.789
+    ],
+    [
+     0.0909,
+     0.7785
+    ]
+   ],
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1797944106/shop/products/consistent-cameras-ahbw2mpd-bullet-color-2mp-warranty-1-year-570691-c203.jpg": [
+    [
+     0.0591,
+     0.2758
+    ],
+    [
+     0.9705,
+     0.2646
+    ],
+    [
+     0.9705,
+     0.7354
+    ],
+    [
+     0.0654,
+     0.7438
+    ]
+   ]
+  }
+ }
+}

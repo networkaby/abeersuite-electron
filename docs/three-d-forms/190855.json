@@ -1,0 +1,13 @@
+{
+ "sku": "190855",
+ "form": {
+  "box": "card",
+  "form": "solid",
+  "sides": {},
+  "retag": {
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1795679236/shop/products/quxbhnjwfw4ojezuyjka.jpg": "box_front",
+   "https://res.cloudinary.com/dolxss5ha/image/upload/v1796210856/shop/products/viqp7hhbcduchd7mzvhk.jpg": "front"
+  },
+  "corners": {}
+ }
+}
