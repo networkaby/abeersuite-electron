@@ -1,68 +1,153 @@
 import { unstable_cache } from "next/cache";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/lib/prisma/prismaClient";
 import { invProductToPublic, SHOP_PUBLIC_INCLUDE, type ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { loadBarcodeBands } from "@/shared/lib/shop/barcodeBands";
-import { loadShopGroupIndex } from "@/shared/lib/shop/groupCategory";
+import { loadShopGroupIndex, type ShopGroupIndex } from "@/shared/lib/shop/groupCategory";
 import { loadShopPublishRules } from "@/shared/lib/shop/publishRules";
 import { loadShopStockPolicy } from "@/shared/lib/shop/stockPolicy";
 import { loadBundleShopMap } from "@/modules/inventory/lib/bundlesServer";
 import { shopQualification, storefrontQualifiable } from "@/modules/ecommerce/lib/shopQualification";
+import { SHOP_LIVE_SHARE_MS } from "@/shared/lib/constants/polling";
+import { shareFor } from "@/shared/lib/shareFor";
 import { resolveProductAvailability } from "@/modules/ecommerce/lib/shopStock";
 
+/** Everything a customer reads about a product except its price and stock: heavy, changes rarely. */
+const CONTENT_SELECT = {
+    id: true,
+    slug: true,
+    name: true,
+    shopSubheading: true,
+    shopDescription: true,
+    shopCategory: true,
+    shopBadge: true,
+    groupId: true,
+    brandId: true,
+    variantFamilyId: true,
+    modelNo: true,
+    imageUrl: true,
+    galleryJson: true,
+    specsJson: true,
+    attrsJson: true,
+    photoChecklistJson: true,
+    weightGrams: true,
+    ...SHOP_PUBLIC_INCLUDE,
+} satisfies Prisma.InvProductSelect;
+
+/** Price and stock, and nothing else: read on every visit, so a new column here costs egress. */
+const LIVE_SELECT = {
+    id: true,
+    stock: true,
+    reserved: true,
+    allowBackorder: true,
+    mrpPaise: true,
+    savedSalePricePaise: true,
+    barcodeManualPaise: true,
+    effectiveSalePricePaise: true,
+    shopHiddenAt: true,
+} satisfies Prisma.InvProductSelect;
+
+type ContentRow = Prisma.InvProductGetPayload<{ select: typeof CONTENT_SELECT }>;
+type LiveRow = Prisma.InvProductGetPayload<{ select: typeof LIVE_SELECT }>;
+
+const LISTED = { isListedInShop: true, isActive: true } satisfies Prisma.InvProductWhereInput;
+const CATALOGUE_ORDER = [{ shopCategory: "asc" }, { id: "asc" }] satisfies Prisma.InvProductOrderByWithRelationInput[];
+
+/** The owner's shop settings and the bundles' worked-out price and stock.
+ *  `readIds` is a started read (`.then` starts a Prisma query, once), so nothing waits in line. */
+async function loadSellingContext(readIds: Promise<number[]>) {
+    const [bands, rules, policy, ids] = await Promise.all([loadBarcodeBands(), loadShopPublishRules(), loadShopStockPolicy(), readIds]);
+    return { bands, rules, policy, bundles: await loadBundleShopMap(prisma, ids, bands) };
+}
+
+/** The stock policy (HIDE drops out-of-stock rows), then the publish rules
+ *  (never a half-built product, even if the listed flag is stale). */
+function toStorefront(
+    rows: (ContentRow & LiveRow)[],
+    { bands, rules, policy, bundles }: Awaited<ReturnType<typeof loadSellingContext>>,
+    groupIndex: ShopGroupIndex,
+): ShopProductPublic[] {
+    return rows.flatMap((p) => {
+        const bundle = bundles.get(p.id);
+        const avail = resolveProductAvailability(p, policy, bundle);
+        if (!avail.visible) return [];
+        const pub = invProductToPublic(p, { bands, avail, groupIndex, bundle });
+        return shopQualification(storefrontQualifiable(p, pub, bundle), rules).qualified ? [pub] : [];
+    });
+}
+
 /**
- * Every product a customer may see — the one list behind the home page, /shop,
- * a brand / category / collection page, /api/shop/products and the customer app. Listed + active, then
- * the stock policy (HIDE drops out-of-stock rows), then the publish rules
- * (never a half-built product, even if the listed flag is stale).
+ * Every product a customer may see, all of it read now — for a brand / category /
+ * collection page, /api/shop/products, the sitemap and the product feeds. A page
+ * opened by many people uses `loadStorefrontProductsLive` instead.
  */
 export async function loadStorefrontProducts(
     opts: { brandId?: number; categoryId?: number; groupIds?: number[] } = {}
 ): Promise<ShopProductPublic[]> {
     const narrowed = opts.brandId != null || opts.categoryId != null || opts.groupIds != null;
-    const [bands, rules, policy, groupIndex, rows] = await Promise.all([
-        loadBarcodeBands(),
-        loadShopPublishRules(),
-        loadShopStockPolicy(),
+    const reading = prisma.invProduct.findMany({
+        where: {
+            ...LISTED,
+            ...(opts.brandId != null ? { brandId: opts.brandId } : {}),
+            // A collection page lists every product in it, main or extra.
+            ...(opts.categoryId != null ? { collections: { some: { categoryId: opts.categoryId } } } : {}),
+            ...(opts.groupIds != null ? { groupId: { in: opts.groupIds } } : {}),
+        },
+        select: { ...CONTENT_SELECT, ...LIVE_SELECT },
+        orderBy: narrowed ? { id: "asc" } : CATALOGUE_ORDER,
+    }).then((rows) => rows);
+    const [rows, context, groupIndex] = await Promise.all([
+        reading,
+        loadSellingContext(reading.then((r) => r.map((p) => p.id))),
         loadShopGroupIndex(),
-        prisma.invProduct.findMany({
-            where: {
-                isListedInShop: true,
-                isActive: true,
-                ...(opts.brandId != null ? { brandId: opts.brandId } : {}),
-                // A collection page lists every product in it, main or extra.
-                ...(opts.categoryId != null ? { collections: { some: { categoryId: opts.categoryId } } } : {}),
-                ...(opts.groupIds != null ? { groupId: { in: opts.groupIds } } : {}),
-            },
-            include: SHOP_PUBLIC_INCLUDE,
-            orderBy: narrowed ? { id: "asc" } : [{ shopCategory: "asc" }, { id: "asc" }],
-        }),
     ]);
-    const bundleMap = await loadBundleShopMap(prisma, rows.map((r) => r.id), bands);
-    return rows
-        .map((p) => {
-            const b = bundleMap.get(p.id);
-            const avail = resolveProductAvailability(p, policy, b);
-            return { p, b, avail };
-        })
-        .filter(({ avail }) => avail.visible)
-        .map(({ p, b, avail }) => ({
-            p,
-            b,
-            pub: invProductToPublic(p, { bands, avail, groupIndex, bundle: b }),
-        }))
-        .filter(({ p, b, pub }) => shopQualification(storefrontQualifiable(p, pub, b), rules).qualified)
-        .map(({ pub }) => pub);
+    return toStorefront(rows, context, groupIndex);
+}
+
+/** Tag for the cached lists — a change that must show at once (a variant
+ *  family or label) calls `revalidateTag(STOREFRONT_PRODUCTS_TAG, { expire: 0 })`. */
+export const STOREFRONT_PRODUCTS_TAG = "shop:storefront-products";
+
+/** No price or stock in here, and no rule applied yet: both are decided live, on each visit. */
+const loadContentCached = unstable_cache(
+    async () => {
+        const [rows, groupIndex] = await Promise.all([
+            prisma.invProduct.findMany({ where: LISTED, select: CONTENT_SELECT, orderBy: CATALOGUE_ORDER }),
+            loadShopGroupIndex(),
+        ]);
+        return { rows, groups: [...groupIndex] }; // the cache is JSON: a Map would come back empty
+    },
+    ["shop:storefront-content"],
+    { revalidate: 300, tags: [STOREFRONT_PRODUCTS_TAG] },
+);
+
+/** Price, stock and the shop's own rules now; visits in the same moment share one read. */
+const loadLive = shareFor(SHOP_LIVE_SHARE_MS, async () => {
+    const reading = prisma.invProduct.findMany({ where: LISTED, select: LIVE_SELECT }).then((rows) => rows);
+    const [rows, context] = await Promise.all([reading, loadSellingContext(reading.then((r) => r.map((p) => p.id)))]);
+    return { byId: new Map(rows.map((r) => [r.id, r])), context };
+});
+
+/**
+ * The same list for the home page and /shop: words and photos from the saved copy,
+ * price and stock live. Unlisted since → gone at once; newly listed or edited →
+ * when the saved copy is next refreshed.
+ */
+export async function loadStorefrontProductsLive(): Promise<ShopProductPublic[]> {
+    const [content, live] = await Promise.all([loadContentCached(), loadLive()]);
+    const rows = content.rows.flatMap((c) => {
+        const now = live.byId.get(c.id);
+        return now ? [{ ...c, ...now }] : [];
+    });
+    return toStorefront(rows, live.context, new Map(content.groups));
 }
 
 /**
  * The same list, kept for 5 minutes — for the customer app's screens, which
- * read it on every open (search, lists). A price or stock change shows within
- * 5 minutes; the website pages keep reading it fresh.
+ * read it on every open (search, lists). Price and stock are in the saved copy too:
+ * after 5 minutes the next visitor still gets the old one while it refreshes, so
+ * after a quiet hour a price can be an hour old. Use the live list where that matters.
  */
-/** Tag for the cached list — a change that must show at once (a variant
- *  family or label) calls `revalidateTag(STOREFRONT_PRODUCTS_TAG, { expire: 0 })`. */
-export const STOREFRONT_PRODUCTS_TAG = "shop:storefront-products";
-
 export const loadStorefrontProductsCached = unstable_cache(() => loadStorefrontProducts(), ["shop:storefront-products"], {
     revalidate: 300,
     tags: [STOREFRONT_PRODUCTS_TAG],

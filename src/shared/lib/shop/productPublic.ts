@@ -196,8 +196,16 @@ export const SHOP_PUBLIC_INCLUDE = {
   },
 } as const;
 
+/** The columns the storefront shape is made from — a query may select just these. */
+type ShopProductRow = Pick<
+  InvProduct,
+  | "id" | "slug" | "name" | "shopSubheading" | "shopDescription" | "shopCategory" | "shopBadge"
+  | "groupId" | "variantFamilyId" | "modelNo" | "imageUrl" | "galleryJson" | "specsJson" | "attrsJson"
+  | "mrpPaise" | "savedSalePricePaise" | "barcodeManualPaise" | "effectiveSalePricePaise"
+>;
+
 export function invProductToPublic(
-  p: Omit<InvProduct, "shopDraftJson"> & {
+  p: ShopProductRow & {
     category?: { name: string } | null;
     brand?: { name: string } | null;
     collections?: { category: { name: string } }[];

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
-import { loadStorefrontProducts } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive } from "@/shared/lib/shop/storefrontProducts";
 import { buildHubTopRows } from "@/shared/lib/shop/hubRails";
 import { BEST_SELLERS_POOL, loadBestSellers } from "@/shared/lib/shop/salesSignals";
 import { dailyPick, loadBrowseTiles, type BrowseKind, type BrowseTile } from "@/shared/lib/shop/browseTiles";
@@ -109,7 +109,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     }
 
     const searching = !!query || sp.view === "all" || categoryParam.length > 0 || !!sp.collection;
-    const [products, adContext] = await Promise.all([loadStorefrontProducts(), loadShopAdContext(sp)]);
+    const [products, adContext] = await Promise.all([loadStorefrontProductsLive(), loadShopAdContext(sp)]);
 
     if (searching) {
         const initialCategory = categoryParam.join("|") || "all";

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Fragment, type ReactNode } from "react";
-import { loadStorefrontProducts, loadStorefrontProductsCached, pickDealOfTheDay, pickDeals, pickFeatured } from "@/shared/lib/shop/storefrontProducts";
+import { loadStorefrontProductsLive, pickDealOfTheDay, pickDeals, pickFeatured } from "@/shared/lib/shop/storefrontProducts";
 import { dailyPick, loadBrowseTiles, type BrowseTile, type BrowseTiles } from "@/shared/lib/shop/browseTiles";
 import type { ShopProductPublic } from "@/shared/lib/shop/productPublic";
 import { STORE_PAGE_HEADING } from "@/shared/lib/shop/storeContent";
@@ -200,13 +200,13 @@ export default async function StoreHomePage({
     const sp = await searchParams;
     const initialCategory = sp.category && sp.category !== "" ? sp.category : "all";
 
-    const [products, instances, adContext, tiles, bestSellers] = await Promise.all([
-        loadStorefrontProducts(),
+    const [products, instances, adContext, tiles] = await Promise.all([
+        loadStorefrontProductsLive(),
         loadHomeLayout(),
         loadShopAdContext(sp),
         loadBrowseTiles(),
-        loadStorefrontProductsCached().then((c) => loadBestSellers(c, BEST_SELLERS_POOL)),
     ]);
+    const bestSellers = await loadBestSellers(products, BEST_SELLERS_POOL);
 
     const todayIso = businessTodayIso();
     const allCategories = [...new Set(products.map((p) => p.category))];

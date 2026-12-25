@@ -220,3 +220,7 @@ export const MOBILE_SETUP_FRESH_MS = 600_000;   // 10 minutes
  *  recomputing anyway. Bounds what that check cannot see — the day rolling over
  *  (bills age a day with nothing written), or a change that touches no voucher. */
 export const MOBILE_SINCE_TRUST_MS = 1_800_000;   // 30 minutes
+
+/** Shop price and stock: visits within this time of each other share one database read.
+ *  Longer = an older price on the page; the order itself always checks the database. */
+export const SHOP_LIVE_SHARE_MS = 1_000;
