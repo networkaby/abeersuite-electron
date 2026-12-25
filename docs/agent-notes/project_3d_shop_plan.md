@@ -59,3 +59,14 @@ bucket `abeersuite-messages` stays private.
 
 Live order: counters, `d_office` + `d_shop`, `scripts/send-3d-forms.mjs live`, then App Settings,
 3D files folder = `https://3d.networkservice.in/0.1.1` (publish 0.1.1 first; 0.1.0 cannot read the flat photos).
+
+## Live since 2026-12-25 evening
+
+3D 0.1.1 is on R2 (uploaded by hand in the dashboard; `npm run publish:r2` still has no token) and
+all 34 forms were sent to live. `/3d` opened with 33 products; pick up, open the box, add to cart, Back
+to the same spot and "See it in the Walk-in Shop" were tried in Chrome on a computer, not on a phone.
+
+**Traps:** `dist/<version>` may hold the heavy dev-server build (3.8 MB, the real one is about 0.5 MB):
+run `node scripts/publish.mjs --check`, which rebuilds it, before uploading by hand. After sending forms
+the first visit still gets the old saved list (5 minutes), so load `/3d` twice before calling it broken.
+Open: `/shop/cart` downloads the whole product list and shows "Product #id" at Rs 0 until it arrives.
