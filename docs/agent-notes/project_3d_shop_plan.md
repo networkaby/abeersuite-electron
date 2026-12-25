@@ -46,3 +46,14 @@ have is private), a real phone, then the 3D models, then many customers together
 - **Open piece and unboxing** (owner, 2026-12-25): with two pieces or more left on the shelf and a clean cut-out, one stands open beside its boxes, counted in the stock. Customers can open a box, or ask to see the box of an open piece; "In the box" comes from our specs and is hidden when not written.
 - **Skill `product-3d`** (2026-12-25) fills the 3D form of products already in the shop, from their own photos: contact sheet, side per photo, corners, straightened check by eye, kept in `docs/three-d-forms/`, sent by `scripts/send-3d-forms.mjs`. All in-stock Gaming and CCTV products were done on the local copy. Corners follow how the box stands, not how the print reads. A side whose place cannot be proven is left out.
 - Private 3D-only photos (R2) are not shown in the 3D shop yet: only shop photos are.
+
+## Where the 3D files live (owner, 2026-12-25)
+
+Public Cloudflare R2 bucket `abhayapuri-3d` at `https://3d.networkservice.in/<version>/`; CORS allows
+the live shop and `http://localhost:3000`. Version 0.1.0 is up (by hand in the dashboard) and must
+not be changed. Next versions: `npm run publish:r2` in the 3D repo; it needs a token for that bucket
+only in the repo's `.env`, made by the owner; the upload itself is untested until then. The private
+bucket `abeersuite-messages` stays private.
+
+Live order: counters, `d_office` + `d_shop`, `scripts/send-3d-forms.mjs live`, then App Settings,
+3D files folder = `https://3d.networkservice.in/0.1.0`.
