@@ -10,7 +10,7 @@ import CounterBill from "@/modules/external/shop3d/CounterBill";
 import type { About3D, Bill3D, DeskAction3D, ScreenRect3D, Shop3DHandle, Shop3DModule } from "@/modules/external/shop3d/engine";
 import { cameFromShop, savedPlace, savePlace, visitKey } from "@/modules/external/shop3d/visit";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
-import { SHOP_3D_FONTS, SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, shop3DAt, shop3DAtCounter } from "@/shared/lib/constants/shop3d";
+import { SHOP_3D_FONTS, SHOP_3D_LIVE, SHOP_3D_LIVE_TEST_PORT, SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, shop3DAt, shop3DAtCounter } from "@/shared/lib/constants/shop3d";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { useShopCartStore, type CartLine } from "@/store/external/shopCartStore";
 
@@ -35,6 +35,12 @@ function reachable(assets: string): string {
     const url = new URL(assets);
     if (url.hostname === "localhost") url.hostname = window.location.hostname;
     return url.href;
+}
+
+/** A 3D build from this PC meets on this PC's live server, never on the customers' one. */
+function liveServer(assets: string): string | undefined {
+    const url = new URL(assets);
+    return url.protocol === "http:" ? `ws://${url.hostname}:${SHOP_3D_LIVE_TEST_PORT}` : (SHOP_3D_LIVE ?? undefined);
 }
 
 /**
@@ -107,6 +113,7 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
                 atCounter: new URLSearchParams(window.location.search).has("counter"),
                 onDesk: (what) => router.push(links[what]),
                 onExit: () => (cameFromShop() ? router.back() : router.push(links.shop)),
+                live: liveServer(assets),
                 resume: savedPlace(visit),
                 start: Number(start) || null, // one we do not have starts at the door
             });

@@ -80,6 +80,8 @@ export type Shop3DModule = {
             /** The buttons at the counters. */
             onDesk: (what: DeskAction3D) => void;
             onExit: () => void;
+            /** The live server: customers see each other. Not given: they shop alone. */
+            live?: string;
             /** What `place()` gave when they left. */
             resume?: Place3D | null;
             /** Open with this product in hand, at its shelf. `resume` wins. */

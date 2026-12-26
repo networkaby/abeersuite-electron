@@ -9,6 +9,13 @@
  */
 export const SHOP_3D_FILES = "https://3d.networkservice.in/0.3.0";
 
+/**
+ * The live server that lets customers in the 3D shop see each other (`abhayapuri-3d/live`), as wss://….
+ * Null = not on the internet yet: everybody shops alone. A 3D build from this PC uses this PC's own.
+ */
+export const SHOP_3D_LIVE: string | null = null;
+export const SHOP_3D_LIVE_TEST_PORT = 3206;
+
 /** The letters in that folder, fetched together with the page. */
 export const SHOP_3D_FONTS = ["michroma-latin-400-normal", "hind-latin-400-normal", "hind-latin-600-normal", "hind-latin-700-normal"];
 
