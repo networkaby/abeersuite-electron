@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { preload, preloadModule } from "react-dom";
 import type { Shop3DData } from "@/modules/external/shop3d/loadShop3D";
 import CounterBill from "@/modules/external/shop3d/CounterBill";
 import type { About3D, Bill3D, DeskAction3D, ScreenRect3D, Shop3DHandle, Shop3DModule } from "@/modules/external/shop3d/engine";
 import { cameFromShop, savedPlace, savePlace, visitKey } from "@/modules/external/shop3d/visit";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
-import { SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, shop3DAt, shop3DAtCounter } from "@/shared/lib/constants/shop3d";
+import { SHOP_3D_FONTS, SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, shop3DAt, shop3DAtCounter } from "@/shared/lib/constants/shop3d";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { useShopCartStore, type CartLine } from "@/store/external/shopCartStore";
 
@@ -67,6 +68,10 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
         signedInNow.current = signedIn;
         handle.current?.setSignedIn(signedIn);
     }, [signedIn]);
+
+    // Asked for together with the page, not after it: the door opens sooner on a slow line.
+    preloadModule(`${data.assets}/shop3d.js`, { as: "script", crossOrigin: "anonymous" });
+    for (const font of SHOP_3D_FONTS) preload(`${data.assets}/fonts/${font}.woff2`, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
     useEffect(() => {
         let gone = false;

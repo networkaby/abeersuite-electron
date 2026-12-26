@@ -9,6 +9,9 @@
  */
 export const SHOP_3D_FILES = "https://3d.networkservice.in/0.3.0";
 
+/** The letters in that folder, fetched together with the page. */
+export const SHOP_3D_FONTS = ["michroma-latin-400-normal", "hind-latin-400-normal", "hind-latin-600-normal", "hind-latin-700-normal"];
+
 /** Website page. The customer app's own is `${APP}/3d`. */
 export const SHOP_3D_PATH = "/3d";
 
