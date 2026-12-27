@@ -6,7 +6,7 @@
  * are says `sounds.json` in the same folder; a new name there works without a change here.
  * Safe on the server and in the browser.
  */
-export const TOWN_SOUND_CATEGORIES = "any toto home tv radio tea shop masjid shiva durga kali manasha krishna naam templebell bhajan quran hymn fajr bird cock frog cricket dog owl guard hawker market kitchen play water sweep shutter tin wind cyclebell kids class schoolbell collegebell whistle duck river cow jackal".split(" ");
+export const TOWN_SOUND_CATEGORIES = "any toto home tv radio tea shop masjid shiva durga kali manasha krishna naam templebell bhajan quran hymn fajr bird cock frog cricket dog owl guard hawker market kitchen play water sweep tin wind cyclebell kids class schoolbell collegebell whistle duck river cow jackal".split(" ");
 /** Asked for at once at most: each costs 60 questions to Cloudflare. */
 export const TOWN_SOUNDS_AT_ONCE = 12;
 const KINDS = ["mp3", "m4a", "aac"] as const;
