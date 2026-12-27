@@ -9,6 +9,7 @@ import type { Shop3DData } from "@/modules/external/shop3d/loadShop3D";
 import CounterBill from "@/modules/external/shop3d/CounterBill";
 import type { About3D, Bill3D, DeskAction3D, ScreenRect3D, Shop3DHandle, Shop3DModule } from "@/modules/external/shop3d/engine";
 import { cameFromShop, savedPlace, savePlace, visitKey } from "@/modules/external/shop3d/visit";
+import { townSoundsFolder, type TownSounds } from "@/modules/external/shop3d/townSounds";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
 import { SHOP_3D_FONTS, SHOP_3D_LIVE, SHOP_3D_LIVE_TEST_PORT, SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, shop3DAt, shop3DAtCounter } from "@/shared/lib/constants/shop3d";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
@@ -23,6 +24,13 @@ async function about(id: number): Promise<About3D> {
     const res = await fetch(`/api/shop/products?about=${id}`);
     if (!res.ok) throw new Error(`details of ${id}: ${res.status}`);
     return res.json();
+}
+
+/** Names from our server, the sounds themselves from beside the 3D files. */
+async function townSounds(assets: string) {
+    const res = await fetch("/api/shop/town-sounds");
+    if (!res.ok) throw new Error(`town sounds: ${res.status}`);
+    return { ...((await res.json()) as TownSounds), folder: townSoundsFolder(assets) };
 }
 
 const sized = (urls: string[] = []) => urls.map((url) => ({
@@ -114,6 +122,7 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
                 onDesk: (what) => router.push(links[what]),
                 onExit: () => (cameFromShop() ? router.back() : router.push(links.shop)),
                 live: liveServer(assets),
+                sounds: () => townSounds(assets),
                 resume: savedPlace(visit),
                 start: Number(start) || null, // one we do not have starts at the door
             });

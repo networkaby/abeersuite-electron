@@ -82,6 +82,8 @@ export type Shop3DModule = {
             onExit: () => void;
             /** The live server: customers see each other. Not given: they shop alone. */
             live?: string;
+            /** The sounds in the owner's folder: asked for once, when the town stands. Not given or failed: the built-in ones play. */
+            sounds?: () => Promise<{ folder: string; files: string[]; credits: string }>;
             /** What `place()` gave when they left. */
             resume?: Place3D | null;
             /** Open with this product in hand, at its shelf. `resume` wins. */
