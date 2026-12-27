@@ -27,8 +27,8 @@ async function about(id: number): Promise<About3D> {
 }
 
 /** Names from our server, the sounds themselves from beside the 3D files. */
-async function townSounds(assets: string) {
-    const res = await fetch("/api/shop/town-sounds");
+async function townSounds(assets: string, of: string[]) {
+    const res = await fetch(`/api/shop/town-sounds${of.length ? `?of=${[...of].sort().join()}` : ""}`);
     if (!res.ok) throw new Error(`town sounds: ${res.status}`);
     return { ...((await res.json()) as TownSounds), folder: townSoundsFolder(assets) };
 }
@@ -122,7 +122,7 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
                 onDesk: (what) => router.push(links[what]),
                 onExit: () => (cameFromShop() ? router.back() : router.push(links.shop)),
                 live: liveServer(assets),
-                sounds: () => townSounds(assets),
+                sounds: (of) => townSounds(assets, of),
                 resume: savedPlace(visit),
                 start: Number(start) || null, // one we do not have starts at the door
             });
