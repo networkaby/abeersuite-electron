@@ -148,7 +148,8 @@ function refresh(): Promise<void> {
             // a counter keeps its tick on a 403. Any other failure leaves the last known status in place rather than flashing
             // "unknown".
             const status = axios.isAxiosError(e) ? e.response?.status : undefined;
-            if (status === 401 || (status === 403 && !api?.isCounter)) {
+            // 404: the public shop website, where this address does not exist and never will.
+            if (status === 401 || ((status === 403 || status === 404) && !api?.isCounter)) {
                 settledRefused = true;
                 retune(COUNTER_STATUS_IDLE_POLL_MS);
             }
