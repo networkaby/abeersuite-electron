@@ -163,7 +163,7 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
                         }}
                         className="mx-auto inline-flex min-h-12 items-center rounded-lg bg-white px-5 font-semibold text-slate-900"
                     >
-                        Back to old version
+                        Exit 3D
                     </Link>
                 </div>
             )}
