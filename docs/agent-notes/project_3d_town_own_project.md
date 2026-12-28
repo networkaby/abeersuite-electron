@@ -42,7 +42,7 @@ Owner's words: "do add separate town website , with a sub domain  so we can acce
 
 Owner: "town. domain will let down load the android app. and real game town.domain/3d".
 
-- `town.<domain>` = light welcome page: pictures, "Play now", "Get the Android app". `town.<domain>/3d` = the town at once, no login. `shop.networkservice.in/3d` stays, with real shopping. `town.networkservice.in` is Claude's suggestion, not confirmed.
+- `town.<domain>` = light welcome page: pictures, "Play now", "Get the Android app". `town.<domain>/3d` = the town at once, no login. `shop.networkservice.in/3d` stays, with real shopping. `town.networkservice.in` confirmed by the owner 2026-12-29.
 - Suggested by Claude: a separate Android app, built like the customer app (opens `/3d` full screen, so town changes need no app update); the button opens Google Play, not an APK; hidden until Google approves. A bare website in a frame may be refused by Google, and a gun game means answering the age-rating form again; keep it apart from the shopping app.
 - In our shop there: look, open the box, details, saved price marked "Check today's price in the shop"; no cart. "Buy in our shop" opens the product in the shop website.
 - Order: `/3d` and welcome page on this PC, then online, then the app after real use.
@@ -55,10 +55,18 @@ Owner: "town. domain will let down load the android app. and real game town.doma
 - **Visitors seeing each other (`live/`, not online yet):** has 20 per hall, 2,000 in all, message size and speed limits, silent ones out after a minute, nothing stored. Missing: a limit per internet address (not too tight, many Jio / Airtel customers share one), a hidden bot check before joining (the `Origin` check can be faked), a check on impossible speed, an off switch. One bot could fill all 2,000 places today. So open for single visitors first.
 - **Rewards:** play free; claiming needs phone OTP, once per number, score checked on the server, best collected at the counter.
 
+## Cloudflare and app download (2026-12-29)
+
+Owner: "yes , use town and confider cloud flare too to make it ready. and let another subsession create android app browser downloadable".
+
+- **The app is downloaded from the welcome page (APK), not from Google Play for now.** This replaces the earlier suggestion.
+- Ready in `abhayapuri-3d`, nothing sent: `cloud/`, `scripts/site-online.mjs` (`npm run site:online`, `-- --try`, `-- --send`). Tried with Cloudflare's own program on this PC. Plain files only, free without a visit limit on Cloudflare's free plan (read in their docs 2026-12-29: 20,000 files, 25 MB each).
+- To go online: the 3D version published, the owner's `npx wrangler@4 login`, the owner's yes to `-- --send`. **No shop deploy is needed:** the list is read from the website on this PC when sending. So prices and sounds stay as on the day of the last sending, until a daily refresh is made.
+
 ## To decide
 
 - Yes or no to the separate project, and when.
-- The town's own web address (`town.networkservice.in` suggested) and the Android app's name.
+- The Android app's name ("Abhayapuri 3D" suggested).
 - Which friendly shop is the first trial (a shop only with its owner's agreement).
 
 See [project_3d_shop_plan](project_3d_shop_plan.md) for the town itself.
