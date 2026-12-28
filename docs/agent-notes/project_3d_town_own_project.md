@@ -1,10 +1,10 @@
 ---
 name: project_3d_town_own_project
-description: IDEA, NOT DECIDED (2026-12-28) - the 3D town as its own website and deployment, other shops join it (simple WhatsApp shop or full shop), one shared login asked only at checkout
+description: Trial built on localhost 2026-12-28, nothing online - the 3D town as its own website and deployment, other shops join it (simple WhatsApp shop or full shop), one shared login asked only at checkout
 type: project
 ---
 
-**Status: only talked about on 2026-12-28. The owner said "keep in note so we can decide later". Build nothing from this without the owner's yes.**
+**Status, 2026-12-28 evening: the owner said "start building the /3d town and welcome page in localhost , is in the 3d repo and make a game app for android". Welcome page, `/3d` without login and a trial Android app are built in `abhayapuri-3d` (`site/`, `app/`, `scripts/site.mjs`; how: its README), seen on this PC only. Nothing is online. Going online, the Play upload, other shops, town login and the game each still need the owner's yes. The game is planned in a chat of its own.**
 
 ## What the owner wants
 
