@@ -13,6 +13,7 @@ type: project
 - A robot player with the real rules won whole rounds in 2 to 2.5 minutes; a slow one fell to 21 of 100 health. A round is shorter than the 8 minutes planned for five waves.
 - Differences from the plan: no torch, it is evening light; after winning one can only play again; the last beasts must be beaten too before one wins.
 - Owner tried it 2026-12-29: "its ok". Asked for and added: a message "Play now / Not now" for 10 seconds, once in a visit (`src/invite.ts`); in the game a right click opens no card, it only frees the arrow and the game waits; "Exit 3D" reads "Exit game" while playing and leaves only the game.
+- Owner's wish, same day: crates, guns, bullets and health kits are picked up by themselves; only the computer part needs Enter or the orange button.
 - No time limit: a round ends when all is won or health is finished.
 - Closed to the game besides the 60 m places: inside every building except our shop, and the plot of Kala Parishad.
 - **Not tested:** a real phone (speed, feel of the thumbs), a real mouse held by the browser, how the sounds are to the ear, a person playing.
