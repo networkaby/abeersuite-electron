@@ -38,10 +38,27 @@ Owner's words: "do add separate town website , with a sub domain  so we can acce
 - **Game idea "Protector of Abhayapuri", no yes yet.** Owner: "it may be a custom zombie look like 4 foot animal, and criminals. you are the protector . gun can be found different places or from death caret". Suggested by Claude: started by a button, apart from shopping; creatures turn to smoke, criminals surrender, no blood; townspeople cannot be shot; no fighting near prayer places, schools, hospital, statues; single player first; its files download only when the game starts.
 - **Size, measured on 0.9.6:** all files 13 MB (code 0.6 MB compressed, songs 4, azaan 5.7, voices 1). The app's install size does not grow, only its cache. Each version is its own folder, so a new one downloads again; a common folder for unchanged files would save that.
 
+## Addresses and Android app (2026-12-28)
+
+Owner: "town. domain will let down load the android app. and real game town.domain/3d".
+
+- `town.<domain>` = light welcome page: pictures, "Play now", "Get the Android app". `town.<domain>/3d` = the town at once, no login. `shop.networkservice.in/3d` stays, with real shopping. `town.networkservice.in` is Claude's suggestion, not confirmed.
+- Suggested by Claude: a separate Android app, built like the customer app (opens `/3d` full screen, so town changes need no app update); the button opens Google Play, not an APK; hidden until Google approves. A bare website in a frame may be refused by Google, and a gun game means answering the age-rating form again; keep it apart from the shopping app.
+- In our shop there: look, open the box, details, saved price marked "Check today's price in the shop"; no cart. "Buy in our shop" opens the product in the shop website.
+- Order: `/3d` and welcome page on this PC, then online, then the app after real use.
+
+## Bots, spam and scams without login (2026-12-28, suggested by Claude, not yet agreed)
+
+- **Leave nothing to steal:** no accounts, bills, payments or customer records there, and no call to the shop website or database on a visit (saved lists only). Check Cloudflare's limits and charges before going live; billing alert if any part is paid.
+- **Spam:** ready-made greetings only, never free text between visitors. Without login, ready names ("Visitor 24"), or strict rules: short, no numbers, links or bad words.
+- **Scam:** never ask OTP, password, card or payment there, and say so on the welcome page. "Buy" opens only the real shop address. Each new shop and its WhatsApp number is approved by the owner; the shopkeeper edits after OTP login.
+- **Visitors seeing each other (`live/`, not online yet):** has 20 per hall, 2,000 in all, message size and speed limits, silent ones out after a minute, nothing stored. Missing: a limit per internet address (not too tight, many Jio / Airtel customers share one), a hidden bot check before joining (the `Origin` check can be faked), a check on impossible speed, an off switch. One bot could fill all 2,000 places today. So open for single visitors first.
+- **Rewards:** play free; claiming needs phone OTP, once per number, score checked on the server, best collected at the counter.
+
 ## To decide
 
 - Yes or no to the separate project, and when.
-- The town's own web address.
+- The town's own web address (`town.networkservice.in` suggested) and the Android app's name.
 - Which friendly shop is the first trial (a shop only with its owner's agreement).
 
 See [project_3d_shop_plan](project_3d_shop_plan.md) for the town itself.
