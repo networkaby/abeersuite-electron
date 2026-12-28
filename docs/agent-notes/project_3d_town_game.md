@@ -1,10 +1,19 @@
 ---
 name: project_3d_town_game
-description: Game "Protector of Abhayapuri" in the 3D town - plan for a first small trial agreed with the owner 2026-12-29; NOT BUILT, building needs the owner's separate yes
+description: Game "Protector of Abhayapuri" in the 3D town - first small trial BUILT 2026-12-29 (3D repo 0.9.7), on this PC only; not online, not tried on a real phone
 type: project
 ---
 
-**Status: the plan is agreed (owner, 2026-12-29: "Yes, write it"). Nothing is built. Building needs the owner's separate yes.**
+**Status: the first small trial is built (owner, 2026-12-29: "Yes, start building"), 3D repo version 0.9.7, on this PC only. Nothing is uploaded. Going online, prizes and the bigger game each need the owner's yes.**
+
+## The trial as built
+
+- Opens only at localhost or 192.168.x (`AT_HOME` in `site/town.ts`). Going online = change that line, after the owner's yes. The code is in `src/game/`, explained in the 3D repo's README.
+- Extra download 13 KB, only after "Play Protector".
+- A robot player with the real rules won whole rounds in 2 to 2.5 minutes; a slow one fell to 21 of 100 health. A round is shorter than the 8 minutes planned for five waves.
+- Differences from the plan: no torch, it is evening light; after winning one can only play again; the last beasts must be beaten too before one wins.
+- Closed to the game besides the 60 m places: inside every building except our shop, and the plot of Kala Parishad.
+- **Not tested:** a real phone (speed, feel of the thumbs), a real mouse held by the browser, how the sounds are to the ear, a person playing.
 
 ## The owner's own words (2026-12-27 and 2026-12-28)
 
@@ -71,4 +80,4 @@ type: project
 
 **Why:** the owner wants fun that brings people to the town and to our shop, without hurting anybody's feelings or the shopping app.
 
-**How to apply:** ask for the owner's yes before any code. Build in the 3D repo as a file of its own. See [project_3d_town_own_project](project_3d_town_own_project.md) for the town website, and [project_3d_shop_plan](project_3d_shop_plan.md) for the town's rules on prayer, tribute and sounds.
+**How to apply:** the trial is there to be tried by the owner first; ask before each next step. See [project_3d_town_own_project](project_3d_town_own_project.md) for the town website, and [project_3d_shop_plan](project_3d_shop_plan.md) for the town's rules on prayer, tribute and sounds.
