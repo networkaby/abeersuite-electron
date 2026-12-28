@@ -60,8 +60,8 @@ Owner: "town. domain will let down load the android app. and real game town.doma
 Owner: "yes , use town and confider cloud flare too to make it ready. and let another subsession create android app browser downloadable".
 
 - **The app is downloaded from the welcome page (APK), not from Google Play for now.** This replaces the earlier suggestion.
-- Ready in `abhayapuri-3d`, nothing sent: `cloud/`, `scripts/site-online.mjs` (`npm run site:online`, `-- --try`, `-- --send`). Tried with Cloudflare's own program on this PC. Plain files only, free without a visit limit on Cloudflare's free plan (read in their docs 2026-12-29: 20,000 files, 25 MB each).
-- To go online: the 3D version published, the owner's `npx wrangler@4 login`, the owner's yes to `-- --send`. **No shop deploy is needed:** the list is read from the website on this PC when sending. So prices and sounds stay as on the day of the last sending, until a daily refresh is made.
+- **ONLINE since 2026-12-29 on the owner's word: https://town.networkservice.in with 3D 0.9.6, all 174 files read back the same.** No app button yet (the signed app is not made), and the game is not in it. Made with `cloud/`, `scripts/site-online.mjs` (`npm run site:online`, `-- --try`, `-- --send`). Tried with Cloudflare's own program on this PC. Plain files only, free without a visit limit on Cloudflare's free plan (read in their docs 2026-12-29: 20,000 files, 25 MB each).
+- To send again: the owner's yes, then `npm run site:online -- --version <v> --send` (signed in with `npx wrangler@4 login`). The town carries its own copy of the 3D version, kept in `dist/town/`; the shop's one on 3d.networkservice.in stays apart (still 0.9.5; the owner said "Not yet" to 0.9.6 there). Build a new version from saved code, not from a folder with unsaved lines. **No shop deploy is needed:** the list is read from the website on this PC when sending. So prices and sounds stay as on the day of the last sending, until a daily refresh is made.
 
 ## To decide
 
