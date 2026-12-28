@@ -1,0 +1,74 @@
+---
+name: project_3d_town_game
+description: Game "Protector of Abhayapuri" in the 3D town - plan for a first small trial agreed with the owner 2026-12-29; NOT BUILT, building needs the owner's separate yes
+type: project
+---
+
+**Status: the plan is agreed (owner, 2026-12-29: "Yes, write it"). Nothing is built. Building needs the owner's separate yes.**
+
+## The owner's own words (2026-12-27 and 2026-12-28)
+
+- "we can have gun game fun too. the longest survivor will get reward every hour"; "find things in random places in the town and in our shop to , and come to our shop and claim reword game".
+- "suppose we add a wild animal and visitor kill them with gun to protect public ?"
+- "animal mean not normal animal it may be a custom zombie look like 4 foot animal, and criminals. you are the protector . gun can be found different places or from death caret" (a crate dropped by a beaten enemy, as in PUBG).
+
+"4 foot animal" is read as **four-legged**, about 1 m high. The owner was told this and did not correct it.
+
+## Agreed plan (suggested by Claude, accepted by the owner)
+
+**The four choices**
+
+1. People and traffic go away during the game, so nobody innocent can be shot and the phone has less work.
+2. The trial has smoke beasts only; criminals come later.
+3. Prizes, after the trial: a "Protector of the Hour" name on a board every hour, and one real prize a day. This replaces the owner's first wish of a reward every hour (up to 24 a day).
+4. It opens on the town website only, never in the shopping 3D (`shop.networkservice.in/3d`) or the shopping app: a gun game can change the age rating on Google Play.
+
+**One round, about 8 minutes**
+
+- "Play Protector" button, siren, people go inside, traffic stops. The player starts at our shop with a torch and a stick.
+- Five waves, each harder. One lost computer part is hidden near in each wave; the player brings the parts to our repair counter. With all five the big light comes on, the smoke clears, the town is saved.
+- Then the player may go on as long as possible (the longest survivor). Health finished = score and "Play again", no death scene.
+
+**Enemies**
+
+- Smoke beasts: invented, four legs, glowing eyes, like no real animal; three kinds (normal, fast, big and slow); hit, they turn to smoke.
+- Later, criminals: masked, invented, no community, language or real person shown; beaten, they drop the weapon, raise their hands, the police take them. They never rob a real named shop.
+- No blood.
+
+**Guns and crates**
+
+- Small gun, fast gun, strong gun with few bullets; invented names and shapes. Guns, bullets and health kits lie in new places each round.
+- About one enemy in four drops a crate, the big beast always.
+
+**Controls**
+
+- Walking and looking as now. Phone: shoots by itself when the cross is on an enemy, or a fire button; orange button picks up; two small buttons for change gun and fill bullets. Computer: left click shoots, Enter picks up, 1 2 3 and R. Right click and Esc already free the mouse arrow, so never use them for aiming.
+- The small map shows enemies as red dots.
+
+**Safe places**
+
+- No enemy and no shooting within 60 m of prayer places, schools, hospitals and statues.
+- Our shop gives health and bullets, for only 20 seconds each time, else a player hides there and wins.
+
+**Score and rewards**
+
+- Points from waves, enemies and parts brought back, not from time alone.
+- Always free, never a purchase needed. A prize needs phone OTP, a score checked on the server, and is collected at our counter. No prizes in the trial.
+
+## First small trial
+
+- **In:** one player, Main Road near our shop, smoke beasts only, two guns, crates, three waves, three hidden parts.
+- **Later, in this order:** criminals and police, five waves, more roads, score board, prizes, playing together last.
+- First only on this PC, then on the town website.
+- At most 8 enemies at once, 5 on a slow phone. Target under 1 MB extra, downloaded only after pressing Play; a target, not measured. Try it on a real cheap phone before adding more.
+
+## Found in the 3D code (3D repo `main`, 2026-12-28)
+
+- **Gandhi Maidan does not fit:** on our map JNMG Girls School and Durga Mandir stand at its edges, and children play there (`src/town/players.ts`).
+- **Main Road near our shop fits:** the nearest school or mandir is about 116 m from our door, the park statue about 142 m. With 60 m kept quiet, 58 % of the road length within 250 m of the shop stays free, 69 % within 400 m. Measured in a straight line from the points in `places.json`, so check again when places move.
+- Kala Parishad, with its place of honour for Zubeen Garg, is about 28 m from our shop: enemies never enter buildings, and check its front when building.
+- Walking is 1.9 m/s, running three times that: beasts must be slower than a runner.
+
+**Why:** the owner wants fun that brings people to the town and to our shop, without hurting anybody's feelings or the shopping app.
+
+**How to apply:** ask for the owner's yes before any code. Build in the 3D repo as a file of its own. See [project_3d_town_own_project](project_3d_town_own_project.md) for the town website, and [project_3d_shop_plan](project_3d_shop_plan.md) for the town's rules on prayer, tribute and sounds.
