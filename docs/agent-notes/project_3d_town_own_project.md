@@ -27,6 +27,17 @@ type: project
 - **Simple shop care.** "Price confirmed by the shop" with the last-updated date; a small phone page for the shopkeeper (change price, hide a product, mark closed); say clearly that the order is with that shop; count visits and WhatsApp presses.
 - **Order of work.** 1. Our shop becomes "shop number 1" in the 3D code, no change for customers. 2. The town gets its own address; the old `/3d` link keeps working. 3. One simple shop as a trial. 4. Town login. 5. A form for new shops.
 
+## Town website and game (owner, 2026-12-28, later the same day)
+
+Owner's words: "do add separate town website , with a sub domain  so we can access simply . same experience . may be commercial activity restricted in shop becuase no login". And about `/3d`: "old stay same. so real people can do shopping. its additional".
+
+- **Two doors, one town.** `shop.networkservice.in/3d` stays as it is, with real shopping. The town website is additional, on its own subdomain, and must open when the shop website is down. Same 3D build for both.
+- **No login there, so no buying there.** Products can be seen; no cart, bill or checkout.
+- **No shop redeploy for town changes** is wanted. Suggested: a small "current version" file on Cloudflare which both doors read. Today the version is `SHOP_3D_FILES` in the shop's code. Sounds already need no deploy.
+- **Found in the code:** the shop website gives the town its products, texts, live prices and the list of sound files (`/api/shop/town-sounds`); the town website needs its own saved copy of these. The online 3D files answer only `https://shop.networkservice.in` (CORS), so the new address must be allowed or serve the files itself. Hosting on Cloudflare needs the owner's sign-in (wrangler).
+- **Game idea "Protector of Abhayapuri", no yes yet.** Owner: "it may be a custom zombie look like 4 foot animal, and criminals. you are the protector . gun can be found different places or from death caret". Suggested by Claude: started by a button, apart from shopping; creatures turn to smoke, criminals surrender, no blood; townspeople cannot be shot; no fighting near prayer places, schools, hospital, statues; single player first; its files download only when the game starts.
+- **Size, measured on 0.9.6:** all files 13 MB (code 0.6 MB compressed, songs 4, azaan 5.7, voices 1). The app's install size does not grow, only its cache. Each version is its own folder, so a new one downloads again; a common folder for unchanged files would save that.
+
 ## To decide
 
 - Yes or no to the separate project, and when.
