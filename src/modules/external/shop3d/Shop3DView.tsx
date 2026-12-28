@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { preload, preloadModule } from "react-dom";
 import type { Shop3DData } from "@/modules/external/shop3d/loadShop3D";
 import CounterBill from "@/modules/external/shop3d/CounterBill";
+import { darkInAbhayapuri, doorPictures } from "@/modules/external/shop3d/doorPicture";
 import type { About3D, Bill3D, DeskAction3D, ScreenRect3D, Shop3DHandle, Shop3DModule } from "@/modules/external/shop3d/engine";
 import { cameFromShop, savedPlace, savePlace, visitKey } from "@/modules/external/shop3d/visit";
 import { townSoundsFolder, type TownSounds } from "@/modules/external/shop3d/townSounds";
 import { cloudinaryThumb } from "@/shared/lib/cloudinaryImage";
-import { SHOP_3D_FONTS, SHOP_3D_LIVE, SHOP_3D_LIVE_TEST_PORT, SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, shop3DAt, shop3DAtCounter } from "@/shared/lib/constants/shop3d";
+import { SHOP_3D_FONTS, SHOP_3D_LIVE, SHOP_3D_LIVE_TEST_PORT, SHOP_3D_READ_PHOTO_PX, SHOP_3D_SHELF_PHOTO_PX, SHOP_3D_TINY_PHOTO_PX, SHOP_3D_WELCOME, shop3DAt, shop3DAtCounter } from "@/shared/lib/constants/shop3d";
 import { formatRupeesFromPaise } from "@/shared/lib/format/moneyInr";
 import { useShopCartStore, type CartLine } from "@/store/external/shopCartStore";
 
@@ -45,6 +46,8 @@ function reachable(assets: string): string {
     return url.href;
 }
 
+const never = () => () => undefined;
+
 /** A 3D build from this PC meets on this PC's live server, never on the customers' one. */
 function liveServer(assets: string): string | undefined {
     const url = new URL(assets);
@@ -65,6 +68,10 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
     const signedIn = (session?.user as { kind?: string } | undefined)?.kind === "customer";
     const signedInNow = useRef(signedIn);
     const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+
+    // Behind the 3D view until that has drawn itself: part of the page, so there from the first moment.
+    const [dark] = useState(() => darkInAbhayapuri(Date.now()));
+    const door = doorPictures(useSyncExternalStore(never, () => reachable(data.assets), () => data.assets), dark);
 
     // The bill: worked out from the first visit to the counter on, so it costs nothing before.
     const [atCounter, setAtCounter] = useState(false);
@@ -148,6 +155,10 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
 
     return (
         <div className="fixed inset-0 z-50 bg-[#0c1020] text-white">
+            <picture>
+                <source media="(max-aspect-ratio: 4/5)" srcSet={door.tall} suppressHydrationWarning />
+                <img src={door.wide} alt="" fetchPriority="high" suppressHydrationWarning className="absolute inset-0 h-full w-full object-cover" />
+            </picture>
             <div ref={host} className="absolute inset-0" />
             {atCounter && (
                 <CounterBill
@@ -161,8 +172,10 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
                 />
             )}
             {state !== "ready" && (
-                <div className="absolute inset-0 grid place-content-center gap-4 p-6 text-center">
-                    <p role="status">{state === "loading" ? "Opening the 3D shop…" : "The 3D shop could not open."}</p>
+                <div className="absolute inset-0 grid place-content-center bg-[#070b1c]/55 px-5 text-center">
+                    {/* The 3D shop shows the same words at the same place, with how far it is, and lets them fade. */}
+                    <h1 className="mb-1.5 text-[clamp(26px,6vw,40px)] font-bold leading-[1.1]">{state === "loading" ? SHOP_3D_WELCOME.title : "The 3D shop could not open"}</h1>
+                    <p role="status" className="mx-auto max-w-[36em] text-[#dbe2ff]">{state === "loading" ? SHOP_3D_WELCOME.text : "Please try again in a moment, or go back to our normal shop."}</p>
                     <Link
                         href={links.shop}
                         onClick={(e) => {
@@ -170,7 +183,7 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
                             e.preventDefault();
                             router.back();
                         }}
-                        className="mx-auto inline-flex min-h-12 items-center rounded-lg bg-white px-5 font-semibold text-slate-900"
+                        className="absolute left-[calc(12px+env(safe-area-inset-left))] top-[calc(10px+env(safe-area-inset-top))] inline-flex h-11 items-center rounded-[10px] bg-white px-3.5 font-semibold text-slate-900"
                     >
                         Exit 3D
                     </Link>

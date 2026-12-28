@@ -26,6 +26,12 @@ export const SHOP_3D_PATH = "/3d";
 export const SHOP_3D_NAME = "Walk-in Shop";
 export const SHOP_3D_INVITE = "Walk into our shop (3D)";
 
+/** While the 3D shop loads. Its own opening (`src/ui.ts` there) says the same, so nothing jumps. */
+export const SHOP_3D_WELCOME = {
+    title: "Welcome to Abhayapuri",
+    text: "Walk around our town, ride a toto, meet the people, then step into our shop and buy real products.",
+};
+
 /** The button on a product page; the 3D shop then opens with that product in hand. */
 export const SHOP_3D_SEE_IT = "See it in the Walk-in Shop";
 export const shop3DAt = (page: string, productId: number) => `${page}?product=${productId}`;
