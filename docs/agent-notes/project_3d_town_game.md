@@ -10,11 +10,14 @@ type: project
 
 - Owner: "remove three waves. it don't match the theme. the game is about a real town real experience. those will be ok for events not reguler". So the three waves of smoke beasts are **for events only** (`/3d?game=event`); the parts below about waves, computer parts and hidden people describe that event game.
 - Owner's wish for the regular game: people who do anti-social things, seen any time and anywhere; kill points are added to a sum total, of exp points (long survival) only the highest is kept; not saved in the DB yet, "for now dummy".
-- Owner: "surrender is good idea but need to handover to police". So: beaten, they raise their hands, a policeman comes, the player goes there and hands them over, and only then the kill points count. If nobody comes for a minute they run away again.
-- The town stays as it is: real hour, people, traffic. Town people run from the fight and cannot be hurt. Bad people are invented, with cap and mask: bag snatcher, lock breaker, gang leader.
+- Owner, same day, after playing: enemies do not come in a swarm. They rob a house, which may be on fire, seen while riding or walking; or they wait in random places; the player clears them. They follow who leaves them, but each gang has a **fixed number**. The control room sends a **wireless message** about a new incident, seen on the map. All built.
+- Owner, on surrender: killing is allowed; or call the police and hand over **alive for large points**, only where it is safe to wait: who leaves him gets fired at again. Built: alive is 3 times the points (our number); a policeman on duty nearby comes by himself.
+- "robbing some house in fire" was read as a house on fire; the owner was told.
+- Only plain houses without a name are robbed, never a named shop or place.
+- The town stays as it is: real hour, people, traffic. Town people run from the fight and cannot be hurt. Bad people are invented, with cap and mask: bag snatcher, lock breaker, gunman, gang leader; the last two fire.
 - No end but one's own; health finished = points shown, play again.
 - Points sit in the browser only: anybody can change them, so no prize before login and a server check.
-- A robot player with the real rules played it for 400 s; a person has not yet. Same things untested as below: a real phone, the mouse held by the browser, sounds by ear.
+- A robot player with the real rules cleared 2 gangs in 4 minutes. Same things untested as below: a real phone, the mouse held by the browser, sounds by ear.
 
 ## The trial as built (now the event game)
 
