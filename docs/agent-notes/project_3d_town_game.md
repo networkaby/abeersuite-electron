@@ -49,7 +49,7 @@ type: project
 1. People and traffic go away during the game, so nobody innocent can be shot and the phone has less work.
 2. The trial has smoke beasts only; criminals come later.
 3. Prizes, after the trial: a "Protector of the Hour" name on a board every hour, and one real prize a day. This replaces the owner's first wish of a reward every hour (up to 24 a day).
-4. It opens on the town website only, never in the shopping 3D (`shop.networkservice.in/3d`) or the shopping app: a gun game can change the age rating on Google Play.
+4. It opens on the town website. **Changed by the owner, 2026-12-29:** also in the shop website's 3D ("no problem if the game is available in shop site to . in shop auto be come normal and normal to shopping and check out (if login exist)"): inside our shop the game rests, outside it goes on. Not in the shopping app: a gun game can change the age rating on Google Play.
 
 **One round, about 8 minutes**
 

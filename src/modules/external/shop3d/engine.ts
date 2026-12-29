@@ -1,4 +1,4 @@
-import { SHOP_3D_FILES } from "@/shared/lib/constants/shop3d";
+import { SHOP_3D_FILES, SHOP_3D_HOME } from "@/shared/lib/constants/shop3d";
 
 /**
  * The contract with the 3D build (`abhayapuri-3d/src/types.ts` — keep the two the
@@ -80,6 +80,8 @@ export type Shop3DModule = {
             /** The buttons at the counters. */
             onDesk: (what: DeskAction3D) => void;
             onExit: () => void;
+            /** The game "Protector of Abhayapuri" may be played outside; inside our shop it rests. Not in the app: a game with guns can change its age rating. */
+            game?: "town";
             /** The live server: customers see each other. Not given: they shop alone. */
             live?: string;
             /** The sounds in the owner's folder: the files of these categories, asked for where and when they are needed; none = only the table. Not given or failed: the built-in ones play. */
@@ -107,6 +109,16 @@ export function cleanShop3DUrl(raw: string | undefined | null): string | null {
     }
 }
 
-/** The first usable address wins: saved in App Settings, this PC's own build, the one in code. */
-export const pickShop3DUrl = (saved: string | undefined, onThisPc: string | undefined): string =>
-    cleanShop3DUrl(saved) ?? cleanShop3DUrl(onThisPc) ?? SHOP_3D_FILES;
+/** The folder `shop.json` names for this page, or null. Only a version number counts, never an address. */
+export function namedShop3DUrl(text: string, page: number): string | null {
+    try {
+        const version: unknown = (JSON.parse(text) as { versions?: Record<string, unknown> } | null)?.versions?.[page];
+        return typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version) ? `${SHOP_3D_HOME}/${version}` : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The first usable address wins: saved in App Settings, this PC's own build, the one `shop.json` names, the one in code. */
+export const pickShop3DUrl = (saved: string | undefined, onThisPc: string | undefined, named?: string | null): string =>
+    cleanShop3DUrl(saved) ?? cleanShop3DUrl(onThisPc) ?? named ?? SHOP_3D_FILES;

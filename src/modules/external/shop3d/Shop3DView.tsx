@@ -59,7 +59,7 @@ function liveServer(assets: string): string | undefined {
  * time, so nothing of it is in the normal shop's download. The cart is the shop's.
  * Leaving returns to the page they came from; coming Back finds them at the same spot (visit.ts).
  */
-export default function Shop3DView({ data, links, start }: { data: Shop3DData; links: Shop3DLinks; /** `?product=` as typed. */ start?: string | string[] }) {
+export default function Shop3DView({ data, links, start, game = false }: { data: Shop3DData; links: Shop3DLinks; /** Offer the game "Protector of Abhayapuri": the website only, not the app. */ game?: boolean; /** `?product=` as typed. */ start?: string | string[] }) {
     const host = useRef<HTMLDivElement>(null);
     const handle = useRef<Shop3DHandle | null>(null);
     const router = useRouter();
@@ -128,6 +128,7 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
                 atCounter: new URLSearchParams(window.location.search).has("counter"),
                 onDesk: (what) => router.push(links[what]),
                 onExit: () => (cameFromShop() ? router.back() : router.push(links.shop)),
+                game: game ? "town" : undefined,
                 live: liveServer(assets),
                 sounds: (of) => townSounds(assets, of),
                 resume: savedPlace(visit),
@@ -151,7 +152,7 @@ export default function Shop3DView({ data, links, start }: { data: Shop3DData; l
             handle.current?.destroy();
             handle.current = null;
         };
-    }, [data, router, links, start]);
+    }, [data, router, links, start, game]);
 
     return (
         <div className="fixed inset-0 z-50 bg-[#0c1020] text-white">

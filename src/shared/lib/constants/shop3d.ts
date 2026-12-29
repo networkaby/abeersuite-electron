@@ -2,9 +2,20 @@
  * The walk-in 3D shop (repo `abhayapuri-3d`). Client-safe.
  */
 
+/** Where the published 3D versions lie, each in a folder of its own. */
+export const SHOP_3D_HOME = "https://3d.networkservice.in";
+
 /**
- * The published 3D version this website was made for. The two are written to fit each
- * other, so they change in one commit: upload the new version first, then change this.
+ * The number of this page's contract with the 3D (`engine.ts`). `shop.json` beside the versions names the
+ * version to open for each number (3D repo: `npm run shop:use`), so a new 3D version needs no deploy here.
+ * Raise it, with "shopPage" in the 3D repo, only when a new 3D version cannot run in the old page.
+ */
+export const SHOP_3D_PAGE = 1;
+/** How long the named version is kept before asking again. */
+export const SHOP_3D_VERSION_SECONDS = 120;
+
+/**
+ * The published 3D version to open when `shop.json` cannot be read: one that surely fits this page.
  * App Settings → "3D files folder" can point elsewhere in an emergency (`shop3dFiles`).
  */
 export const SHOP_3D_FILES = "https://3d.networkservice.in/0.9.8";
