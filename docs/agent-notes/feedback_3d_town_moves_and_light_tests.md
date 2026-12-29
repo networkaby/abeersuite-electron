@@ -1,0 +1,19 @@
+---
+name: 3d-town-moves-and-light-tests
+description: 3D town map work - "123-456" means move the building or view at 123 to 456; small changes get no deep test, they are listed as untested and tested together later
+type: feedback
+---
+
+Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
+
+1. **`123-456` is a move order.** The building or view at place 123 goes to place 456. The first is always "from", the second "to". The numbers are places in the town, such as the small lat / long in the corner of the town screen. If it is not clear what stands at 123, ask in one line.
+2. **No deep test for a small map change.** Make the change, build it so the owner can see it, add one line to the list below. No full test groups, no browser walk, no separate copy just for testing.
+3. **Test once for many.** When the change is big, or enough small ones are waiting, run everything once: all test groups, types, build, one walk through all listed places. Then empty the list.
+
+**Why:** the full round for every small move costs much time and money.
+
+**How to apply:** tell the owner plainly that a change is untested. Never upload or push a version while the list has lines: run the full round first.
+
+## Untested changes
+
+(none)
