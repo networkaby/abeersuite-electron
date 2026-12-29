@@ -17,6 +17,7 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 
 ## Untested changes
 
+- 2026-12-30 (branch `game-login`): settings in the game are one page (no More; microphone, view, bag and, on a phone, sound are gone from it, each has its own button). Seen logged in at 568x320, 320x568, 1024x768; not as a guest; test groups not run.
 - 2026-12-30 (branch `game-login`), after the owner's picture of the known gun game: settings, speaker, microphone beside the map; icons (`src/game/icons.ts`); bag under the stick; Sprint / Cancel; crouch instead of sit (`limbs` in `src/guests.ts`). Seen at 360x740, 740x360, 568x320, 320x568, 1024x768. Not looked at: crouching with a gun, a woman in a long dress, another player crouching or down, the Change buttons screen; test groups not run. At 568x320 the lie and crouch buttons touch each other (as before).
 - 2026-12-30 (branch `game-login`): Town map, ?, + and - hidden on the town site only; seen at 1024x768, 740x360, 360x740, big map opens from the small one; test groups not run; look inside the shop with a product in hand. Owner's idea for later, only if zoom is missed: binoculars.
 - 2026-12-30 (branch `game-login`): microphone (T) and speaker stand beside the map, for tourist and game; seen at 1024x768, 740x360, 360x740; test groups not run; press the microphone with a real one, look at it with the big map and in a toto.
