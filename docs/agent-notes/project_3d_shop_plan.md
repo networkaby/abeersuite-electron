@@ -142,3 +142,5 @@ The cart showing "Product #id" at Rs 0 was fixed the same evening (deploys with 
 **Town map, lanes and walls (2026-12-29):** the owner asked for the missing roads and boundary walls. Small lanes come from Microsoft RoadDetections (ODbL, the credit must stay on screen), never traced from Google; `scripts/town/mined.py` in the 3D repo fits them between the houses. 300 lanes, about 13,300 houses. Almost every home has a wall on all sides, shared with the neighbour; schools, temples and offices have a yard with a gate. Exact wall lines are guesses, to be corrected from the owner's photos. On the 3D repo's local main (fa30662), not uploaded.
 
 **Shopkeepers call passers-by only in the daily market (owner, 2026-12-29).** `src/town/sellers.ts` in the 3D repo; their lines are Shop talks with the place `call`. Our own shop does not call people outside.
+
+**Lat, long in the corner (2026-12-29):** tiny text above "Exit 3D" shows where the visitor stands (`src/town/lat-long.ts` in the 3D repo). The owner reads it out to name a place that must be changed; it is the standing point, not the house looked at.
