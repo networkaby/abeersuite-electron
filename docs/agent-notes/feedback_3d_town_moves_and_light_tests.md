@@ -16,4 +16,4 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 
 ## Untested changes
 
-(none)
+- 2026-12-29: Shiva Mandir board now in Assamese (view 4102 1312): see that the words fit and read well.
