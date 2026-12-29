@@ -93,9 +93,10 @@ function confirmationFor(via: OtpDelivery, smsAvailable: boolean, partner?: stri
  * whether it is a mobile or an email and picks the delivery channel.
  * `sms`: the customer asked for SMS instead of WhatsApp; `smsTry` is how many
  * SMS this screen already sent, so the server hands it to the next provider.
- * `purpose` "reset" (Forgot password) only picks the email's wording.
+ * `purpose` "reset" (Forgot password) only picks the email's wording; "town" (login for the 3D town's game)
+ * takes a mobile only and has its own number of codes a day.
  */
-export async function sendOtp(identifier: string, sms?: { smsTry: number }, purpose?: "reset"): Promise<OtpConfirmation> {
+export async function sendOtp(identifier: string, sms?: { smsTry: number }, purpose?: "reset" | "town"): Promise<OtpConfirmation> {
     const res = await fetch("/api/portal/otp/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -51,8 +51,8 @@ export default function PortalOtpLoginForm({
     lockedIdentifier?: string;
     /** Button text on the code step — "sign in" reads wrong on a profile page. */
     verifyLabel?: string;
-    /** "reset": Forgot password — the email code gets the password-reset wording. */
-    purpose?: "reset";
+    /** "reset": Forgot password — the email code gets the password-reset wording. "town": login for the 3D town's game, mobile only. */
+    purpose?: "reset" | "town";
 }) {
     const [step, setStep] = useState<OtpStep>(initialStep);
     // One field for mobile OR email — we work out which it is.
@@ -72,7 +72,8 @@ export default function PortalOtpLoginForm({
     const [partner, setPartner] = useState<string | undefined>();
 
     const busy = sending || parentBusy;
-    const asEmail = isLikelyEmail(identifier);
+    const mobileOnly = purpose === "town";
+    const asEmail = !mobileOnly && isLikelyEmail(identifier);
     // Same 10-digit rule the send route applies, so the error shows before
     // we spend a WhatsApp/SMS message on a number that cannot receive one.
     const digits = normalizeMobile10(identifier);
@@ -96,7 +97,7 @@ export default function PortalOtpLoginForm({
     const send = async (viaSms = false) => {
         setError("");
         if (!asEmail && !digits) {
-            setError("Enter a valid 10-digit mobile number, or an email address");
+            setError(mobileOnly ? "Enter a valid 10-digit mobile number" : "Enter a valid 10-digit mobile number, or an email address");
             return;
         }
         setSending(true);
@@ -149,12 +150,13 @@ export default function PortalOtpLoginForm({
         return (
             <div className="space-y-4">
                 <div className="space-y-2">
-                    <Label htmlFor="otp-identifier">Mobile or email</Label>
+                    <Label htmlFor="otp-identifier">{mobileOnly ? "Mobile number" : "Mobile or email"}</Label>
                     <Input
                         id="otp-identifier"
                         type="text"
-                        autoComplete="username"
-                        placeholder="98765 43210 or you@example.com"
+                        inputMode={mobileOnly ? "tel" : undefined}
+                        autoComplete={mobileOnly ? "tel-national" : "username"}
+                        placeholder={mobileOnly ? "98765 43210" : "98765 43210 or you@example.com"}
                         value={identifier}
                         readOnly={!!lockedIdentifier}
                         onChange={(e) => setIdentifier(e.target.value)}

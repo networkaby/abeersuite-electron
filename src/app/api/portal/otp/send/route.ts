@@ -14,6 +14,7 @@ import {
     TICKET_COOKIE,
 } from "@/shared/lib/auth/otpChallenge";
 import { isLoginBlocked, recordLoginFailure } from "@/shared/lib/auth/loginRateLimit";
+import { isTownLoginReady, mayGetTownCode } from "@/shared/lib/auth/townPass";
 import { isEmailConfigured } from "@/shared/lib/email/sendEmail";
 import { sendCodeEmail } from "@/shared/lib/email/codeEmail";
 import { isSmsConfigured, sendOtpSms, SMS_PARTNER_LABEL } from "@/shared/lib/sms/sendSms";
@@ -34,8 +35,9 @@ const bodySchema = z.object({
     via: z.enum(["sms"]).optional(),
     /** How many SMS this screen has already asked for — picks the next provider. */
     smsTry: z.number().int().min(0).max(100).optional(),
-    /** "reset": Forgot password — only picks the email's wording, the code is the same. */
-    purpose: z.enum(["reset"]).optional(),
+    /** "reset": Forgot password — only picks the email's wording, the code is the same.
+     *  "town": login for the 3D town's game — mobile only, and only so many codes a day. */
+    purpose: z.enum(["reset", "town"]).optional(),
 });
 
 /**
@@ -99,6 +101,14 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: "Enter a valid email address" }, { status: 400 });
         }
 
+        const forTown = data.purpose === "town";
+        if (forTown && asEmail) {
+            return NextResponse.json({ error: "Enter a valid 10-digit mobile number" }, { status: 400 });
+        }
+        if (forTown && !isTownLoginReady()) {
+            return NextResponse.json({ error: "Login for the town is not set up yet." }, { status: 503 });
+        }
+
         // Throttle before doing any work. The key is namespaced so burning the
         // send budget does NOT also lock this identifier out of password login
         // (both would otherwise share one counter).
@@ -128,6 +138,14 @@ export async function POST(req: Request) {
                         : "Mobile sign-in is not set up yet. Please use email OTP, Google or password.",
                 },
                 { status: 503 }
+            );
+        }
+
+        // Asked last, so only a code that will really be sent is counted.
+        if (forTown && !(await mayGetTownCode())) {
+            return NextResponse.json(
+                { error: "No login codes are left for today. You can play without login; please try again tomorrow." },
+                { status: 429 }
             );
         }
 

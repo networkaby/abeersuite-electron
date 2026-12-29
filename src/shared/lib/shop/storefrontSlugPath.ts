@@ -51,6 +51,7 @@ export function isStorefrontSlugPath(pathname: string): boolean {
  */
 const SAVE_ONLY_RESERVED = new Set([
     "3d",
+    "town-login",
     "app",
     "m-shop-app",
     "m-staff-app",
