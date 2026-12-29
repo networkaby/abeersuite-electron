@@ -17,3 +17,10 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 ## Untested changes
 
 - 2026-12-29: Shiva Mandir board now in Assamese (view 4102 1312): see that the words fit and read well.
+- 2026-12-29: "Kali Mandir near AbeerSoft" is now "Tengnamari Kali Mandir" (`places.json`, `sounds.json`); not built, not tested; look at its board and listen for its prayer sound.
+- 2026-12-29: road straight south past Tengnamari Kali Mandir to 4 No LP School (moved there from -300.7, 1184.8), temple turned to the road, big tree at -79.7, 1032.7: walk the road to the school door, run all groups; `buildings.py` + `keep_looks.py` + `boards.mjs` not run, the data was changed by hand, so the house at the old school spot is missing.
+- 2026-12-29: 4 No LP School is a whole ground now (`src/town/lp4.ts`), the road ends at its gate; `public.test.ts` passed, the way on foot from the road to the veranda is not walked in the browser.
+- 2026-12-29: the roads that meet at view 3535 4815 are 2x wide and straight (`lay` in `scripts/town/roads.py`, `roads.json` changed by hand): run `roads.py` and see that it gives the same; walk and ride a toto over the crossings; hoardings and poles beside them.
+- 2026-12-29: one browser tab froze for minutes after a jump to -300, 1048 while other test runs filled all four cores; a fresh tab did the same jump in 1 s. Cause not known: jump there a few times on a quiet computer.
+- 2026-12-29: Lal Bahadur Shastri Path 4.2 m -> 12.6 m (view 3561 5301), one house moved 3 m and one cut 1.85 m by hand in `buildings.json`: walk it, look at crossings, poles and trees at its edge.
+- 2026-12-29: road at view 3453 5919 (Lal Bahadur Shastri Path to the Kali Mandir junction) 3.8 m -> 7.6 m, with the new `scripts/town/widen.py "<view>" <times> [--do]`: walk it; see that `roads.py` gives the same `roads.json`.
