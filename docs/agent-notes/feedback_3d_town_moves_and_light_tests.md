@@ -18,3 +18,4 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 
 - 2026-12-29: Shiva Mandir board now in Assamese (view 4102 1312): see that the words fit and read well.
 - 2026-12-29: "Kali Mandir near AbeerSoft" is now "Tengnamari Kali Mandir" (`places.json`, `sounds.json`); not built, not tested; look at its board and listen for its prayer sound.
+- 2026-12-29: road straight south past Tengnamari Kali Mandir to 4 No LP School (moved there from -300.7, 1184.8), temple turned to the road, big tree at -79.7, 1032.7: walk the road to the school door, run all groups; `buildings.py` + `keep_looks.py` + `boards.mjs` not run, the data was changed by hand, so the house at the old school spot is missing.
