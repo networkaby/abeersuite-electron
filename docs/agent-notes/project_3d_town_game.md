@@ -1,10 +1,10 @@
 ---
 name: project_3d_town_game
-description: Game "Protector of Abhayapuri" in the 3D town - first small trial BUILT 2026-12-29 (3D repo 0.9.7), on this PC only; not online, not tried on a real phone
+description: Game "Protector of Abhayapuri" in the 3D town - ONLINE for all on town.networkservice.in since 2026-12-29 (3D repo 0.9.7); waves only for events; prizes need the owner's yes
 type: project
 ---
 
-**Status: the first small trial is built (owner, 2026-12-29: "Yes, start building"), 3D repo version 0.9.7, on this PC only. Nothing is uploaded. Going online, prizes and the bigger game each need the owner's yes.**
+**Status: the first small trial is built (owner, 2026-12-29: "Yes, start building"), 3D repo version 0.9.7, and online on the town website since 2026-12-29 (owner: "Yes, put it online"). Prizes and the bigger game each need the owner's yes. Points stay in the visitor's browser and can be changed there.**
 
 ## The regular game (owner, 2026-12-29), built the same day, this PC only
 
@@ -22,7 +22,7 @@ type: project
 
 ## The trial as built (now the event game)
 
-- Opens only at localhost or 192.168.x (`AT_HOME` in `site/town.ts`). Going online = change that line, after the owner's yes. The code is in `src/game/`, explained in the 3D repo's README.
+- Open to all on the town website (`game` in `site/town.ts`); the waves for events (`?game=event`) only at localhost or 192.168.x (`AT_HOME`). The code is in `src/game/`, explained in the 3D repo's README.
 - Extra download 13 KB, only after "Play Protector".
 - A robot player with the real rules won whole rounds in 2 to 2.5 minutes; a slow one fell to 21 of 100 health. A round is shorter than the 8 minutes planned for five waves.
 - Differences from the plan: no torch, it is evening light; after winning one can only play again; the last beasts must be beaten too before one wins.
