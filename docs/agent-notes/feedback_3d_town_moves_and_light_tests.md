@@ -8,6 +8,7 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 
 1. **`123-456` is a move order.** The building or view at place 123 goes to place 456. The first is always "from", the second "to". Each number is a view number, the 8 digits above "Exit 3D"; read both with `node scripts/town/view.mts "6001 8387"` in the 3D repo (see [the plan note](project_3d_shop_plan.md)). If it is not clear what stands at 123, ask in one line.
 2. **No deep test for a small map change.** Make the change, build it so the owner can see it, add one line to the list below. No full test groups, no browser walk, no separate copy just for testing.
+   The same for every simple change of the game: a word, a colour, a button (owner, 2026-12-30: "no test for simple changes"). Only types and build.
 3. **Test once for many.** When the change is big, or enough small ones are waiting, run everything once: all test groups, types, build, one walk through all listed places. Then empty the list.
 
 **Why:** the full round for every small move costs much time and money.
@@ -16,6 +17,7 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 
 ## Untested changes
 
+- 2026-12-30 (branch `game-login`): the round view button of the game also for tourists, named TPP / FPP: seen on phone and PC sizes before the new words; test groups not run; look at it on a toto and beside "Sit down".
 - 2026-12-29: Shiva Mandir board now in Assamese (view 4102 1312): see that the words fit and read well.
 - 2026-12-29: "Kali Mandir near AbeerSoft" is now "Tengnamari Kali Mandir" (`places.json`, `sounds.json`); not built, not tested; look at its board and listen for its prayer sound.
 - 2026-12-29: road straight south past Tengnamari Kali Mandir to 4 No LP School (moved there from -300.7, 1184.8), temple turned to the road, big tree at -79.7, 1032.7: walk the road to the school door, run all groups; `buildings.py` + `keep_looks.py` + `boards.mjs` not run, the data was changed by hand, so the house at the old school spot is missing.
