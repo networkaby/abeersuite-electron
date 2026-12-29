@@ -17,6 +17,7 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 
 ## Untested changes
 
+- 2026-12-30 (branch `game-login`): Town map, ?, + and - hidden on the town site only; seen at 1024x768, 740x360, 360x740, big map opens from the small one; test groups not run; look inside the shop with a product in hand. Owner's idea for later, only if zoom is missed: binoculars.
 - 2026-12-30 (branch `game-login`): microphone (T) and speaker stand beside the map, for tourist and game; seen at 1024x768, 740x360, 360x740; test groups not run; press the microphone with a real one, look at it with the big map and in a toto.
 - 2026-12-30 (branch `game-login`): the round view button of the game also for tourists, named TPP / FPP: seen on phone and PC sizes before the new words; test groups not run; look at it on a toto and beside "Sit down".
 - 2026-12-29: Shiva Mandir board now in Assamese (view 4102 1312): see that the words fit and read well.
