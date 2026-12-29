@@ -23,3 +23,4 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 - 2026-12-29: the roads that meet at view 3535 4815 are 2x wide and straight (`lay` in `scripts/town/roads.py`, `roads.json` changed by hand): run `roads.py` and see that it gives the same; walk and ride a toto over the crossings; hoardings and poles beside them.
 - 2026-12-29: one browser tab froze for minutes after a jump to -300, 1048 while other test runs filled all four cores; a fresh tab did the same jump in 1 s. Cause not known: jump there a few times on a quiet computer.
 - 2026-12-29: Lal Bahadur Shastri Path 4.2 m -> 12.6 m (view 3561 5301), one house moved 3 m and one cut 1.85 m by hand in `buildings.json`: walk it, look at crossings, poles and trees at its edge.
+- 2026-12-29: road at view 3453 5919 (Lal Bahadur Shastri Path to the Kali Mandir junction) 3.8 m -> 7.6 m, with the new `scripts/town/widen.py "<view>" <times> [--do]`: walk it; see that `roads.py` gives the same `roads.json`.
