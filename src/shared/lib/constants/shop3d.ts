@@ -7,7 +7,7 @@
  * other, so they change in one commit: upload the new version first, then change this.
  * App Settings → "3D files folder" can point elsewhere in an emergency (`shop3dFiles`).
  */
-export const SHOP_3D_FILES = "https://3d.networkservice.in/0.9.5";
+export const SHOP_3D_FILES = "https://3d.networkservice.in/0.9.6";
 
 /**
  * The live server that lets customers in the 3D shop see each other (`abhayapuri-3d/live`), as wss://….
