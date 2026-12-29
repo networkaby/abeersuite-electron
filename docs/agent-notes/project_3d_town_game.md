@@ -89,6 +89,11 @@ type: project
 - Points from waves, enemies and parts brought back, not from time alone.
 - Always free, never a purchase needed. A prize needs phone OTP, a score checked on the server, and is collected at our counter. No prizes in the trial.
 
+## Screen and audio chat (owner, 2026-12-29)
+
+- Screen like the known gun game: no score board or Exit while playing, compass, the phone's back button asks before leaving, speed of the view to choose. 3D repo `6d9f7dd`.
+- Audio chat is a trial on this PC and Wi-Fi only; the owner wants a login before it goes online. Also needed then: mute and report a player, and a relay server. How to try it: 3D repo README, `scripts/phone.mjs`.
+
 ## First small trial
 
 - **In:** one player, Main Road near our shop, smoke beasts only, two guns, crates, three waves, three hidden parts.
