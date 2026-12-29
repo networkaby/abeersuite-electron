@@ -13,6 +13,7 @@ type: project
 - Owner, same day, after playing: enemies do not come in a swarm. They rob a house, which may be on fire, seen while riding or walking; or they wait in random places; the player clears them. They follow who leaves them, but each gang has a **fixed number**. The control room sends a **wireless message** about a new incident, seen on the map. All built.
 - Owner, on surrender: killing is allowed; or call the police and hand over **alive for large points**, only where it is safe to wait: who leaves him gets fired at again. Built: alive is 3 times the points (our number); a policeman on duty nearby comes by himself.
 - "robbing some house in fire" was read as a house on fire; the owner was told.
+- Owner: "pick up should work": bullets are taken also without a gun (kept for the first gun), health kits also in full health (3 at most, used by themselves under 40).
 - Only plain houses without a name are robbed, never a named shop or place.
 - The town stays as it is: real hour, people, traffic. Town people run from the fight and cannot be hurt. Bad people are invented, with cap and mask: bag snatcher, lock breaker, gunman, gang leader; the last two fire.
 - No end but one's own; health finished = points shown, play again.
