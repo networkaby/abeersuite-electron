@@ -17,3 +17,4 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 ## Untested changes
 
 - 2026-12-29: Shiva Mandir board now in Assamese (view 4102 1312): see that the words fit and read well.
+- 2026-12-29: "Kali Mandir near AbeerSoft" is now "Tengnamari Kali Mandir" (`places.json`, `sounds.json`); not built, not tested; look at its board and listen for its prayer sound.
