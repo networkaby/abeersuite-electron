@@ -98,6 +98,7 @@ type: project
 
 - Screen like the known gun game: no score board or Exit while playing, compass, the phone's back button asks before leaving, speed of the view to choose. 3D repo `6d9f7dd`.
 - Audio chat is a trial on this PC and Wi-Fi only; the owner wants a login before it goes online. Also needed then: mute and report a player, and a relay server. How to try it: 3D repo README, `scripts/phone.mjs`.
+- Benches, chairs and the four park swings can be used on duty since 2026-12-29 (owner: "let player seat", "let sit and play"); the people on benches change by the clock because the owner did not want the same two always there. 3D repo `7bf08df`, only on this PC; not tried on a real phone or with two real players.
 
 ## First small trial
 
