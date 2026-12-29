@@ -15,6 +15,7 @@ type: project
 - "robbing some house in fire" was read as a house on fire; the owner was told.
 - Owner: "pick up should work": bullets are taken also without a gun (kept for the first gun), health kits also in full health (3 at most, used by themselves under 40).
 - Owner, 2026-12-29, on this PC only as 0.9.9 (0.9.8 is what is online): guns look real (no make, no name), fire buttons at both thumbs like PUBG, one call brings a police van with several policemen for all in the place, each killed one leaves a gun, bullets or a kit, and they surrender only if the player has the better weapon AND the better health.
+- Owner: "change view like pubg in game too": the game starts over the shoulder (`SHOULDER` in `behind.ts`), button View / key V changes to the eyes; kept apart from the choice in the town (`protector:view`).
 - Only plain houses without a name are robbed, never a named shop or place.
 - The town stays as it is: real hour, people, traffic. Town people run from the fight and cannot be hurt. Bad people are invented, with cap and mask: bag snatcher, lock breaker, gunman, gang leader; the last two fire.
 - No end but one's own; health finished = points shown, play again.
