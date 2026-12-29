@@ -18,4 +18,4 @@ type: project
 
 **Why:** login first, so that a bad player can be reported and kept out before voice opens.
 
-**How to apply:** merge only with the other game branches' owner in the loop (they change the same four files), then go online in the README's order.
+**How to apply:** the 3D branch already holds `game-moves` (joined and tried 2026-12-29); merge it after `game-moves` is in main, then go online in the README's order.
