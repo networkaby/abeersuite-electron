@@ -42,7 +42,7 @@ async function run(job: OfficeNotifyJob): Promise<NotifyResult | null> {
                 ? notifyBill(job.kind as WaTemplateKind, job.id, { manual: job.manual })
                 : null;
         case "bill-email": return notifyEmail(job.kind, job.id, { manual: true });
-        case "repair": return notifyRepair(job.kind, job.id, { manual: job.manual });
+        case "repair": return notifyRepair(job.kind, job.id, { manual: job.manual, picked: job.picked });
         case "deal": return notifyDealCreated(job.id);
         case "help": return notifyHelpCreated(job.id);
         case "ticket-wa": return isWaKind(job.kind) ? notifyTicketTemplate(job.kind, job.id) : null;

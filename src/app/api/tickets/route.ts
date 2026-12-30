@@ -1,4 +1,4 @@
-import { prisma } from "@/shared/lib/prisma/prismaClient";
+import { prisma, prismaWhereSaved } from "@/shared/lib/prisma/prismaClient";
 import type { Prisma } from "@/generated/prisma/client";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/shared/lib/auth/permissions";
@@ -14,7 +14,7 @@ import { serviceCentreName } from "@/modules/repairing/lib/serviceCentre";
 import { nextRefFromSeries } from "@/modules/accountancy/lib/balance";
 import { parseSince } from "@/shared/lib/prisma/counterMode";
 import { sourceCounterId } from "@/shared/lib/counter/sourceCounter";
-import { messageOnStatusEntry } from "@/modules/repairing/lib/actions";
+import { messageOnStatusEntry, messageRepairReceived } from "@/modules/repairing/lib/actions";
 
 const createTicketSchema = z.object({
     sourceShopOrderId: z.coerce.number().int().positive().optional(),
@@ -40,6 +40,10 @@ const createTicketSchema = z.object({
     warrantyRef: z.string().trim().optional().or(z.literal("")),
     purchaseDate: z.string().trim().optional().or(z.literal("")),
     pipelineId: z.string().trim().optional(),
+    // The New Ticket form's "Repair received" tick. Absent = the form did not
+    // ask (older counter, template off): only the workflow's own rules apply.
+    // See repairing/lib/receivedTick.ts.
+    notifyReceived: z.boolean().optional(),
 }).refine(
     (d) => Boolean(d.personId || d.companyId || d.billingAccountId || d.sourceShopOrderId),
     {
@@ -201,7 +205,17 @@ export async function POST(req: Request) {
         const { data, error } = await validateRequest(req, createTicketSchema);
         if (error) return error;
         const body = data;
-        const accountId = body.billingAccountId ? Number(body.billingAccountId) : null;
+        // The bill-to ledger is the ticket's only link to its customer, so a picked
+        // person / company sent without one is looked up, never saved as nobody.
+        let accountId = body.billingAccountId ?? null;
+        if (!accountId && (body.personId || body.companyId)) {
+            const ledger = await prismaWhereSaved().account.findUnique({
+                where: body.personId ? { personId: body.personId } : { companyId: body.companyId },
+                select: { id: true },
+            });
+            if (!ledger) return NextResponse.json({ error: "This customer has no ledger account yet" }, { status: 400 });
+            accountId = ledger.id;
+        }
         const author = await buildActorSnapshot(user.id);
 
         // A repair ticket = a core Ticket (GL bridge on accountId) + a TicketRepair
@@ -268,10 +282,11 @@ export async function POST(req: Request) {
                 data: { ticketId: ticket.id, status: ticket.status, workerId: entrySub.id, note: `Entered: ${entrySub.label}`, author },
             });
             // If the entry worker is an Action (auto Work), run it + chain (best-effort).
-            await autoAdvance(ticket.id, user.id).catch(() => { /* never blocks create */ });
+            await autoAdvance(ticket.id, user.id, { receivedTick: body.notifyReceived }).catch(() => { /* never blocks create */ });
         }
 
-        await messageOnStatusEntry(ticket.id, ticket.status, user.id);
+        await messageOnStatusEntry(ticket.id, ticket.status, user.id, undefined, body.notifyReceived);
+        if (body.notifyReceived) await messageRepairReceived(ticket.id, ticket.status, user.id);
         return NextResponse.json({ ...flattenRepair(ticket), workerId: entrySub?.id ?? null });
     } catch (e) {
         return handleApiError(e, "Failed to create ticket");

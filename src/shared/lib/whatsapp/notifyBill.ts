@@ -66,7 +66,9 @@ import { billsWaNumber, listWaNumbers } from "./waNumbers";
  *  document was processed: "sent" here means announced, not that WhatsApp took it. */
 export type NotifyResult = { status: "sent" | "already" | "skipped"; reason?: string; wa?: string };
 
-type SendMode = { manual?: boolean };
+/** `picked` = staff ticked the message on a form: goes like the automatic send
+ *  (email on its own switches, too) but needs only an approved template. */
+type SendMode = { manual?: boolean; picked?: boolean };
 
 /** Where message data is read and claimed: Supabase only on a counter (the replica
  *  may not have the save yet, and a claim must never land in the outbox). */
@@ -83,9 +85,9 @@ async function untilClaimed(attempt: () => Promise<NotifyResult>, mode: SendMode
     return (await retryBeforeClaim(attempt, mode.manual ? MANUAL_WAITS_MS : AUTO_WAITS_MS)) ?? { status: "skipped", reason: "no internet" };
 }
 
-/** Automatic needs Auto send on; manual needs the template switched on + approved. */
+/** Automatic needs Auto send on; manual / picked needs the template switched on + approved. */
 async function allowed(kind: WaTemplateKind, mode: SendMode): Promise<NotifyResult | null> {
-    if (mode.manual) return (await getApprovedWaTemplate(kind)) ? null : { status: "skipped", reason: "template off" };
+    if (mode.manual || mode.picked) return (await getApprovedWaTemplate(kind)) ? null : { status: "skipped", reason: "template off" };
     return (await isAutoSend(kind)) ? null : { status: "skipped", reason: "auto off" };
 }
 
@@ -107,7 +109,7 @@ export async function notifyBill(kind: WaTemplateKind, universalVoucherId: numbe
 }
 
 export async function notifyRepair(kind: "REPAIR_RECEIVED" | "REPAIR_READY", ticketId: number, mode: SendMode = {}): Promise<NotifyResult> {
-    if (!sendsHere()) return askOffice({ what: "repair", kind, id: ticketId, manual: mode.manual }, { staffWaiting: mode.manual });
+    if (!sendsHere()) return askOffice({ what: "repair", kind, id: ticketId, manual: mode.manual, picked: mode.picked }, { staffWaiting: mode.manual });
     // The stage completing also emails (Settings → Email Templates); the repair
     // ticket's manual WhatsApp buttons do not. A counter queues it.
     const email = mode.manual ? null : IS_COUNTER_PC ? queueRepairEmail(kind, ticketId) : notifyRepairEmail(kind, ticketId);

@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { buildActorSnapshot } from "@/shared/lib/auth/actorSnapshot";
 import { spawnChild } from "./spawnChild";
 import { isKnownActionType } from "./actionTypes";
+import { heldByTick } from "./receivedTick";
 import { after } from "next/server";
 import { waProblem } from "@/shared/lib/whatsapp/waSendOutcome";
 import { notifyRepair, notifyTicketTemplate, type NotifyResult } from "@/shared/lib/whatsapp/notifyBill";
@@ -30,6 +31,9 @@ export type ActionRunContext = {
     outcome: "success" | "unsuccess" | null;  // what the human/action reported
     // Actor snapshot for logs — resolved once by runWorkerActions (no User FK).
     author?: Prisma.InputJsonValue;
+    /** The New Ticket form's "Repair received" tick, while that ticket is being
+     *  created (rules: receivedTick.ts). */
+    receivedTick?: boolean;
 };
 
 const str = (c: Record<string, unknown> | undefined, k: string): string | null => {
@@ -71,20 +75,20 @@ const RUN_HANDLERS: Record<string, RunHandler> = {
         await prisma.ticketLog.create({
             data: { ticketId: ctx.ticketId, status: statusId, note: `Action: moved to ${target.label}`, author: ctx.author },
         });
-        await messageOnStatusEntry(ctx.ticketId, statusId, ctx.userId);
+        await messageOnStatusEntry(ctx.ticketId, statusId, ctx.userId, ctx.author, ctx.receivedTick);
     },
 
     // One of staff's own templates to the ticket's customer, after the
     // response; once per (template, ticket). args: { template } = CUSTOM_<id>.
     async send_whatsapp_template(ctx, config) {
         const kind = str(config, "template");
-        if (!kind || !isWaKind(kind)) return;
+        if (!kind || !isWaKind(kind) || heldByTick("wa", kind, ctx.receivedTick)) return;
         const label = await templateName("wa", kind);
         after(async () => logTemplate(ctx, "WhatsApp", label, await notifyTicketTemplate(kind, ctx.ticketId)));
     },
     async send_email_template(ctx, config) {
         const kind = str(config, "template");
-        if (!kind || !isEmailAnyKind(kind)) return;
+        if (!kind || !isEmailAnyKind(kind) || heldByTick("email", kind, ctx.receivedTick)) return;
         const label = await templateName("email", kind);
         after(async () => logTemplate(ctx, "Email", label, await notifyTicketEmail(kind, ctx.ticketId)));
     },
@@ -108,6 +112,7 @@ const RUN_HANDLERS: Record<string, RunHandler> = {
     // never waits on Meta or Google. Once per ticket per kind: a stage completed
     // twice does not message twice. No args.
     async notify_repair_received(ctx) {
+        if (heldByTick("wa", "REPAIR_RECEIVED", ctx.receivedTick)) return;
         after(async () => logNotify(ctx, "Repair received", await notifyRepair("REPAIR_RECEIVED", ctx.ticketId)));
     },
     async notify_repair_ready(ctx) {
@@ -144,6 +149,17 @@ async function logTemplate(ctx: ActionRunContext, channel: string, name: string,
     await prisma.ticketLog.create({ data: { ticketId: ctx.ticketId, status: ctx.status, note, author: ctx.author } });
 }
 
+/** The New Ticket tick was on: WhatsApp + app on approval alone, email on its
+ *  own switches, once per ticket, noted on the timeline. After the response. */
+export async function messageRepairReceived(ticketId: number, status: string, userId: number): Promise<void> {
+    try {
+        const ctx: ActionRunContext = { ticketId, status, workerId: "", deviceId: null, userId, outcome: null, author: await buildActorSnapshot(userId) };
+        after(async () => logNotify(ctx, "Repair received", await notifyRepair("REPAIR_RECEIVED", ticketId, { picked: true })));
+    } catch (e) {
+        console.error(`[repair-received] ticket ${ticketId} failed`, e);
+    }
+}
+
 // ── Status entry: the status' own WhatsApp / email template ──────────────────
 
 const REPAIR_KINDS = { REPAIR_RECEIVED: "Repair received", REPAIR_READY: "Repair ready" } as const;
@@ -153,12 +169,13 @@ const isRepairTemplate = (k: string): k is RepairKind => k in REPAIR_KINDS;
 /** A ticket just ENTERED `statusId`: send that status' chosen WhatsApp and
  *  email templates (Workflow → Statuses), after the response. Once per
  *  (template, ticket) — moving in twice never messages twice. Every move path
- *  calls this; it never throws and never slows the move. */
-export async function messageOnStatusEntry(ticketId: number, statusId: string, userId: number, author?: Prisma.InputJsonValue): Promise<void> {
+ *  calls this; it never throws and never slows the move.
+ *  `receivedTick`: ticket creation only — see receivedTick.ts. */
+export async function messageOnStatusEntry(ticketId: number, statusId: string, userId: number, author?: Prisma.InputJsonValue, receivedTick?: boolean): Promise<void> {
     try {
         const st = await prisma.ticketStatus.findUnique({ where: { id: statusId }, select: { waTemplate: true, emailTemplate: true } });
-        const wa = st?.waTemplate ?? null;
-        const em = st?.emailTemplate ?? null;
+        const wa = heldByTick("wa", st?.waTemplate, receivedTick) ? null : st?.waTemplate ?? null;
+        const em = heldByTick("email", st?.emailTemplate, receivedTick) ? null : st?.emailTemplate ?? null;
         if (!wa && !em) return;
         const ctx: ActionRunContext = { ticketId, status: statusId, workerId: "", deviceId: null, userId, outcome: null, author: author ?? await buildActorSnapshot(userId) };
         after(async () => {

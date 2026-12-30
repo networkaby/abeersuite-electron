@@ -15,6 +15,7 @@ import { useSession } from "next-auth/react";
 import { useQuickTicketStore, type BasicIdentity } from "@/store/quickTicketStore";
 import { extractApiError } from "@/shared/lib/api";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
     Dialog,
     DialogContent,
@@ -39,6 +40,8 @@ import {
 } from "@/shared/components/PartySearchAndCreate";
 import { FieldError } from "@/shared/components/FieldError";
 import { ticketLabel } from "@/shared/lib/format/ticketLabel";
+import { loadWaSendInfo, type WaSendInfo } from "@/shared/hooks/useWhatsAppSend";
+import { waSendHint } from "@/shared/lib/whatsapp/billTemplates";
 
 type Priority = { id: string; label: string };
 type PipelineOption = { id: string; label: string; color: string; isDefault: boolean };
@@ -91,6 +94,14 @@ export default function QuickTicketButton() {
     const [selectedPipelineId, setSelectedPipelineId] = useState<string>("P1");
     const [isWarranty, setIsWarranty] = useState(false);
     const [dataLoaded, setDataLoaded] = useState(false);
+    const [waInfo, setWaInfo] = useState<WaSendInfo | null>(null);
+    // null = staff have not touched the tick, so it follows the template's Auto send.
+    const [messageTick, setMessageTick] = useState<boolean | null>(null);
+    const [printSlip, setPrintSlip] = useState(true);
+    const receivedState = waInfo?.states.REPAIR_RECEIVED;
+    const canMessage = receivedState === "ready";
+    const sendMessage = canMessage && (messageTick ?? Boolean(waInfo?.repairReceivedAuto));
+    const messageHint = waSendHint(receivedState) ?? (waInfo && !receivedState ? "Could not check the message template" : null);
     const linkedCompanies: LinkedCompany[] =
         identity?.type === "customer" ? identity.linkedCompanies ?? [] : [];
 
@@ -105,6 +116,8 @@ export default function QuickTicketButton() {
     // last ticket's choices never paint; the form and the store are reset below.
     if (useValueChange(open, false) && open) {
         setIsWarranty(false);
+        setMessageTick(null);
+        setPrintSlip(true);
         if (initialPipelineId) setSelectedPipelineId(initialPipelineId);
     }
 
@@ -115,6 +128,8 @@ export default function QuickTicketButton() {
 
         const pendingPipelineId = useQuickTicketStore.getState().initialPipelineId;
         if (pendingPipelineId) setInitialPipelineId(null);
+
+        void loadWaSendInfo().then(setWaInfo); // cached a minute, shared with the send menus
 
         // Load the pickers each time the dialog opens (only the first time per latch).
         void Promise.all([
@@ -170,16 +185,18 @@ export default function QuickTicketButton() {
             const res = await axios.post("/api/tickets", {
                 ...data,
                 isWarranty,
-                ...(identity.type === "customer" ? { customerId: identity.id } : { companyId: identity.id }),
+                // Left out while the template cannot send, so the server's own rules apply.
+                ...(canMessage ? { notifyReceived: sendMessage } : {}),
+                ...(identity.type === "customer" ? { personId: identity.id } : { companyId: identity.id }),
                 billingAccountId: billingAccountId ?? identity.accountId,
                 createdBy: session?.user?.id,
                 pipelineId: selectedPipelineId,
             });
             toast.success(`Ticket ${ticketLabel(res.data.id, res.data.ticketNo)} created!`);
             closeModal();
-            window.open(`/receipt/${res.data.id}`, "_blank");
+            if (printSlip) window.open(`/receipt/${res.data.id}`, "_blank");
             // Open the new ticket — unless the page lock (pageAccess.ts) keeps this
-            // person out of Repair; the slip above has already opened either way.
+            // person out of Repair; a ticked slip has already opened either way.
             const ticketHref = `/office/repairing/tickets/${res.data.id}`;
             if (canOpen(ticketHref)) router.push(ticketHref);
         } catch (err) {
@@ -391,6 +408,18 @@ export default function QuickTicketButton() {
                             <div className="space-y-2">
                                 <FieldLabel>Notes</FieldLabel>
                                 <Textarea {...ticketForm.register("notes")} rows={2} placeholder="Internal notes..." />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label className="flex items-center gap-2 font-normal">
+                                    <Checkbox checked={sendMessage} disabled={!canMessage} onCheckedChange={(v) => setMessageTick(v === true)} />
+                                    <span className={canMessage ? undefined : "text-muted-foreground"}>Send &quot;Repair received&quot; message to customer</span>
+                                </Label>
+                                {messageHint && <p className="pl-6 text-xs text-muted-foreground">{messageHint}</p>}
+                                <Label className="flex items-center gap-2 font-normal">
+                                    <Checkbox checked={printSlip} onCheckedChange={(v) => setPrintSlip(v === true)} />
+                                    <span>Print customer slip</span>
+                                </Label>
                             </div>
 
                             <div className="flex gap-3 pt-1">

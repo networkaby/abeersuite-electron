@@ -16,19 +16,21 @@ import type { WaSendState, WaTemplateKind } from "@/shared/lib/whatsapp/billTemp
  */
 const TTL_MS = 60_000;
 export type WaSendStates = Partial<Record<WaTemplateKind, WaSendState>>;
-let shared: { at: number; states: Promise<WaSendStates> } | null = null;
+export type WaSendInfo = { states: WaSendStates; repairReceivedAuto?: boolean };
+let shared: { at: number; info: Promise<WaSendInfo> } | null = null;
 
-function loadStates(): Promise<WaSendStates> {
+/** The same minute-long answer for every caller on the page. */
+export function loadWaSendInfo(): Promise<WaSendInfo> {
     if (!shared || Date.now() - shared.at > TTL_MS) {
         shared = {
             at: Date.now(),
-            states: axios
-                .get<{ states: WaSendStates }>("/api/bill-notifications/send")
-                .then((r) => r.data.states)
-                .catch(() => ({})),
+            info: axios
+                .get<WaSendInfo>("/api/bill-notifications/send")
+                .then((r) => r.data)
+                .catch(() => ({ states: {} })),
         };
     }
-    return shared.states;
+    return shared.info;
 }
 
 /** Per kind: "ready", or why the send is greyed out. Empty until loaded. */
@@ -36,7 +38,7 @@ export function useWaSendStates(): WaSendStates {
     const [states, setStates] = useState<WaSendStates>({});
     useEffect(() => {
         let alive = true;
-        void loadStates().then((s) => alive && setStates(s));
+        void loadWaSendInfo().then((i) => alive && setStates(i.states));
         return () => {
             alive = false;
         };

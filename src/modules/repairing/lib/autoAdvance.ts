@@ -51,7 +51,7 @@ const ticketSelect = {
 //   • navigateTo — the last navigate Action's target path (router.push); null if none.
 export type AutoAdvanceResult = { openTabs: string[]; navigateTo: string | null };
 
-export async function autoAdvance(ticketId: number, userId: number): Promise<AutoAdvanceResult> {
+export async function autoAdvance(ticketId: number, userId: number, opts: { receivedTick?: boolean } = {}): Promise<AutoAdvanceResult> {
     const visited = new Set<string>();
     const openedTabs: string[] = [];
     let navigateTo: string | null = null;
@@ -148,7 +148,7 @@ export async function autoAdvance(ticketId: number, userId: number): Promise<Aut
             }
         });
 
-        if (newStatus !== ticket.status) await messageOnStatusEntry(ticketId, newStatus, userId);
+        if (newStatus !== ticket.status) await messageOnStatusEntry(ticketId, newStatus, userId, author, opts.receivedTick);
         // 5th power: landing worker may spawn a child pipeline (best-effort).
         if (newWorkerId) {
             const landing = await prisma.ticketWorker.findUnique({ where: { id: newWorkerId }, select: { spawnPipelineId: true } });
@@ -157,7 +157,7 @@ export async function autoAdvance(ticketId: number, userId: number): Promise<Aut
             }
         }
         // 6th power: the completed Action's own action chain, filtered by outcome (best-effort).
-        await runWorkerActions({ ticketId, status: newStatus, workerId: worker.id, deviceId: ticket.repair?.deviceId ?? null, userId, outcome, author }, worker.actions).catch(() => { /* never blocks */ });
+        await runWorkerActions({ ticketId, status: newStatus, workerId: worker.id, deviceId: ticket.repair?.deviceId ?? null, userId, outcome, author, receivedTick: opts.receivedTick }, worker.actions).catch(() => { /* never blocks */ });
 
         // Loop continues — if the new landing worker is ALSO an Action, it runs next.
     }

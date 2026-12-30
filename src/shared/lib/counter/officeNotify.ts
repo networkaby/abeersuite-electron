@@ -25,7 +25,7 @@ const kind = z.string().min(1).max(80);
 export const officeNotifySchema = z.discriminatedUnion("what", [
     z.object({ what: z.literal("bill"), kind, id, manual: z.boolean().optional() }),
     z.object({ what: z.literal("bill-email"), kind, id }),
-    z.object({ what: z.literal("repair"), kind: z.enum(["REPAIR_RECEIVED", "REPAIR_READY"]), id, manual: z.boolean().optional() }),
+    z.object({ what: z.literal("repair"), kind: z.enum(["REPAIR_RECEIVED", "REPAIR_READY"]), id, manual: z.boolean().optional(), picked: z.boolean().optional() }),
     z.object({ what: z.literal("deal"), id }),
     z.object({ what: z.literal("help"), id }),
     z.object({ what: z.literal("ticket-wa"), kind, id }),

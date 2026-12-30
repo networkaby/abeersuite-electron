@@ -53,7 +53,7 @@ export const ACTION_TYPES: ActionTypeDef[] = [
     {
         type: "notify_repair_received",
         label: "Tell customer: repair received",
-        description: "Sends the customer the \"Repair received\" message — app notification and WhatsApp (Settings → WhatsApp Templates). Put it on the intake stage.",
+        description: "Sends the customer the \"Repair received\" message — app notification and WhatsApp (Settings → WhatsApp Templates). Put it on the intake stage. A ticket made on the New Ticket form follows that form's own tick instead.",
         output: "App notification + WhatsApp, once per ticket",
         fields: [],
     },
