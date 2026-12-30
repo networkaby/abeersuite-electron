@@ -230,6 +230,7 @@ export default function QuickTicketButton() {
                                     autoFocus
                                     // A repair ticket always bills to a customer.
                                     partyGroup="Sundry Debtors"
+                                    exactPhoneOnly
                                 />
                             ) : (
                                 <div className="flex items-center gap-2 rounded-md border border-border bg-muted/60 px-3 py-1.5 text-sm text-foreground">
