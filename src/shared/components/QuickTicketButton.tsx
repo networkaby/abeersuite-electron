@@ -213,16 +213,16 @@ export default function QuickTicketButton() {
     return (
         <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) closeModal(); }}>
             <DialogContent className="max-w-3xl gap-0 p-0 sm:max-w-3xl">
-                <DialogHeader className="border-b border-border px-6 py-4 pr-12">
+                <DialogHeader className="border-b border-border px-5 py-3 pr-12">
                     <DialogTitle>New Ticket</DialogTitle>
-                    <DialogDescription>
+                    <DialogDescription className="sr-only">
                         Pick or create a customer and capture the ticket details.
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="max-h-[78vh] overflow-y-auto px-6 py-5">
-                    <form onSubmit={ticketForm.handleSubmit(createTicket)} className="space-y-5">
-                        <div className="space-y-2">
+                <div className="max-h-[85vh] overflow-y-auto px-5 py-3">
+                    <form onSubmit={ticketForm.handleSubmit(createTicket)} className="space-y-3">
+                        <div className="space-y-1">
                             <FieldLabel required>Customer</FieldLabel>
                             {!identity ? (
                                 <PartySearchAndCreate
@@ -232,7 +232,7 @@ export default function QuickTicketButton() {
                                     partyGroup="Sundry Debtors"
                                 />
                             ) : (
-                                <div className="flex items-center gap-2 rounded-md border border-border bg-muted/60 px-4 py-3 text-sm text-foreground">
+                                <div className="flex items-center gap-2 rounded-md border border-border bg-muted/60 px-3 py-1.5 text-sm text-foreground">
                                     <UserPlus size={15} />
                                     <span><strong>{identity.name}</strong> {identity.phone && `— ${identity.phone}`}</span>
                                     <Button
@@ -251,13 +251,13 @@ export default function QuickTicketButton() {
                         </div>
 
                             {identity && linkedCompanies.length > 0 && (
-                                <div className="space-y-2">
+                                <div className="space-y-1">
                                     <FieldLabel>Bill To</FieldLabel>
-                                    <div className="space-y-2">
+                                    <div className="flex flex-wrap gap-2">
                                         <Button
                                             type="button"
                                             variant={billingAccountId === identity.accountId ? "default" : "outline"}
-                                            className="h-auto w-full justify-start gap-3 px-3 py-3 text-left"
+                                            className="gap-2"
                                             onClick={() => setBillingAccountId(identity.accountId)}
                                         >
                                             <User size={14} className="shrink-0" />
@@ -268,7 +268,7 @@ export default function QuickTicketButton() {
                                                 key={lc.id}
                                                 type="button"
                                                 variant={billingAccountId === lc.accountId ? "default" : "outline"}
-                                                className="h-auto w-full justify-start gap-3 px-3 py-3 text-left"
+                                                className="gap-2"
                                                 onClick={() => setBillingAccountId(lc.accountId)}
                                             >
                                                 <Building2 size={14} className="shrink-0" />
@@ -280,7 +280,7 @@ export default function QuickTicketButton() {
                             )}
 
                             <div className="grid grid-cols-3 gap-3">
-                                <div className="space-y-2">
+                                <div className="space-y-1">
                                     <FieldLabel required>Device Type</FieldLabel>
                                     <Input
                                         {...ticketForm.register("deviceType")}
@@ -289,7 +289,7 @@ export default function QuickTicketButton() {
                                     />
                                     <FieldError message={ticketForm.formState.errors.deviceType?.message} />
                                 </div>
-                                <div className="space-y-2">
+                                <div className="space-y-1">
                                     <FieldLabel required>Brand</FieldLabel>
                                     <Input
                                         {...ticketForm.register("brand")}
@@ -298,7 +298,7 @@ export default function QuickTicketButton() {
                                     />
                                     <FieldError message={ticketForm.formState.errors.brand?.message} />
                                 </div>
-                                <div className="space-y-2">
+                                <div className="space-y-1">
                                     <FieldLabel required>Model</FieldLabel>
                                     <Input
                                         {...ticketForm.register("model")}
@@ -309,11 +309,11 @@ export default function QuickTicketButton() {
                                 </div>
                             </div>
 
-                            <div className="space-y-2">
+                            <div className="space-y-1">
                                 <FieldLabel required>Problem Description</FieldLabel>
                                 <Textarea
                                     {...ticketForm.register("problem")}
-                                    rows={3}
+                                    rows={2}
                                     // SL Search finds a ticket by the SL no written here — there
                                     // is no separate serial box on a repair ticket.
                                     placeholder="Describe the issue — include the SL no if the unit has one"
@@ -322,11 +322,12 @@ export default function QuickTicketButton() {
                                 <FieldError message={ticketForm.formState.errors.problem?.message} />
                             </div>
 
-                            <div className="space-y-2">
+                            <div className="space-y-1">
                                 <FieldLabel>Accessories Received</FieldLabel>
                                 <Textarea
                                     {...ticketForm.register("accessories")}
-                                    rows={2}
+                                    rows={1}
+                                    className="min-h-9"
                                     placeholder="Items handed in with the device — e.g. bag, charger, cover, SIM..."
                                 />
                             </div>
@@ -335,7 +336,7 @@ export default function QuickTicketButton() {
                                 to bring the Paid Repair / Warranty Claim flow back. */}
                             {SHOW_JOB_TYPE && (
                                 <>
-                                    <div className="space-y-2">
+                                    <div className="space-y-1">
                                         <FieldLabel>Job Type</FieldLabel>
                                         <div className="grid grid-cols-2 gap-2">
                                             <Button
@@ -363,11 +364,11 @@ export default function QuickTicketButton() {
 
                                     {isWarranty && (
                                         <div className="grid grid-cols-2 gap-3 border-2 border-secondary/50 bg-secondary/30 p-4">
-                                            <div className="space-y-2">
+                                            <div className="space-y-1">
                                                 <FieldLabel>Serial / Purchase Ref</FieldLabel>
                                                 <Input {...ticketForm.register("warrantyRef")} placeholder="Serial or receipt ref" />
                                             </div>
-                                            <div className="space-y-2">
+                                            <div className="space-y-1">
                                                 <FieldLabel>Purchase Date</FieldLabel>
                                                 <TallyDateInput
                                                     value={purchaseDate ?? ""}
@@ -379,8 +380,8 @@ export default function QuickTicketButton() {
                                 </>
                             )}
 
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="space-y-2">
+                            <div className="grid grid-cols-3 gap-3">
+                                <div className="space-y-1">
                                     <FieldLabel>Priority</FieldLabel>
                                     <Select
                                         value={selectedPriority}
@@ -398,38 +399,37 @@ export default function QuickTicketButton() {
                                         </SelectContent>
                                     </Select>
                                 </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="space-y-2">
+                                <div className="space-y-1">
                                     <FieldLabel>Access Info</FieldLabel>
                                     <Input {...ticketForm.register("accessInfo")} placeholder="Device PIN or password" />
                                 </div>
-                                <div className="space-y-2">
+                                <div className="space-y-1">
                                     <FieldLabel>Estimated Cost</FieldLabel>
                                     <Input {...ticketForm.register("estimatedCost")} type="text" inputMode="decimal" placeholder="0.00" />
                                 </div>
                             </div>
 
-                            <div className="space-y-2">
+                            <div className="space-y-1">
                                 <FieldLabel>Notes</FieldLabel>
-                                <Textarea {...ticketForm.register("notes")} rows={2} placeholder="Internal notes..." />
+                                <Textarea {...ticketForm.register("notes")} rows={1} className="min-h-9" placeholder="Internal notes..." />
                             </div>
 
-                            <div className="space-y-2">
-                                <Label className="flex items-center gap-2 font-normal">
-                                    <Checkbox checked={sendMessage} disabled={!canMessage} onCheckedChange={(v) => setMessageTick(v === true)} />
-                                    <span className={canMessage ? undefined : "text-muted-foreground"}>Send &quot;Repair received&quot; message to customer</span>
-                                </Label>
+                            <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                                    <Label className="flex items-center gap-2 font-normal">
+                                        <Checkbox checked={sendMessage} disabled={!canMessage} onCheckedChange={(v) => setMessageTick(v === true)} />
+                                        <span className={canMessage ? undefined : "text-muted-foreground"}>Send &quot;Repair received&quot; message to customer</span>
+                                    </Label>
+                                    <Label className="flex items-center gap-2 font-normal">
+                                        <Checkbox checked={printSlip} onCheckedChange={(v) => setPrintSlip(v === true)} />
+                                        <span>Print customer slip</span>
+                                    </Label>
+                                    <Label className="flex items-center gap-2 font-normal">
+                                        <Checkbox checked={printEngineerCopy} onCheckedChange={(v) => setPrintEngineerCopy(v === true)} />
+                                        <span>Print engineer copy</span>
+                                    </Label>
+                                </div>
                                 {messageHint && <p className="pl-6 text-xs text-muted-foreground">{messageHint}</p>}
-                                <Label className="flex items-center gap-2 font-normal">
-                                    <Checkbox checked={printSlip} onCheckedChange={(v) => setPrintSlip(v === true)} />
-                                    <span>Print customer slip</span>
-                                </Label>
-                                <Label className="flex items-center gap-2 font-normal">
-                                    <Checkbox checked={printEngineerCopy} onCheckedChange={(v) => setPrintEngineerCopy(v === true)} />
-                                    <span>Print engineer copy</span>
-                                </Label>
                             </div>
 
                             <div className="flex gap-3 pt-1">
