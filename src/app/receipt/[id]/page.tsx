@@ -21,16 +21,14 @@ import { loadCurrencySymbol } from "@/shared/lib/format/currencySymbol.server";
 // signature + footer chrome are shared.
 //
 // `?copy=engineer` prints the engineer copy instead (device PIN + writing lines;
-// staff only, see EngineerCopyBody), 80mm unless `?paper=A4`. `?then=engineer`
-// prints the customer slip and then moves this same window on to the engineer
-// copy: a second window opened after a save is stopped by the popup blocker.
+// staff only, see EngineerCopyBody), 80mm unless `?paper=A4`.
 
 export default async function ReceiptPage({
     params,
     searchParams,
 }: {
     params:        Promise<{ id: string }>;
-    searchParams?: Promise<{ paper?: string; autoprint?: string; mode?: string; copy?: string; then?: string }>;
+    searchParams?: Promise<{ paper?: string; autoprint?: string; mode?: string; copy?: string }>;
 }) {
     await requireStaffPage();
     await loadCurrencySymbol();
@@ -156,9 +154,6 @@ export default async function ReceiptPage({
                     autoPrint={autoPrint}
                     showFormatPicker
                     currentPaper={format}
-                    next={!engineerCopy && sp.then === "engineer"
-                        ? { href: `/receipt/${ticket.id}?copy=engineer`, label: "Engineer copy" }
-                        : undefined}
                 />
             }
             docTitle={`${engineerCopy ? "Engineer copy" : "Receipt"} - Ticket ${ticketNo}`}

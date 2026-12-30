@@ -98,7 +98,6 @@ export default function QuickTicketButton() {
     // null = staff have not touched the tick, so it follows the template's Auto send.
     const [messageTick, setMessageTick] = useState<boolean | null>(null);
     const [printSlip, setPrintSlip] = useState(true);
-    const [printEngineerCopy, setPrintEngineerCopy] = useState(false);
     const receivedState = waInfo?.states.REPAIR_RECEIVED;
     const canMessage = receivedState === "ready";
     const sendMessage = canMessage && (messageTick ?? Boolean(waInfo?.repairReceivedAuto));
@@ -119,7 +118,6 @@ export default function QuickTicketButton() {
         setIsWarranty(false);
         setMessageTick(null);
         setPrintSlip(true);
-        setPrintEngineerCopy(false);
         if (initialPipelineId) setSelectedPipelineId(initialPipelineId);
     }
 
@@ -196,11 +194,7 @@ export default function QuickTicketButton() {
             });
             toast.success(`Ticket ${ticketLabel(res.data.id, res.data.ticketNo)} created!`);
             closeModal();
-            // One window for both: browsers block a second popup, so the slip's page
-            // moves on to the engineer copy itself (?then=engineer).
-            const receiptHref = `/receipt/${res.data.id}`;
-            if (printSlip) window.open(printEngineerCopy ? `${receiptHref}?then=engineer` : receiptHref, "_blank");
-            else if (printEngineerCopy) window.open(`${receiptHref}?copy=engineer`, "_blank");
+            if (printSlip) window.open(`/receipt/${res.data.id}`, "_blank");
             // Open the new ticket — unless the page lock (pageAccess.ts) keeps this
             // person out of Repair; a ticked slip has already opened either way.
             const ticketHref = `/office/repairing/tickets/${res.data.id}`;
@@ -423,10 +417,6 @@ export default function QuickTicketButton() {
                                     <Label className="flex items-center gap-2 font-normal">
                                         <Checkbox checked={printSlip} onCheckedChange={(v) => setPrintSlip(v === true)} />
                                         <span>Print customer slip</span>
-                                    </Label>
-                                    <Label className="flex items-center gap-2 font-normal">
-                                        <Checkbox checked={printEngineerCopy} onCheckedChange={(v) => setPrintEngineerCopy(v === true)} />
-                                        <span>Print engineer copy</span>
                                     </Label>
                                 </div>
                                 {messageHint && <p className="pl-6 text-xs text-muted-foreground">{messageHint}</p>}
