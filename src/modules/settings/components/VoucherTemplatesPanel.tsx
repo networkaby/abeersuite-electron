@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import ReceiptPreview from "@/shared/components/print/ReceiptPreview";
 import { RepairTicketBody } from "@/shared/components/print/RepairTicketBody";
+import { EngineerCopySample } from "@/modules/settings/components/EngineerCopySample";
 import { ShippingSlipBody } from "@/shared/components/print/ShippingSlipBody";
 import ShippingLabel from "@/shared/components/print/ShippingLabel";
 import OrderParcelLabel from "@/shared/components/print/OrderParcelLabel";
@@ -189,6 +190,8 @@ export function VoucherTemplatesPanel({ initialTemplates, organisation }: Props)
     );
 
     const [selectedKind, setSelectedKind] = useState<VoucherTemplateKind>("SALE");
+    // The engineer copy is a sample only: no template row, so not a VoucherTemplateKind.
+    const [showEngineerCopy, setShowEngineerCopy] = useState(false);
     // null → follow the kind's `defaultPaper`; otherwise force-preview the chosen format.
     const [previewOverride, setPreviewOverride] = useState<PaperFormat | null>(null);
     const [labelPreviewFormat, setLabelPreviewFormat] = useState<"sheet" | "thermal" | "tl">("sheet");
@@ -374,6 +377,10 @@ export function VoucherTemplatesPanel({ initialTemplates, organisation }: Props)
         }
     }
 
+    const listSelected = showEngineerCopy ? null : selectedKind;
+    const selectKind = (k: VoucherTemplateKind) => { setShowEngineerCopy(false); setSelectedKind(k); };
+    const repairTemplate = working.get("REPAIR_TICKET");
+
     function handleDiscard() {
         const w = new Map(working);
         w.set(selectedKind, baseline!);
@@ -387,8 +394,8 @@ export function VoucherTemplatesPanel({ initialTemplates, organisation }: Props)
                 <KindGroup
                     title="Accounting"
                     kinds={VOUCHER_TEMPLATE_KIND_GROUPS.accounting}
-                    selected={selectedKind}
-                    onSelect={setSelectedKind}
+                    selected={listSelected}
+                    onSelect={selectKind}
                     workingMap={working}
                     savedMap={saved}
                 />
@@ -396,8 +403,8 @@ export function VoucherTemplatesPanel({ initialTemplates, organisation }: Props)
                 <KindGroup
                     title="Inventory"
                     kinds={VOUCHER_TEMPLATE_KIND_GROUPS.inventory}
-                    selected={selectedKind}
-                    onSelect={setSelectedKind}
+                    selected={listSelected}
+                    onSelect={selectKind}
                     workingMap={working}
                     savedMap={saved}
                 />
@@ -405,8 +412,8 @@ export function VoucherTemplatesPanel({ initialTemplates, organisation }: Props)
                 <KindGroup
                     title="POS & Register"
                     kinds={VOUCHER_TEMPLATE_KIND_GROUPS.pos}
-                    selected={selectedKind}
-                    onSelect={setSelectedKind}
+                    selected={listSelected}
+                    onSelect={selectKind}
                     workingMap={working}
                     savedMap={saved}
                 />
@@ -414,8 +421,8 @@ export function VoucherTemplatesPanel({ initialTemplates, organisation }: Props)
                 <KindGroup
                     title="HR & People"
                     kinds={VOUCHER_TEMPLATE_KIND_GROUPS.hr}
-                    selected={selectedKind}
-                    onSelect={setSelectedKind}
+                    selected={listSelected}
+                    onSelect={selectKind}
                     workingMap={working}
                     savedMap={saved}
                 />
@@ -423,27 +430,40 @@ export function VoucherTemplatesPanel({ initialTemplates, organisation }: Props)
                 <KindGroup
                     title="Repair"
                     kinds={VOUCHER_TEMPLATE_KIND_GROUPS.repair}
-                    selected={selectedKind}
-                    onSelect={setSelectedKind}
+                    selected={listSelected}
+                    onSelect={selectKind}
                     workingMap={working}
                     savedMap={saved}
                 />
+                <button
+                    type="button"
+                    onClick={() => setShowEngineerCopy(true)}
+                    className={`mt-0.5 w-full rounded px-2 py-1.5 text-left text-sm transition-colors ${
+                        showEngineerCopy ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted/60"
+                    }`}
+                >
+                    Engineer Copy
+                </button>
                 <div className="my-2 border-t" />
                 <KindGroup
                     title="Marketing"
                     kinds={VOUCHER_TEMPLATE_KIND_GROUPS.marketing}
-                    selected={selectedKind}
-                    onSelect={setSelectedKind}
+                    selected={listSelected}
+                    onSelect={selectKind}
                     workingMap={working}
                     savedMap={saved}
                 />
             </aside>
 
+            {showEngineerCopy && repairTemplate && (
+                <EngineerCopySample template={mergeTemplateWithOrg(repairTemplate, organisation)} />
+            )}
+
             {/* Right: editor + preview. Preview column is fixed-width so it
                  doesn't push the form into a sliver when A4 is selected
                  (A4 native = 210mm ≈ 793px). Preview itself fits inside via
                  CSS zoom. ─────────────────────────────────────────────── */}
-            <section className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_500px] gap-4">
+            <section className={showEngineerCopy ? "hidden" : "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_500px] gap-4"}>
                 {/* Form */}
                 <div className="rounded-lg border bg-card p-4 space-y-3 min-w-0">
                     <header className="flex items-center justify-between gap-2 flex-wrap">
@@ -981,7 +1001,7 @@ function KindGroup({
 }: {
     title: string;
     kinds: readonly VoucherTemplateKind[];
-    selected: VoucherTemplateKind;
+    selected: VoucherTemplateKind | null;
     onSelect: (k: VoucherTemplateKind) => void;
     workingMap: Map<VoucherTemplateKind, VoucherTemplateDefaults>;
     savedMap:   Map<VoucherTemplateKind, VoucherTemplateDefaults>;

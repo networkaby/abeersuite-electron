@@ -10,6 +10,7 @@
 import type { ThermalReceiptSample } from "@/shared/components/print/ThermalReceiptPreview";
 import type { VoucherTemplateKind } from "@/shared/lib/print/voucherTemplateDefaults";
 import type { RepairTicketBodyData } from "@/shared/components/print/RepairTicketBody";
+import type { EngineerCopyData } from "@/shared/components/print/EngineerCopyBody";
 import type { ShippingSlipBodyData } from "@/shared/components/print/ShippingSlipBody";
 import type { ShippingLabelData } from "@/shared/components/print/ShippingLabel";
 import type { ParcelLabelData } from "@/shared/components/print/OrderParcelLabel";
@@ -62,6 +63,20 @@ export const SAMPLE_REPAIR_TICKET: RepairTicketBodyData = {
     estimatedCost: "2,500",
     priority:      "MEDIUM",
     createdBy:     "Admin",
+};
+
+export const SAMPLE_ENGINEER_COPY: EngineerCopyData = {
+    ticketNo:      SAMPLE_REPAIR_TICKET.ticketNo,
+    date:          SAMPLE_REPAIR_TICKET.date,
+    priority:      SAMPLE_REPAIR_TICKET.priority,
+    createdBy:     SAMPLE_REPAIR_TICKET.createdBy,
+    customerName:  SAMPLE_REPAIR_TICKET.customer.name,
+    device:        SAMPLE_REPAIR_TICKET.device,
+    problem:       SAMPLE_REPAIR_TICKET.problem,
+    accessories:   SAMPLE_REPAIR_TICKET.accessories,
+    accessInfo:    "1234",
+    notes:         "Customer needs the data safe.",
+    estimatedCost: "2,500",
 };
 
 export const SAMPLE_SHIPPING_SLIP: ShippingSlipBodyData = {
