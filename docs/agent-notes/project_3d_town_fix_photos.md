@@ -1,16 +1,17 @@
 ---
 name: project_3d_town_fix_photos
-description: "Help us fix the town" - visitors send photos of the real place, the owner checks them in a private list; built 2026-12-30 on branch town-photos of the 3D repo, nothing online
+description: "Help us fix the town" - visitors send photos of the real place, the owner checks them in a private list; online since 2026-12-30 (0.9.11), built from branch town-photos of the 3D repo
 type: project
 ---
 
-**Status, 2026-12-30: built and tried on this PC only**, 3D repo branch `town-photos` (cut from `town-0.9.10`, version 0.9.11; folder `D:\AbeerSuite\worktrees\town-photos-3d`). Not in `main`, nothing online. How it works, the limits and the steps to go online: the 3D repo's README, "Help us fix the town".
+**Status, 2026-12-30: online on town.networkservice.in as 0.9.11** (owner: "do it"; bucket, table, game server and website done, checked live with one test report, which was deleted), 3D repo branch `town-photos` (cut from `town-0.9.10`, version 0.9.11; folder `D:\AbeerSuite\worktrees\town-photos-3d`). Not in `main` yet: any later upload of the town or of `live/` must contain this branch and be 0.9.12 or higher. How it works, the limits and the steps to go online: the 3D repo's README, "Help us fix the town".
 
 - **Owner's words:** "we need a page in home or game so visitor can upload screenshot and real photo so we can verify and update our game". The plan (guests may send, 5 reports a day; Accept / Reject / Done) was agreed the same day: "Yes, build it".
-- Photos lie in a **new private bucket of their own** (`abhayapuri-town-photos`, not made yet), never in `abeersuite-messages`; the words in the game's database. Each online step needs the owner's yes.
-- The owner's list needs the game login, so the shop's deploy (`d_shop`) and the owner's mark come first, see [project_3d_town_login](project_3d_town_login.md).
+- Photos lie in a **new private bucket of their own** (`abhayapuri-town-photos`), never in `abeersuite-messages`; the words in the game's database.
+- The owner's list needs the game login, so until the shop's login page is live, the town is sent again and the owner is marked, reports only wait there, see [project_3d_town_login](project_3d_town_login.md).
 - Visitors' photos are only looked at, like the owner's street photos: never put into the town or a repo.
-- Not tried: a real phone (camera, iPhone photos), the Android app's photo chooser, Cloudflare itself.
+- Not tried: a real phone (camera, iPhone photos), the Android app's photo chooser.
+- Offered, not answered (2026-12-30): with a tick, also send the photo's GPS and date, and a button "I am at this place now".
 
 **Why:** people of the town know best what is wrong, and a photo with the view number shows us the exact spot.
 
