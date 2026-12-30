@@ -12,6 +12,7 @@ type: project
 - Visitors' photos are only looked at, like the owner's street photos: never put into the town or a repo.
 - Not tried: a real phone (camera, iPhone photos), the Android app's photo chooser.
 - Offered, not answered (2026-12-30): with a tick, also send the photo's GPS and date, and a button "I am at this place now".
+- **"Take photo" (2026-12-30, owner: photo part first, location later):** built as 0.9.13 on branch `town-photos` (which now holds 0.9.12), not online, no real phone tried. The website needs an upload; the Android app needs 1.2.0 (camera permission), built and signed with the owner. "I am here" (live location puts them at that spot in the town) comes later.
 
 **Why:** people of the town know best what is wrong, and a photo with the view number shows us the exact spot.
 
