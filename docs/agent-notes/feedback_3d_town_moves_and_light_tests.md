@@ -20,5 +20,5 @@ Owner, 2026-12-29, for the 3D town (repo `abhayapuri-3d`):
 Full round done 2026-12-30 for 0.9.10 (all test groups, types, build, browser walk; every road checked every 3 m, no new lane has anything standing on it). Not covered there, still open:
 
 - Lobby, Settings, result card and tour were seen as a guest on a PC and at 568x320 and 360x740; not as a guest on a real phone, nor customizing upright as a tourist, leaving while on a toto, or crouching with a gun as seen by others.
-- Mute and report ("Players") has no button on the town site: it needs a new place BEFORE voice goes online.
+- 0.9.12 (`voice-online`): all test groups and a walk with two invented players on one PC; not a real microphone, a real phone, or the helper servers.
 - `roads.py` was not run again to see that it gives the same `roads.json`; the sound of Tengnamari Kali Mandir was not listened to; the house at the old school spot is missing.
