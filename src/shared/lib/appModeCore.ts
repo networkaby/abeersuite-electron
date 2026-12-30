@@ -108,8 +108,8 @@ export function resolveLandingPage(mode: AppMode, env: NodeJS.ProcessEnv = proce
 // ── `public` mode — permanent delete, Vercel-only (strip-build.ts) ────────────────────
 
 /** Everything the PUBLIC build is allowed to keep under `src/app/api`. Unchanged from the
- *  original `strip-public-build.mjs`. */
-export const PUBLIC_API_ALLOWLIST = new Set(["auth", "portal", "shop", "upload-signature", "legal"]);
+ *  original `strip-public-build.mjs`, plus `town` (the login pass for the 3D town's game). */
+export const PUBLIC_API_ALLOWLIST = new Set(["auth", "portal", "shop", "upload-signature", "legal", "town"]);
 
 /** The staff phone app's route folder — office site only. Never on the shop site
  *  (customers get their own shop app there), never on a till (its APIs are not in the
