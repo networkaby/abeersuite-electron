@@ -77,6 +77,10 @@ export interface PrintToolbarProps {
     currentPaper?: string;
     /** Server-resolved current width override ("" | "72"), for the selector. */
     currentWidth?: string;
+    /** A second document to print after this one, in this same window. Opens by itself
+     *  once the slip went to the thermal printer or the print dialog closed; the
+     *  button is there for when nothing could be printed here. */
+    next?: { href: string; label: string };
 }
 
 type Status = "trying" | "thermal" | "browser";
@@ -87,6 +91,7 @@ export default function PrintToolbar({
     showFormatPicker = false,
     currentPaper,
     currentWidth = "",
+    next,
 }: PrintToolbarProps) {
     // Bridge mode starts by trying the relay; plain browser mode starts on the
     // browser path straight away (so the picker is available immediately).
@@ -113,6 +118,9 @@ export default function PrintToolbar({
         }
     };
 
+    // A full page load, so the next document starts its own print from scratch.
+    const openNext = () => { if (next) window.location.assign(next.href); };
+
     // Thermal way: the bridge, once. It sends real ESC-POS text straight to the
     // printer (LAN :9100 / COM / Windows spooler), so it is sharp and can never
     // be mis-sized. Anything else (no printer configured, bridge down, send
@@ -120,11 +128,22 @@ export default function PrintToolbar({
     // dialog, no Electron silent print (that went to whatever Windows default
     // printer was set, which is how an 80mm slip could land on an A4 sheet).
     const tryThermal = () =>
-        sendToRelay().then((sent) => setStatus(sent ? "thermal" : "browser"));
+        sendToRelay().then((sent) => {
+            setStatus(sent ? "thermal" : "browser");
+            if (sent) openNext();
+        });
     const runThermal = () => {
         setStatus("trying");
         void tryThermal();
     };
+
+    const onAfterPrint = useEffectEvent(openNext);
+    // Registered before the auto-print below, which may open the dialog at once.
+    useEffect(() => {
+        const handler = () => onAfterPrint();
+        window.addEventListener("afterprint", handler);
+        return () => window.removeEventListener("afterprint", handler);
+    }, []);
 
     const autoRun = useEffectEvent(() => {
         if (bridge) {
@@ -188,6 +207,12 @@ export default function PrintToolbar({
                         </button>
                     ))}
                 </div>
+            )}
+
+            {next && (
+                <button type="button" onClick={openNext} style={BTN}>
+                    Next: {next.label} →
+                </button>
             )}
 
             <button type="button" onClick={() => window.close()} style={BTN_GHOST}>
