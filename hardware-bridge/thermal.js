@@ -1029,25 +1029,19 @@ function printRepairTicketMiddle(printer, body) {
     if (b.createdBy) row("Created by", b.createdBy);
 }
 
-// Engineer copy of a repair ticket (staff only: carries the device PIN) — the facts,
-// then ruled lines to fill in by hand. Mirrors EngineerCopyBody's ThermalEngineerCopy;
-// data rides in the payload's `body` (EngineerCopyData).
-function printEngineerCopyMiddle(printer, body, charWidth) {
-    const b   = body || {};
-    const dev = b.device || {};
-    const row = (label, val) => printer.tableCustom([
-        { text: label,              align: "LEFT",  width: 0.4 },
-        { text: String(val || "-"), align: "RIGHT", width: 0.6 },
-    ]);
-    const title = (s) => { printer.bold(true); printer.println(s); printer.bold(false); };
-    const block = (s, val) => {
-        title(s);
-        for (const ln of String(val).split(/\r?\n/)) printer.println(ln);
-    };
-    // A blank line above each rule leaves about 8 mm to write in.
-    const writeLines = (s, count) => {
-        title(s);
-        for (let i = 0; i < count; i++) { printer.println(""); printer.println("_".repeat(charWidth)); }
+// Engineer copy of a repair ticket (staff only: carries the device PIN) — main details
+// only, to save paper; notes go on the blank back. Mirrors EngineerCopyBody's
+// ThermalEngineerCopy; data rides in the payload's `body` (EngineerCopyData).
+function printEngineerCopyMiddle(printer, body) {
+    const b    = body || {};
+    const dev  = b.device || {};
+    const line = (label, val) => {
+        const [first, ...rest] = String(val).split(/\r?\n/);
+        printer.print(`${label}: `);
+        printer.bold(true);
+        printer.println(first);
+        for (const ln of rest) printer.println(ln);
+        printer.bold(false);
     };
 
     printer.alignCenter();
@@ -1056,29 +1050,19 @@ function printEngineerCopyMiddle(printer, body, charWidth) {
     printer.println(String(b.ticketNo || ""));
     printer.setTextNormal();
     printer.bold(false);
-    if (b.date) printer.println(String(b.date));
-    printer.drawLine();
     printer.alignLeft();
-    row("Priority", b.priority);
-    if (b.createdBy) row("Created by", b.createdBy);
-    row("Customer", b.customerName);
+    printer.tableCustom([
+        { text: String(b.date || ""),     align: "LEFT",  width: 0.65 },
+        { text: String(b.priority || ""), align: "RIGHT", width: 0.35 },
+    ]);
     printer.drawLine();
-    row("Type", dev.type);
-    row("Brand", dev.brand);
-    row("Model", dev.model);
-    printer.drawLine();
-    block("PROBLEM", b.problem || "-");
-    block("ACCESSORIES RECEIVED", b.accessories || "None");
-    block("PIN / PASSWORD", b.accessInfo || "Not given");
-    if (b.notes) block("INTERNAL NOTES", b.notes);
-    if (b.estimatedCost != null) row("Estimated cost", `₹${b.estimatedCost}`);
-    printer.drawLine();
-    writeLines("CHECKED / FOUND", 3);
-    writeLines("WORK DONE", 3);
-    writeLines("PARTS NEEDED", 2);
-    writeLines("COST", 1);
-    writeLines("ENGINEER'S NAME", 1);
-    writeLines("DATE", 1);
+    line("Customer", b.customerName || "-");
+    line("Device", `${dev.type || ""}, ${dev.brand || ""} ${dev.model || ""}`);
+    line("Problem", b.problem || "-");
+    line("Accessories", b.accessories || "None");
+    line("PIN", b.accessInfo || "Not given");
+    if (b.notes) line("Notes", b.notes);
+    if (b.estimatedCost != null) line("Estimate", `₹${b.estimatedCost}`);
 }
 
 // Shipping slip / delivery challan — to/owner blocks, device rows, sign-off rows
@@ -1321,7 +1305,7 @@ async function buildVoucherBuffer(data, opts) {
     if (kind === "REPAIR_TICKET") {
         printRepairTicketMiddle(printer, data.body);
     } else if (kind === "REPAIR_ENGINEER_COPY") {
-        printEngineerCopyMiddle(printer, data.body, charWidth);
+        printEngineerCopyMiddle(printer, data.body);
     } else if (kind === "SHIPPING_SLIP") {
         printShippingSlipMiddle(printer, data.body);
     } else if (kind === "SHIFT_CLOSE") {

@@ -13,7 +13,7 @@ const FORMATS: { value: PaperFormat; label: string }[] = [
 ];
 
 /** Print Templates → Engineer Copy: a sample to look at, nothing to edit. The slip has
- *  no template row of its own; its letterhead is the Repair Ticket template's. */
+ *  no template row of its own; paper width and font are the Repair Ticket template's. */
 export function EngineerCopySample({ template }: { template: VoucherTemplateDefaults }) {
     const [format, setFormat] = useState<PaperFormat>("THERMAL_80MM");
     return (
@@ -22,7 +22,7 @@ export function EngineerCopySample({ template }: { template: VoucherTemplateDefa
                 <div>
                     <h2 className="text-sm font-semibold">Engineer Copy sample</h2>
                     <p className="text-xs text-muted-foreground">
-                        The shop header comes from the Repair Ticket template. Print it from a repair ticket.
+                        Main details only; write notes on the blank back. Print it from a repair ticket.
                     </p>
                 </div>
                 <div role="group" aria-label="Paper format" className="flex gap-1">

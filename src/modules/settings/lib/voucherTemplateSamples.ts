@@ -69,7 +69,6 @@ export const SAMPLE_ENGINEER_COPY: EngineerCopyData = {
     ticketNo:      SAMPLE_REPAIR_TICKET.ticketNo,
     date:          SAMPLE_REPAIR_TICKET.date,
     priority:      SAMPLE_REPAIR_TICKET.priority,
-    createdBy:     SAMPLE_REPAIR_TICKET.createdBy,
     customerName:  SAMPLE_REPAIR_TICKET.customer.name,
     device:        SAMPLE_REPAIR_TICKET.device,
     problem:       SAMPLE_REPAIR_TICKET.problem,

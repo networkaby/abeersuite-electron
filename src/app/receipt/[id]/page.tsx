@@ -20,7 +20,7 @@ import { loadCurrencySymbol } from "@/shared/lib/format/currencySymbol.server";
 // — its OWN document, not the invoice line-items layout; the header + terms +
 // signature + footer chrome are shared.
 //
-// `?copy=engineer` prints the engineer copy instead (device PIN + writing lines;
+// `?copy=engineer` prints the engineer copy instead (short slip with the device PIN;
 // staff only, see EngineerCopyBody), 80mm unless `?paper=A4`.
 
 export default async function ReceiptPage({
@@ -113,7 +113,6 @@ export default async function ReceiptPage({
               ticketNo,
               date:          bodyData.date,
               priority:      bodyData.priority,
-              createdBy:     createdByName,
               customerName:  account?.name ?? null,
               device:        bodyData.device,
               problem:       bodyData.problem,

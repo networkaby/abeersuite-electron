@@ -509,20 +509,21 @@ test("one invoice middle: a POS slip and the same bill via print/voucher print t
     assert.equal(a, b);
 });
 
-test("engineer copy: PIN, notes and writing lines, no customer phone or customer-slip text", async () => {
+test("engineer copy: main details only, no shop header, customer phone or writing lines", async () => {
     const body = {
-        ticketNo: "RT-101", date: "30 Dec 2026", priority: "HIGH", createdBy: "Staff", customerName: "Anupam Das",
-        customer: { phone: "9999900000", email: "a@example.com" },
+        ticketNo: "RT-101", date: "30 Dec 2026", priority: "HIGH", customerName: "Anupam Das",
+        customer: { phone: "9999900000" },
         device: { type: "Laptop", brand: "HP", model: "15s" }, problem: "No display\nBeeps twice",
         accessories: null, accessInfo: "pin 4821", notes: "Handle first", estimatedCost: "1500",
     };
     const out = text(await buildVoucherBuffer({
         kind: "REPAIR_ENGINEER_COPY", sample: { reference: "RT-101", lines: [] }, body,
-        template: { ...baseTemplate, headerLine2: "Engineer Copy" },
+        // engineerCopyTemplate() switches the header off the same way.
+        template: { ...baseTemplate, headerLine2: "Engineer Copy", showHeaderText: false, showAddress: false, showPhone: false, showGstin: false },
     }));
-    for (const s of ["Network Service", "Engineer Copy", "RT-101", "HIGH", "Anupam Das", "15s", "Beeps twice", "None",
-        "pin 4821", "Handle first", "CHECKED / FOUND", "WORK DONE", "PARTS NEEDED", "COST", "ENGINEER'S NAME", "DATE"])
+    for (const s of ["Engineer Copy", "RT-101", "HIGH", "Anupam Das", "Laptop, HP 15s", "No display", "Beeps twice", "None",
+        "pin 4821", "Handle first", "1500"])
         assert.ok(out.includes(s), `missing: ${s}`);
-    assert.equal(out.split("_".repeat(46)).length - 1, 11);
-    for (const s of ["9999900000", "a@example.com", "Qty", "Walk-in"]) assert.ok(!out.includes(s), `should not print: ${s}`);
+    for (const s of ["Network Service", "Kalaparishad", "GSTIN", "88769", "hello@", "9999900000", "____", "Qty", "Walk-in"])
+        assert.ok(!out.includes(s), `should not print: ${s}`);
 });
