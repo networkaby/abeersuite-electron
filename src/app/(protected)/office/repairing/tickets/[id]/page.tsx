@@ -918,6 +918,13 @@ export default function TicketDetailPage() {
                             >
                                 <Printer size={15} /> Print Receipt
                             </Link>
+                            <Link
+                                href={`/receipt/${ticket.id}?copy=engineer`}
+                                target="_blank"
+                                className={`${actionBtnBase} inline-flex`}
+                            >
+                                <Printer size={15} /> Print engineer copy
+                            </Link>
 
                             {/* Destructive — kept last and visually separated so it is
                                 never the button you hit by accident. */}

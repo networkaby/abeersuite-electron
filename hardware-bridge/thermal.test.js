@@ -508,3 +508,21 @@ test("one invoice middle: a POS slip and the same bill via print/voucher print t
     const b = middle(text(await buildVoucherBuffer(voucher)));
     assert.equal(a, b);
 });
+
+test("engineer copy: PIN, notes and writing lines, no customer phone or customer-slip text", async () => {
+    const body = {
+        ticketNo: "RT-101", date: "30 Dec 2026", priority: "HIGH", createdBy: "Staff", customerName: "Anupam Das",
+        customer: { phone: "9999900000", email: "a@example.com" },
+        device: { type: "Laptop", brand: "HP", model: "15s" }, problem: "No display\nBeeps twice",
+        accessories: null, accessInfo: "pin 4821", notes: "Handle first", estimatedCost: "1500",
+    };
+    const out = text(await buildVoucherBuffer({
+        kind: "REPAIR_ENGINEER_COPY", sample: { reference: "RT-101", lines: [] }, body,
+        template: { ...baseTemplate, headerLine2: "Engineer Copy" },
+    }));
+    for (const s of ["Network Service", "Engineer Copy", "RT-101", "HIGH", "Anupam Das", "15s", "Beeps twice", "None",
+        "pin 4821", "Handle first", "CHECKED / FOUND", "WORK DONE", "PARTS NEEDED", "COST", "ENGINEER'S NAME", "DATE"])
+        assert.ok(out.includes(s), `missing: ${s}`);
+    assert.equal(out.split("_".repeat(46)).length - 1, 11);
+    for (const s of ["9999900000", "a@example.com", "Qty", "Walk-in"]) assert.ok(!out.includes(s), `should not print: ${s}`);
+});

@@ -8,6 +8,7 @@ import { selectPrimaryPhone, selectPrimaryEmail } from "@/shared/lib/prisma/frag
 import { getVoucherTemplate, resolvePaperFormat } from "@/shared/lib/print/voucherTemplate";
 import { resolveTemplateForFormat } from "@/shared/lib/print/voucherTemplateDefaults";
 import { RepairTicketBody, type RepairTicketBodyData } from "@/shared/components/print/RepairTicketBody";
+import { EngineerCopyBody, engineerCopyTemplate, type EngineerCopyData } from "@/shared/components/print/EngineerCopyBody";
 import { requireStaffPage } from "@/shared/lib/auth/permissions";
 import { loadCurrencySymbol } from "@/shared/lib/format/currencySymbol.server";
 
@@ -18,13 +19,18 @@ import { loadCurrencySymbol } from "@/shared/lib/format/currencySymbol.server";
 // ticket-specific middle (device / problem / estimate) is the <RepairTicketBody>
 // — its OWN document, not the invoice line-items layout; the header + terms +
 // signature + footer chrome are shared.
+//
+// `?copy=engineer` prints the engineer copy instead (device PIN + writing lines;
+// staff only, see EngineerCopyBody), 80mm unless `?paper=A4`. `?then=engineer`
+// prints the customer slip and then moves this same window on to the engineer
+// copy: a second window opened after a save is stopped by the popup blocker.
 
 export default async function ReceiptPage({
     params,
     searchParams,
 }: {
     params:        Promise<{ id: string }>;
-    searchParams?: Promise<{ paper?: string; autoprint?: string; mode?: string }>;
+    searchParams?: Promise<{ paper?: string; autoprint?: string; mode?: string; copy?: string; then?: string }>;
 }) {
     await requireStaffPage();
     await loadCurrencySymbol();
@@ -57,10 +63,12 @@ export default async function ReceiptPage({
     // Print template (org header / GSTIN / address / footer / terms) — the same
     // per-kind registry the vouchers use, so the shop's branding is configured
     // once on the Print Templates settings page.
-    const template = await getVoucherTemplate("REPAIR_TICKET");
+    const engineerCopy = sp.copy === "engineer";
+    const jobTemplate = await getVoucherTemplate("REPAIR_TICKET");
+    const template = engineerCopy ? engineerCopyTemplate(jobTemplate) : jobTemplate;
     // Repair family: the template's default paper decides (no ticks on the
     // form) — thermal default = the thermal way (bridge once on mount).
-    const format = resolvePaperFormat(template, sp.paper, sp.mode);
+    const format = resolvePaperFormat(template, sp.paper, engineerCopy ? "thermal" : sp.mode);
     const isThermal = format === "THERMAL_80MM";
     const autoPrint = sp.autoprint !== "0";
 
@@ -82,7 +90,7 @@ export default async function ReceiptPage({
         reference:  ticketNo,
         date:       formatDateTime(ticket.createdAt),
         partyName:  account?.name ?? null,
-        partyPhone: account?.phone ?? null,
+        partyPhone: engineerCopy ? null : account?.phone ?? null,
         lines:      [],
         subtotal:   null,
         taxAmount:  null,
@@ -101,7 +109,25 @@ export default async function ReceiptPage({
         priority:      ticket.priority,
         createdBy:     createdByName,
     };
-    const body = <RepairTicketBody data={bodyData} thermal={isThermal} />;
+    // Built only for the engineer copy, so the PIN is never in the customer slip's page.
+    const engineerData: EngineerCopyData | null = engineerCopy
+        ? {
+              ticketNo,
+              date:          bodyData.date,
+              priority:      bodyData.priority,
+              createdBy:     createdByName,
+              customerName:  account?.name ?? null,
+              device:        bodyData.device,
+              problem:       bodyData.problem,
+              accessories:   bodyData.accessories,
+              accessInfo:    ticket.repair.accessInfo || null,
+              notes:         ticket.notes || null,
+              estimatedCost: bodyData.estimatedCost != null ? String(bodyData.estimatedCost) : null,
+          }
+        : null;
+    const body = engineerData
+        ? <EngineerCopyBody data={engineerData} thermal={isThermal} />
+        : <RepairTicketBody data={bodyData} thermal={isThermal} />;
 
     return (
         <ReceiptPreview
@@ -113,14 +139,16 @@ export default async function ReceiptPage({
                 <PrintToolbar
                     bridge={isThermal && autoPrint
                         ? {
-                            endpoint: "/print/voucher",
+                            // Its own command: an older counter app refuses it and this
+                            // page stays open, instead of printing the wrong slip.
+                            endpoint: engineerData ? "/print/engineer-copy" : "/print/voucher",
                             payload:  {
-                                kind:     "REPAIR_TICKET",
-                                title:    `Ticket ${ticketNo}`,
+                                kind:     engineerData ? "REPAIR_ENGINEER_COPY" : "REPAIR_TICKET",
+                                title:    `${engineerData ? "Engineer copy" : "Ticket"} ${ticketNo}`,
                                 sample,
                                 // Device / problem / estimate body — the bridge
                                 // renders it (sample.lines is empty for a ticket).
-                                body:     bodyData,
+                                body:     engineerData ?? bodyData,
                                 template: resolveTemplateForFormat(template, "THERMAL_80MM"),
                             },
                         }
@@ -128,9 +156,12 @@ export default async function ReceiptPage({
                     autoPrint={autoPrint}
                     showFormatPicker
                     currentPaper={format}
+                    next={!engineerCopy && sp.then === "engineer"
+                        ? { href: `/receipt/${ticket.id}?copy=engineer`, label: "Engineer copy" }
+                        : undefined}
                 />
             }
-            docTitle={`Receipt - Ticket ${ticketNo}`}
+            docTitle={`${engineerCopy ? "Engineer copy" : "Receipt"} - Ticket ${ticketNo}`}
         />
     );
 }
