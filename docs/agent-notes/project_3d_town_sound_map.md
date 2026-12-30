@@ -1,0 +1,13 @@
+---
+name: project_3d_town_sound_map
+description: Sounds page has a tab "Map" - own places with three layers and time slots; built 2026-12-31 on branch sound-map (3D repo), not online
+type: project
+---
+
+Built 2026-12-31 on branch `sound-map` of the 3D repo (worktree `D:/AbeerSuite/worktrees/sound-map-3d`), on top of `quick-sounds`, which is on top of `voice-online`. **Not online.** How it works: README of the 3D repo, "The map of the sounds page".
+
+**Owner's rules (2026-12-31):** the general list "Places and times" stays as it is; a customised place either uses only its own sounds or keeps both. Time slots belong to each layer, with no overlap in the same layer. Background sounds play together, main sounds one after another. A finished design can be copied to other places.
+
+**Decided while building:** a school does not silence an own place, because JNMG Girls School stands right behind the park where the owner wants a flute always. No music at the Zubeen Garg statue until there is a written permission.
+
+**How to apply:** the owner's page on port 3209 runs from the main 3D checkout, so the tab shows there only after this branch is in it and the page is restarted. Test only on a copy of the sounds folder. Going online needs a new town version; older ones skip the map. Open: which places teach singing (Jyoti Sanskritik Anusthan, Kala Parishad?), and files for singing, restaurants, showrooms and marriage halls.
