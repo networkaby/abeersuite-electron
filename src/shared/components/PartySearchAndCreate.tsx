@@ -171,9 +171,6 @@ export function isPhoneLike(q: string): boolean {
 // A row in the dropdown is either a direct search hit (person/company) or a
 // company surfaced under a person because that person is linked to it — a
 // customer may bill to himself OR to any of his companies.
-/** The highlight's place for the "New customer" row: just above the first match (0). */
-const NEW_CUSTOMER_INDEX = -1;
-
 type LinkedCompanyRef = { id: number; name: string; accountId: number | null };
 type DisplayRow =
     | { kind: "hit"; hit: PartyHit }
@@ -199,7 +196,8 @@ export const PartySearchAndCreate = forwardRef<
     // Seed from initialQuery so callers can carry over text the user already
     // typed. Radix unmounts dialog content on close, so a fresh mount re-seeds.
     const [query, setQuery] = useState(initialQuery);
-    const [highlightedHit, setHighlightedHit] = useState(0);
+    /** The row the user moved to; null = nobody moved, so the default for these rows. */
+    const [movedTo, setMovedTo] = useState<number | null>(null);
     const listRef = useRef<HTMLUListElement>(null);
     const movedByKey = useRef(false);
     const [includeOther, setIncludeOther] = useState(false);
@@ -267,12 +265,9 @@ export const PartySearchAndCreate = forwardRef<
     // the eye lands on the thing that differs.
     const leadWith = useMemo(() => separatingField(activeHits), [activeHits]);
 
-    /** Exactly one row left — the moment the cashier can greet by name. */
-    const soleMatch = displayRows.length === 1;
-
-    // Back to the first match, at the top of the list, when the visible rows change
+    // Back to the default row, at the top of the list, when the visible rows change
     useEffect(() => {
-        setHighlightedHit(0);
+        setMovedTo(null);
         listRef.current?.scrollTo({ top: 0 });
     }, [displayRows]);
 
@@ -423,13 +418,24 @@ export const PartySearchAndCreate = forwardRef<
         setOpenDialog(true);
     };
 
-    // "New customer" sits above every hit + linked-company sub-row whenever the
-    // query is long enough to allow creation. The highlight still starts on the
-    // first match, so Enter picks it; with no match it is on "New customer".
+    // "New customer" shows whenever the query is long enough to allow creation.
+    // Its place says how sure the list is: BELOW the rows when even one of them
+    // genuinely matched (the highlight starts on the first match, Enter picks it),
+    // ABOVE them when all are guesses or there are none (the highlight starts on
+    // it, Enter opens it). It sticks to its end of the list, so it needs no scroll.
     // Arrow nav, Enter and the rendered highlight all read `highlighted`.
     const showNewCustomerRow = !locked && query.trim().length >= 2;
-    const highlighted = displayRows.length === 0 ? NEW_CUSTOMER_INDEX : highlightedHit;
-    const firstIndex = showNewCustomerRow ? NEW_CUSTOMER_INDEX : 0;
+    const isGuess = (hit: PartyHit) => !exactPhoneHits && guessIds.has(`${hit.type}:${hit.id}`);
+    const newOnTop = showNewCustomerRow && activeHits.every(isGuess);
+    const newCustomerIndex = newOnTop ? -1 : displayRows.length;
+    const firstIndex = newOnTop ? newCustomerIndex : 0;
+    const lastIndex = showNewCustomerRow && !newOnTop ? newCustomerIndex : displayRows.length - 1;
+    const highlighted = movedTo ?? firstIndex;
+    /** Rows scroll into view clear of the sticky row. On the list, not the rows:
+     *  Chrome ignores a row's own scroll margin once the row is inside the box. */
+    const scrollGap = newOnTop ? "scroll-pt-10" : "scroll-pb-10";
+    /** Exactly one real match left — the moment the cashier can greet by name. */
+    const soleMatch = displayRows.length === 1 && !newOnTop;
 
     // The list is taller than its box: keep the row the arrows reach in view.
     useEffect(() => {
@@ -441,14 +447,14 @@ export const PartySearchAndCreate = forwardRef<
     const moveHighlight = (to: number) => {
         if (to === highlighted) return;
         movedByKey.current = true;
-        setHighlightedHit(to);
+        setMovedTo(to);
     };
 
     // Only a mouse that really moved takes the highlight. The list opening or
     // scrolling under a resting one also fires mouse events, and Enter would then
-    // open "New customer" instead of picking the first match.
+    // act on the row that happens to be there.
     const highlightOnMove = (index: number) => (e: ReactMouseEvent) => {
-        if (e.movementX || e.movementY) setHighlightedHit(index);
+        if (e.movementX || e.movementY) setMovedTo(index);
     };
 
     const pickRow = (row: DisplayRow) => {
@@ -460,7 +466,7 @@ export const PartySearchAndCreate = forwardRef<
         if (e.key === "ArrowDown") {
             if (displayRows.length === 0) return;
             e.preventDefault();
-            moveHighlight(Math.min(highlighted + 1, displayRows.length - 1));
+            moveHighlight(Math.min(highlighted + 1, lastIndex));
         } else if (e.key === "ArrowUp") {
             if (displayRows.length === 0) return;
             e.preventDefault();
@@ -470,7 +476,7 @@ export const PartySearchAndCreate = forwardRef<
             e.preventDefault();
             // Explicit "New customer" row → open the create dialog. doOpenNewParty
             // still does an exact-match safety check before opening.
-            if (showNewCustomerRow && highlighted === NEW_CUSTOMER_INDEX) {
+            if (showNewCustomerRow && highlighted === newCustomerIndex) {
                 openNewParty();
                 return;
             }
@@ -655,6 +661,24 @@ export const PartySearchAndCreate = forwardRef<
 
     const showDropdown = !locked && (displayRows.length > 0 || showNewCustomerRow);
 
+    const newCustomerRow = (
+        <li className={`sticky z-10 bg-popover ${newOnTop ? "top-0" : "bottom-0"} ${displayRows.length === 0 ? "" : newOnTop ? "border-b border-border" : "border-t border-border"}`}>
+            <button
+                type="button"
+                onClick={openNewParty}
+                data-highlighted={highlighted === newCustomerIndex}
+                onMouseMove={highlightOnMove(newCustomerIndex)}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-primary ${highlighted === newCustomerIndex ? "bg-muted" : ""}`}
+            >
+                <UserPlus size={14} />
+                New customer{activeHits.length === 0 ? `: "${query.trim()}"` : ""}
+                <span className="ml-auto text-[10px] text-muted-foreground">
+                    {loading ? "searching…" : highlighted === newCustomerIndex ? "↵" : ""}
+                </span>
+            </button>
+        </li>
+    );
+
     return (
         <div className={`relative ${className ?? ""}`}>
             {/* Inner relative container so the magnifying-glass icon is centered
@@ -690,24 +714,8 @@ export const PartySearchAndCreate = forwardRef<
                 </label>
             )}
             {showDropdown && (
-                <ul ref={listRef} className="absolute left-0 right-0 top-full z-50 mt-1 max-h-80 overflow-y-auto rounded-md border border-border bg-popover shadow-lg">
-                    {showNewCustomerRow && (
-                        <li className={`sticky top-0 z-10 bg-popover ${displayRows.length > 0 ? "border-b border-border" : ""}`}>
-                            <button
-                                type="button"
-                                onClick={openNewParty}
-                                data-highlighted={highlighted === NEW_CUSTOMER_INDEX}
-                                onMouseMove={highlightOnMove(NEW_CUSTOMER_INDEX)}
-                                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-primary ${highlighted === NEW_CUSTOMER_INDEX ? "bg-muted" : ""}`}
-                            >
-                                <UserPlus size={14} />
-                                New customer{activeHits.length === 0 ? `: "${query.trim()}"` : ""}
-                                <span className="ml-auto text-[10px] text-muted-foreground">
-                                    {loading ? "searching…" : highlighted === NEW_CUSTOMER_INDEX ? "↵" : ""}
-                                </span>
-                            </button>
-                        </li>
-                    )}
+                <ul ref={listRef} className={`absolute left-0 right-0 top-full z-50 mt-1 max-h-80 overflow-y-auto rounded-md border border-border bg-popover shadow-lg ${showNewCustomerRow ? scrollGap : ""}`}>
+                    {newOnTop && newCustomerRow}
                     {displayRows.map((row, i) => {
                         if (row.kind === "linked") {
                             const lc = row.company;
@@ -718,7 +726,7 @@ export const PartySearchAndCreate = forwardRef<
                                         onClick={() => pickCompany(lc)}
                                         data-highlighted={i === highlighted}
                                         onMouseMove={highlightOnMove(i)}
-                                        className={`flex w-full scroll-mt-10 items-start gap-3 py-2 pl-9 pr-3 text-left text-sm ${i === highlighted ? "bg-muted" : ""}`}
+                                        className={`flex w-full items-start gap-3 py-2 pl-9 pr-3 text-left text-sm ${i === highlighted ? "bg-muted" : ""}`}
                                     >
                                         <Building2 size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
                                         <div className="flex min-w-0 flex-1 flex-col">
@@ -750,7 +758,7 @@ export const PartySearchAndCreate = forwardRef<
                                        lone survivor gets a ring, because that is the moment the
                                        cashier can greet by name and it should not need reading
                                        to spot. */
-                                    className={`flex w-full scroll-mt-10 items-start gap-3 px-3 py-2 text-left text-sm ${guessIds.has(`${c.type}:${c.id}`) ? "text-amber-700 dark:text-amber-400" : ""} ${soleMatch
+                                    className={`flex w-full items-start gap-3 px-3 py-2 text-left text-sm ${isGuess(c) ? "text-amber-700 dark:text-amber-400" : ""} ${soleMatch
                                         ? "bg-emerald-50 ring-1 ring-inset ring-emerald-400/70 dark:bg-emerald-950/40 dark:ring-emerald-500/50"
                                         : i === highlighted ? "bg-muted" : ""}`}
                                 >
@@ -778,6 +786,7 @@ export const PartySearchAndCreate = forwardRef<
                             </li>
                         );
                     })}
+                    {showNewCustomerRow && !newOnTop && newCustomerRow}
                     {footerSlot}
                 </ul>
             )}
