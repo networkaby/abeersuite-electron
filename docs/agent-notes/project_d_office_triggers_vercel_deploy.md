@@ -10,3 +10,5 @@ d_office (office site + prisma migrate deploy) and d_shop (shop site) are the Ve
 
 **How to apply:** release step 9 in .claude/skills/release/SKILL.md. See [project_release_means_full_checklist](project_release_means_full_checklist.md).
  "/release urgent" = no questions at all: [urgent] notes, .env variant as is, straight through.
+
+Owner 2026-12-31: the office site is rarely used. Never call an office deploy "recommended"; say only whether it is NEEDED for counters to work, and whether the shop deploy is NEEDED for the website and app (release skill step 9).

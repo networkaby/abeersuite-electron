@@ -199,6 +199,19 @@ git checkout main
 
 Not fast-forwardable → stop and report; that branch carries code no release contains.
 
+**Say for each site whether the deploy is NEEDED** — a separate question from whether
+the branch was fast-forwarded. The owner rarely uses the office site, so never write
+"recommended", "optional" or "at your convenience".
+
+| Line | NEEDED only when |
+| --- | --- |
+| **Office** | Current counters will not work right without it: a database change, or something counters send through or fetch from the office site that the old site gets wrong. New screens on the office website alone → NOT NEEDED. |
+| **Shop** | The customer website or app would break, or a new customer feature would not work without it. |
+
+Judge by what changed since the last **pushed** tip (`origin/d_office`, `origin/d_shop`),
+reading the changed API routes and `prisma/`, not only the file list. NEEDED also says
+what stops working without it.
+
 **Do not push them.** The owner pushes `d_office` / `d_shop` by hand. Put the reminder
 at the very end of the step-10 report, with the commands:
 
@@ -242,7 +255,12 @@ Done means, and say each one plainly:
 - `main` and `v<version>` are on **both** remotes.
 - `main` and `dev` are on the released commit.
 - Anything you tested yourself.
-- **Last line — the Vercel reminder:** which of `d_office` / `d_shop` were fast-forwarded (or skipped, and why), that they are **not pushed** so the sites still run old code, the push commands, and on a schema release that counters must update first.
+- **Last two lines — always both, even when a branch was skipped:**
+  - `Office deploy: NEEDED / NOT NEEDED for counters — <one-line reason>`
+  - `Shop deploy: NEEDED / NOT NEEDED for the website and app — <one-line reason>`
+
+  With them: which branches were fast-forwarded, that they are **not pushed**, the push
+  command for each NEEDED one, and on a schema release that counters must update first.
 - **Every** release repo shows the installer, the blockmap, `latest.yml`, and the crafted notes — or, for a `-pre` version, **repo 2 shows them and repo 1 was deliberately left alone**. Say which, and say that counters will not see a test build.
 - Which urgency tier went out, and therefore how counters will take it.
 

@@ -46,7 +46,7 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Service income re-classed out of Sales A/c](project_service_income_reclass.md) — JV-10786-26 on 17 Sep 2026; old service products retired, stock not zeroable.
 - [A hidden Browser pane starves React effects](feedback_hidden_browser_pane_starves_effects.md) — a still-loading screen looks permanently empty; check tabs_context before calling it broken.
 - [Services are PosService lines, not charge rows](project_services_use_posservice_line.md) — keeps subtotal + GST, posts no stock; service items carry no stock record.
-- [d_office/d_shop: ff without asking, owner pushes](project_d_office_triggers_vercel_deploy.md) — fast-forward when Vercel needs it, remind at end; no smoke-test pause; notes/urgent + variant still asked (2026-10-13).
+- [d_office/d_shop: ff without asking, owner pushes](project_d_office_triggers_vercel_deploy.md) — fast-forward when Vercel needs it, remind at end; no smoke-test pause; notes/urgent + variant still asked (2026-10-13); office rarely used, so say only NEEDED / NOT NEEDED for office and shop (2026-12-31).
 - [Drive the UI, not just tsc](feedback_drive_the_ui_not_just_tsc.md) — lint and types pass while React state bugs survive; the Next dev overlay hides errors from the console reader.
 - [Version bump favors patch](feedback_version_bump_favors_patch.md) — owner picked 1.5.1 over 1.6.0 for a sign-in rework since the feature had already shipped; new files alone don't mean minor.
 - [Every screen follows changes now](project_ui_realtime_heartbeat.md) — 5-min heartbeat floor; editors subscribe for reference lists only; old exclusions withdrawn.
