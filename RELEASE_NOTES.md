@@ -1,31 +1,25 @@
-# v2.0.0
+# v2.0.1
 
-Every counter should install this one. The online shop now has a 3D walk-in shop, and product photos are kept in a new way that every counter must know about. This version adds two new database tables, so please update all counters soon.
+A repair desk update. Install it when convenient, sooner on counters that take repair jobs: direct thermal printing of the new engineer copy needs this version. No database change.
 
-## 3D Walk-in Shop (online shop)
+## Repair tickets
 
-- Customers can walk into our shop in 3D, pick up a product, open the box, see its photos and details, and add it to the cart. It uses the same cart and login as the normal shop.
-- The 3D shop now has departments: the quick counter near the door, the sales and help desk, Service & repair, and the Business office.
-- Customers can check out inside the 3D shop. The screen at the quick counter shows their bill with discount and delivery charge, and they place the order there. "Checkout in old version" is still available.
-- The way in is a banner on the Home page, a "Walk-in Shop" link in the menu, and "See it in the Walk-in Shop" on product pages. Going back returns the customer to the page they came from.
-- Every published product in stock can stand there. Sold-out products do not.
-- To hide it, set "Show it to customers" to off in Settings → App Settings.
+- **Engineer copy:** a small internal slip that stays with the device, with the ticket number, device, problem, accessories, PIN, notes and estimate. Tick it on the New Ticket form, or press "Print engineer copy" on the ticket page. A sample is in Print Templates.
+- The New Ticket form now asks, for each ticket, whether to send the "Repair received" message and whether to print the customer slip.
+- The New Ticket form fits on the screen without scrolling.
+- Fixed: the customer picked on the New Ticket form is now always saved with the ticket.
+- All Repair now hides closed tickets (Returned and Scrap). Tick "Show closed" or search to find them.
+- A closed ticket shows a red "This ticket is closed" bar, and every ticket page has a Close button (Esc also works).
+- Searching a full 10-digit mobile number now searches by phone, not as a ticket number.
 
-## Online shop and customer app
+## Choosing a customer
 
-- Price and stock are live on the home page, shop page, product pages and app.
-- App lists load 40 products at a time, with in-stock products first. Sold-out products stay off the website lists, but their own page still opens.
-- The cart opens faster and never shows a price of 0 while loading.
-- At checkout, the delivery option a customer picks now stays when they change the payment type or quantity.
-- A main category link now shows everything under it, on the website and in the app.
-- Banners now say only what we sell, with our own photos. The free-delivery line is removed, because checkout never gave it.
+- "New customer" is now the top row of the customer list on every screen.
+- On the New Ticket form, a full 10-digit mobile number shows only the customer who owns it.
 
-## Products
+## Walk-in Shop (online shop)
 
-- New 3D details on the product page: pack type, real sizes, and which photos are still missing. This never stops a product from selling.
-- On the phone's Photos screen, a new "3D media" list shows products still waiting for 3D photos or sizes.
-- The maker's barcode (EAN / UPC) and product weight now go to Google, and the barcode to Facebook and Instagram too.
-
-## Settings
-
-- Backup & Restore now supports three databases. Each standby shows its own last copy and has its own copy button.
+- The town around our shop is now part of the 3D shop, with its sounds and voices.
+- A picture of our shop front and a welcome show while the 3D shop loads.
+- People can sign in to the town game with their shop account.
+- The website no longer keeps checking the counter status, so it is lighter.
