@@ -154,3 +154,4 @@ Adding one: a file here named `<type>_<slug>.md` (`project`, `feedback`, `user`,
 - [Town: visitors send photos to correct it](project_3d_town_fix_photos.md) — "Help us fix the town", online since 2026-12-30 (0.9.11) from branch `town-photos` (3D repo), not in main yet; the owner sees the reports only once the game login works.
 - [Coding sessions: Opus 5.6, low effort](feedback_coding_sessions_opus_low.md) — code in a left-sidebar session, plan and review in the main chat (2026-12-30).
 - [Sound map: own places, three layers](project_3d_town_sound_map.md) — tab "Map" of the sounds page, built 2026-12-31 on branch `sound-map` (3D repo), not online; school rule and what is still open.
+- [3D town: everything joined as 0.9.15](project_3d_town_joined_0915.md) — branch `town-next` (3D repo), tested, not online, not in main; start new 3D work there; main only together with a restart of the sounds page (2026-12-31).

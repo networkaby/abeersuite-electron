@@ -15,3 +15,5 @@ Built 2026-12-31 on branch `sound-map` of the 3D repo (worktree `D:/AbeerSuite/w
 A trial page for the owner runs on port 3219 with a copy of the sounds in `D:/AbeerSuite/worktrees/sound-page-try` (never online); places saved there lie in its `town-sounds/map-draft.json` and are to be carried over to the real folder.
 
 2026-12-31: branch `sound-templates` (da574bb, folder `D:/AbeerSuite/worktrees/quick-sounds-3d`, contains `sound-map` with the sticky top menu): size and loudness for each layer, one design for all places of a kind, "Make this one special". Order: own place, template, general list. Not online. Trial page on port 3220 with its own copy `D:/AbeerSuite/worktrees/sound-page-try-2`; the older trial page 3219 is left running until the owner has saved there. An old page and a new server do not go together: always swap both.
+
+Joined with all other town work in `town-next` (0.9.15): see [project_3d_town_joined_0915](project_3d_town_joined_0915.md).
