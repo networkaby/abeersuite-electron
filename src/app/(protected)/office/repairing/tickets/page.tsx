@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
-import { Eye, Loader2, Search, X } from "lucide-react";
+import { Eye, Loader2, Lock, Search, X } from "lucide-react";
 import { badgeColor } from "@/shared/lib/format/entityColor";
 import Link from "next/link";
 import { formatDate } from "@/shared/lib/format/formatDate";
+import { ticketLabel } from "@/shared/lib/format/ticketLabel";
+import { staysOnList } from "@/modules/repairing/lib/ticketListView";
 import { REPAIR_PIPELINE_NAME } from "@/modules/repairing/lib/repairPipeline";
 import { useMarkSurfaceSeen } from "@/shared/hooks/useNavCounts";
 import { NAV_SURFACE } from "@/shared/lib/nav/navSurfaces";
@@ -15,6 +17,7 @@ import { useTicketsDelta, type TicketRow } from "@/shared/hooks/useTicketsDelta"
 import WarrantyBadge from "@/modules/repairing/components/WarrantyBadge";
 import { PRIORITY_META } from "@/shared/lib/constants/badges";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { TallyDateInput } from "@/shared/components/TallyDateInput";
 import {
@@ -27,13 +30,14 @@ import {
 
 interface Ticket extends TicketRow {
     id: number;
+    ticketNo?: string | null;
     status: string;
     priority: string;
     escalated: boolean;
     isWarranty: boolean;
     warrantyStatus: string;
     createdAt: string;
-    ticketStatus: { label: string; color: string };
+    ticketStatus: { label: string; color: string; isTerminal?: boolean };
     ticketWorker?: { label: string; color: string } | null;
     device: {
         type: string;
@@ -71,6 +75,7 @@ export default function TicketsPage() {
     const [dateFrom, setDateFrom] = useState("");
     const [dateTo, setDateTo] = useState("");
     const [warrantyFilter, setWarrantyFilter] = useState("");
+    const [showClosed, setShowClosed] = useState(false);
 
     const loadFilterOptions = useCallback(() => {
         axios.get("/api/priorities").then((r) => setPriorityOptions(r.data));
@@ -100,14 +105,18 @@ export default function TicketsPage() {
 
     // Filters live server-side (see useTicketsDelta) except service centre, which
     // is a JSON/relation hybrid — filtered here over whatever's loaded so far.
-    const { rows, loading, loadingMore, hasMore, error, stale, loadMore, reload } = useTicketsDelta<Ticket>({
+    const query = {
         pipelineId: repairPipelineId ?? PENDING_PIPELINE,
         status:     statusFilter || undefined,
         priority:   priorityFilter || undefined,
         warranty:   warrantyFilter || undefined,
+        closed:     showClosed ? "show" as const : "hide" as const,
         from:       dateFrom || undefined,
         to:         dateTo || undefined,
         search,
+    };
+    const { rows, loading, loadingMore, hasMore, error, stale, loadMore, reload } = useTicketsDelta<Ticket>(query, {
+        keep: (t) => staysOnList(t, query),
     });
 
     const filtered = useMemo(
@@ -119,11 +128,12 @@ export default function TicketsPage() {
         setSearch(""); setStatusFilter(""); setPriorityFilter("");
         setServiceCenterFilter("");
         setDateFrom(""); setDateTo(""); setWarrantyFilter("");
+        setShowClosed(false);
     };
 
     const hasFilters = Boolean(
         search || statusFilter || priorityFilter ||
-        serviceCenterFilter || dateFrom || dateTo || warrantyFilter
+        serviceCenterFilter || dateFrom || dateTo || warrantyFilter || showClosed
     );
 
     // A chosen filter lights up so the user can see at a glance what is applied.
@@ -210,6 +220,10 @@ export default function TicketsPage() {
                             {stale && <span className="ml-2 text-amber-600">(showing saved copy — offline)</span>}
                         </span>
                         <div className="flex items-center gap-3">
+                            <label className="flex cursor-pointer items-center gap-1.5 text-foreground" title="Returned and scrapped tickets. A search always looks in them too.">
+                                <Checkbox checked={showClosed} onCheckedChange={(v) => setShowClosed(v === true)} />
+                                Show closed
+                            </label>
                             {hasFilters && (
                                 <Button onClick={clearFilters} variant="ghost" size="xs" className="h-auto p-0 text-destructive hover:opacity-80">
                                     <X size={14} /> Clear filters
@@ -232,7 +246,7 @@ export default function TicketsPage() {
                         </div>
                     ) : filtered.length === 0 ? (
                         <div className="rounded-lg border border-border p-12 text-center text-muted-foreground shadow">
-                            {hasFilters ? "No tickets match your filters." : "No tickets yet. Create your first one!"}
+                            {hasFilters ? "No tickets match your filters." : "No open tickets. Tick Show closed to see the closed ones."}
                         </div>
                     ) : (
                         <div className="rounded-lg border border-border shadow">
@@ -251,8 +265,8 @@ export default function TicketsPage() {
                                 </thead>
                                 <tbody className="divide-y divide-border">
                                     {filtered.map((t) => (
-                                        <tr key={t.id} className="hover:bg-muted/50">
-                                            <td className="px-6 py-4 text-muted-foreground">{t.id}</td>
+                                        <tr key={t.id} className={t.ticketStatus.isTerminal ? "bg-muted/60 opacity-60 hover:opacity-100" : "hover:bg-muted/50"}>
+                                            <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">{ticketLabel(t.id, t.ticketNo)}</td>
                                             <td className="px-6 py-4">
                                                 <p className="font-medium">{t.device.account?.name}</p>
                                                 <p className="text-muted-foreground text-xs">{t.device.account?.phone}</p>
@@ -271,6 +285,11 @@ export default function TicketsPage() {
                                             </td>
                                             <td className="px-6 py-4">
                                                 <div className="flex flex-col gap-1">
+                                                    {t.ticketStatus.isTerminal && (
+                                                        <span className="flex items-center gap-1 text-xs font-semibold text-foreground">
+                                                            <Lock size={12} /> Closed
+                                                        </span>
+                                                    )}
                                                     <span className={`px-2 py-0.5 text-xs font-medium w-fit ${t.ticketStatus.color}`}>
                                                         {t.ticketStatus.label}
                                                     </span>
@@ -285,7 +304,7 @@ export default function TicketsPage() {
                                             <td className="px-6 py-4 text-muted-foreground">{formatDate(t.createdAt)}</td>
                                             <td className="px-6 py-4">
                                                 <Button asChild variant="outline" size="sm">
-                                                    <Link href={`/office/repairing/tickets/${t.id}`}>
+                                                    <Link href={`/office/repairing/tickets/${t.id}?from=list`}>
                                                         <Eye /> View
                                                     </Link>
                                                 </Button>

@@ -10,6 +10,7 @@ import { selectPrimaryPhone } from "@/shared/lib/prisma/fragments";
 import { buildActorSnapshot } from "@/shared/lib/auth/actorSnapshot";
 import { findEntryWorker } from "@/modules/repairing/lib/entryWorker";
 import { autoAdvance } from "@/modules/repairing/lib/autoAdvance";
+import { movingFiltersWhere, searchedTicketId } from "@/modules/repairing/lib/ticketListView";
 import { serviceCentreName } from "@/modules/repairing/lib/serviceCentre";
 import { nextRefFromSeries } from "@/modules/accountancy/lib/balance";
 import { parseSince } from "@/shared/lib/prisma/counterMode";
@@ -86,7 +87,7 @@ function flattenRepair<T extends RepairTicketRow>(t: T) {
 
 const TICKET_INCLUDE = {
     ...repairInclude,
-    ticketStatus: { select: { label: true, color: true } },
+    ticketStatus: { select: { label: true, color: true, isTerminal: true } },
     ticketWorker: { select: { label: true, color: true } },
     pipeline:     { select: { id: true, label: true, color: true } },
 } as const;
@@ -107,7 +108,13 @@ const TICKET_INCLUDE = {
  *      { mode: "delta", rows, overflow, computedAt }
  *    Filters (status/priority/warranty/date/search) are server-side here — with
  *    paging, filtering the browser's array would only filter whatever page
- *    happened to be loaded.
+ *    happened to be loaded. `closed=hide` leaves closed (terminal) tickets out,
+ *    unless there is a search or a picked status (see `ticketListView.ts`).
+ *
+ *    A caller that sends `closed` (hide | show) also promises to filter its own
+ *    rows, so its delta carries every changed ticket, whatever its status,
+ *    priority or warranty. That is how a ticket that just closed, or left the
+ *    picked status, reaches the browser and is dropped from the saved copy.
  *
  *    There is no delete tombstone for tickets (unlike vouchers' `AuditLog`), so a
  *    hard-deleted ticket inside the client's loaded window is not chased down by
@@ -122,12 +129,11 @@ export async function GET(req: Request) {
     try {
         const { searchParams } = new URL(req.url);
         const pipelineId = searchParams.get("pipelineId");
-        const status     = searchParams.get("status");
-        const priority   = searchParams.get("priority");
-        const warranty   = searchParams.get("warranty"); // "warranty" | "non_warranty"
         const from       = searchParams.get("from");
         const to         = searchParams.get("to");
         const search     = searchParams.get("search")?.trim() ?? "";
+        const closed     = searchParams.get("closed");
+        const searchedId = searchedTicketId(search);
 
         const searchOr: Prisma.TicketWhereInput[] = search ? [
             { repair: { device: { brand: { contains: search, mode: "insensitive" } } } },
@@ -135,18 +141,15 @@ export async function GET(req: Request) {
             { repair: { device: { account: { name: { contains: search, mode: "insensitive" } } } } },
             { repair: { device: { account: { person:  { phones: { some: { phone: { contains: search } } } } } } } },
             { repair: { device: { account: { company: { phones: { some: { phone: { contains: search } } } } } } } },
-            ...(/^\d+$/.test(search) ? [{ id: Number(search) }] : []),
+            { repair: { ticketNo: { contains: search, mode: "insensitive" } } },
+            ...(searchedId ? [{ id: searchedId }] : []),
         ] : [];
 
         // Visibility is flat — any authenticated staff sees all tickets. Per-scope
         // read filtering (own/department/branch) was retired with the repair RBAC
         // re-wire; re-introduce a scope helper here if it comes back.
-        const where: Prisma.TicketWhereInput = {
+        const fixedWhere: Prisma.TicketWhereInput = {
             ...(pipelineId ? { pipelineId } : {}),
-            ...(status   ? { status } : {}),
-            ...(priority ? { priority: priority as Priority } : {}),
-            ...(warranty === "warranty"     ? { repair: { isWarranty: true } } : {}),
-            ...(warranty === "non_warranty" ? { repair: { isWarranty: false } } : {}),
             ...(from || to ? {
                 createdAt: {
                     ...(from ? { gte: new Date(from) } : {}),
@@ -154,6 +157,15 @@ export async function GET(req: Request) {
                 },
             } : {}),
             ...(searchOr.length > 0 ? { OR: searchOr } : {}),
+        };
+        const where: Prisma.TicketWhereInput = {
+            ...fixedWhere,
+            ...movingFiltersWhere({
+                status:   searchParams.get("status"),
+                priority: searchParams.get("priority"),
+                warranty: searchParams.get("warranty"),
+                closed, search,
+            }),
         };
 
         if (!searchParams.get("sync")) {
@@ -173,7 +185,7 @@ export async function GET(req: Request) {
 
         if (since) {
             const { changed, overflow } = await deltaSlice((take) => prisma.ticket.findMany({
-                where: { ...where, updatedAt: { gt: since } },
+                where: { ...(closed ? fixedWhere : where), updatedAt: { gt: since } },
                 orderBy,
                 take,
                 include: TICKET_INCLUDE,
@@ -182,13 +194,16 @@ export async function GET(req: Request) {
         }
 
         const { cursor, take } = parseCursor(searchParams, { defaultLimit: 25, maxLimit: 25 });
-        const rowsPlusOne = await prisma.ticket.findMany({
+        // The cursor ticket may have closed since the last page, so it is no longer
+        // in `where`: drop it by id. A blind `skip: 1` would skip a real ticket.
+        const fromCursor = await prisma.ticket.findMany({
             where,
             orderBy,
-            take: take + 1,
-            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+            take: take + (cursor ? 2 : 1),
+            ...(cursor ? { cursor: { id: cursor } } : {}),
             include: TICKET_INCLUDE,
         });
+        const rowsPlusOne = fromCursor.filter((t) => t.id !== cursor).slice(0, take + 1);
         const { rows: found, nextCursor } = pageSlice(rowsPlusOne, take);
 
         return pageResponse(found.map(flattenRepair), nextCursor, computedAt);

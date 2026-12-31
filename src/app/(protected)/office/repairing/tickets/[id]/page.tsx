@@ -42,10 +42,13 @@ import { useSession } from "next-auth/react";
 import { hasPermissionWithScope } from "@/shared/lib/auth/permissionScope";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useEscape } from "@/shared/hooks/useEscape";
 import { useRealtimeTopics } from "@/shared/hooks/useRealtimeTopics";
 import { MessageMedia, type MediaInfo } from "@/modules/crm/components/MessageMedia";
 import { groupTicketChat } from "@/modules/message/lib/ticketChatRuns";
 import { AutoMessageIcon, TicketChatRunBody } from "@/modules/message/components/TicketChatRun";
+
+const LIST_HREF = "/office/repairing/tickets";
 
 interface Ticket {
     id: number;
@@ -218,8 +221,16 @@ export default function TicketDetailPage() {
         url: (tid) => `/api/tickets/${tid}`,
         message: () => "Delete this ticket? Its notes, works and timeline go with it. This cannot be undone.",
         successMessage: "Ticket deleted",
-        onSuccess: () => router.push("/office/repairing/tickets"),
+        onSuccess: () => router.push(LIST_HREF),
     });
+    // Close and Esc go to the All Repair list. Opened from it (`?from=list`) = step
+    // back; else take this page's place, so the list's own Esc never returns here.
+    const closePage = () => {
+        const fromList = new URLSearchParams(window.location.search).get("from") === "list";
+        if (fromList && window.history.length > 1) router.back();
+        else router.replace(LIST_HREF);
+    };
+    useEscape(closePage);
     // Repairing actions: Open to all staff by design — owner's decision (2026-10-18).
     const canConvertWarranty = true;
     const canTransfer = false; // Pipeline transfer hidden for now (re-enable when needed).
@@ -270,11 +281,31 @@ export default function TicketDetailPage() {
     // A worker's status move, note or bill on another PC shows up here without F5.
     useRealtimeTopics(["tickets"], () => { void fetchTicket(); });
 
-    if (loading) return <p className="text-muted-foreground">Loading...</p>;
-    if (!ticket) return <p className="text-muted-foreground">Ticket not found.</p>;
+    const header = (
+        <div className="relative shrink-0">
+            <PathBreadcrumb
+                root={{ href: "/office/repairing", label: "Repair & Warranty" }}
+                labels={{ tickets: "All Repair" }}
+                className="pr-28"
+            />
+            <Button onClick={closePage} variant="outline" size="sm" title="Back to All Repair (Esc)" className="absolute right-4 top-1/2 -translate-y-1/2 print:hidden">
+                <X /> Close
+            </Button>
+        </div>
+    );
+    const messagePage = (text: string) => (
+        <div className="flex h-full flex-col">
+            {header}
+            <p className="p-6 text-muted-foreground">{text}</p>
+        </div>
+    );
+
+    if (loading) return messagePage("Loading...");
+    if (!ticket) return messagePage("Ticket not found.");
     // Every repair ticket carries its device (TicketRepair.deviceId is required).
     // No device = a deal or help-desk ticket opened on the repair page by number.
-    if (!ticket.device) return <p className="text-muted-foreground">Ticket {ticketLabel(ticket.id, ticket.ticketNo)} is not a repair ticket.</p>;
+    if (!ticket.device) return messagePage(`Ticket ${ticketLabel(ticket.id, ticket.ticketNo)} is not a repair ticket.`);
+    const isClosed = ticket.ticketStatus.isTerminal;
 
     // The "Current work" card lets the technician advance the ticket's Work (Accept /
     // Reject → next worker/status) right on the ticket page, mirroring the Work Inbox
@@ -347,11 +378,12 @@ export default function TicketDetailPage() {
 
     return (
         <div className="flex h-full flex-col">
-            <PathBreadcrumb
-                root={{ href: "/office/repairing", label: "Repair & Warranty" }}
-                escapeBack
-                labels={{ tickets: "All Repair" }}
-            />
+            {header}
+            {isClosed && (
+                <div role="status" className="flex shrink-0 items-center gap-2 bg-red-600 px-6 py-2.5 text-sm font-semibold text-white">
+                    <Lock size={16} /> This ticket is closed: {ticket.ticketStatus.label}
+                </div>
+            )}
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
 
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -461,6 +493,7 @@ export default function TicketDetailPage() {
                             ticketId={ticket.id}
                             customerAccountId={ticket.device.account?.id ?? null}
                             canGenerateBill={ticket.workflowRoles.includes("readyToBill")}
+                            closed={isClosed}
                             initial={billDraft}
                         />
 
@@ -818,7 +851,11 @@ export default function TicketDetailPage() {
                                 <NotebookPen size={15} /> Add Note
                             </Button>
 
-                            <RepairWhatsAppButtons ticketId={ticket.id} roles={ticket.workflowRoles} className={actionBtnBase} />
+                            <RepairWhatsAppButtons
+                                ticketId={ticket.id}
+                                // "We received your device" makes no sense once it is closed.
+                                roles={isClosed ? ticket.workflowRoles.filter((r) => r !== "repairReceived") : ticket.workflowRoles}
+                                className={actionBtnBase} />
 
                             {canTransfer && !ticket.ticketStatus.isTerminal && (
                                 <Button onClick={() => setShowTransferModal(true)} variant="outline" className={actionBtnBase} disabled={workInProgress}>

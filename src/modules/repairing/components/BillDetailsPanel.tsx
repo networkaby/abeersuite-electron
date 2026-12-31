@@ -28,6 +28,8 @@ interface Props {
     customerAccountId: number | null;
     /** Whether the ticket's status is at a "ready to bill" stage (workflow constant). */
     canGenerateBill: boolean;
+    /** The ticket is at a closed status — only the badge changes; money may still be due. */
+    closed?: boolean;
     initial: BillDraft;
 }
 
@@ -81,7 +83,7 @@ function buildServiceLine(svc: PosServiceOption, s: BillService): CartLine {
 // Ongoing draft bill: real stock products + POS catalogue services (Settings →
 // Services, each with its own GST + ledger). Draft only — Generate
 // Bill preloads POS where the real price, discount, stock and ledger apply.
-export default function BillDetailsPanel({ ticketId, customerAccountId, canGenerateBill, initial }: Props) {
+export default function BillDetailsPanel({ ticketId, customerAccountId, canGenerateBill, closed = false, initial }: Props) {
     const router = useRouter();
     const [prods, setProds] = useState<ProdRow[]>(() =>
         initial.products.length ? initial.products.map((p) => ({ ...p, key: k() })) : [blankProd()],
@@ -201,7 +203,9 @@ export default function BillDetailsPanel({ ticketId, customerAccountId, canGener
             <div className="mb-1 flex items-center gap-2">
                 <Receipt size={16} className="text-primary" />
                 <h2 className="font-semibold text-foreground">Bill Details</h2>
-                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">Ongoing</span>
+                <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${closed ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
+                    {closed ? "Closed" : "Ongoing"}
+                </span>
                 <span className="ml-auto text-sm font-semibold text-foreground">≈ ₹ {total.toFixed(2)}</span>
             </div>
             <p className="mb-4 text-xs text-muted-foreground">Add stock products and services as the repair runs. Amounts are indicative — Generate Bill opens POS where the real price &amp; discount apply.</p>

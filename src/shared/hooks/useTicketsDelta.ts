@@ -79,6 +79,9 @@ export type TicketsQuery = {
     priority?:   string;
     /** "warranty" | "non_warranty" */
     warranty?:   string;
+    /** "hide" | "show" closed tickets (Repair list). Sent = the caller's `keep`
+     *  drops the rows that left the view, so a delta brings every changed one. */
+    closed?:     "hide" | "show";
     from?:       string;
     to?:         string;
     search?:     string;
@@ -112,7 +115,7 @@ type SyncResponse<T> =
  * and evict the everyday unfiltered view).
  */
 function viewKey(apiPath: string, q: TicketsQuery): string {
-    return [apiPath, q.pipelineId ?? "", q.status ?? "", q.priority ?? "", q.warranty ?? "", q.from ?? "", q.to ?? ""].join("|");
+    return [apiPath, q.pipelineId ?? "", q.status ?? "", q.priority ?? "", q.warranty ?? "", q.from ?? "", q.to ?? "", ...(q.closed ? [q.closed] : [])].join("|");
 }
 
 /** Default order: newest created first, newest id first within the same instant. */
@@ -134,6 +137,7 @@ async function fetchTickets<T extends TicketRow>(
             ...(q.status     ? { status: q.status }         : {}),
             ...(q.priority   ? { priority: q.priority }     : {}),
             ...(q.warranty   ? { warranty: q.warranty }     : {}),
+            ...(q.closed     ? { closed: q.closed }         : {}),
             ...(q.from       ? { from: q.from }             : {}),
             ...(q.to         ? { to: q.to }                 : {}),
             ...(search       ? { search }                   : {}),
@@ -438,7 +442,9 @@ export function useTicketsDelta<T extends TicketRow>(query: TicketsQuery, option
             try {
                 const res = await fetchTickets<T>(apiPath, query, search, { cursor: nextCursor });
                 if (res.mode !== "page") return;
-                const merged = applyPins([...rowsRef.current, ...res.rows]).sort(sort);
+                // By id: a delta may already have brought in a row from this page.
+                const byId = new Map([...rowsRef.current, ...res.rows].map((r) => [r.id, r]));
+                const merged = applyPins(keepRef.current ? [...byId.values()].filter(keepRef.current) : [...byId.values()]).sort(sort);
                 setRows(merged);
                 setNextCursor(res.nextCursor);
                 if (cacheable) {
