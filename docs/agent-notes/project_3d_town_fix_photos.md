@@ -17,4 +17,6 @@ type: project
 
 **Why:** people of the town know best what is wrong, and a photo with the view number shows us the exact spot.
 
+**All lenses (2026-12-31, owner: "I have 3 different cameras to select but I see only one"):** in app 1.2.0 the owner's phone showed only Front and Back. A page must ask for `zoom: true`, and many phones hide the extra lenses from pages anyway, so 0.9.16 also has "Phone's camera" (the phone's own camera app); inside our app only from 1.3.0. Built, waits for the owner's signature and the upload; no real phone tried.
+
 **How to apply:** join `town-photos` after `town-0.9.10` is in `main`. Work through accepted reports by view number (`scripts/town/view.mts`), then press Done.
