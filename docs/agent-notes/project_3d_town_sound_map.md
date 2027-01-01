@@ -17,3 +17,6 @@ A trial page for the owner runs on port 3219 with a copy of the sounds in `D:/Ab
 2026-12-31: branch `sound-templates` (da574bb, folder `D:/AbeerSuite/worktrees/quick-sounds-3d`, contains `sound-map` with the sticky top menu): size and loudness for each layer, one design for all places of a kind, "Make this one special". Order: own place, template, general list. Not online. Trial page on port 3220 with its own copy `D:/AbeerSuite/worktrees/sound-page-try-2`; the older trial page 3219 is left running until the owner has saved there. An old page and a new server do not go together: always swap both.
 
 Joined with all other town work in `town-next` (0.9.15): see [project_3d_town_joined_0915](project_3d_town_joined_0915.md).
+
+
+**2027-01-01:** branches `sound-templates` and the Antigravity work (Draw area, search, Sound sources / Sound kinds / Place kinds) are joined in the main of the 3D repo (5bb02e3, not pushed) and run on port 3209. The Map is the only place to set sounds and people; "Places and times" is a report of it. 40 changes still wait for "Send map to internet". Sound kinds and sources are empty on the real page: their first lists are only in the `sounds.json` of the repo, not in the owner's table. Copy of the table and the waiting draft from before: `D:\AbeerSuite\worktrees\sounds-backup-2027-01-01`.
